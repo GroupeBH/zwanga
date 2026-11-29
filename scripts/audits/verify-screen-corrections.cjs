@@ -6,7 +6,7 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '../..');
 const target = path.join(root, '.expo', 'screen-corrections-regression-' + new Date().toISOString().slice(0, 10));
 const files = ['auditScreenCorrections', 'proServiceForm', 'driverAlertSettingsUx', 'proServices', 'platformAuditCorrections',
-  'paymentReceiptSharing', 'proServiceUI'];
+  'paymentReceiptSharing', 'proServiceUI', 'documentCaseScreens'];
 const result = spawnSync(process.execPath, ['--require', path.join(root, 'tests/helpers/localOnlyNetwork.cjs'),
   '--test', '--test-concurrency=2', '--test-reporter=tap', ...files.map(name => path.join(root, `tests/${name}.test.js`))],
 { cwd: root, encoding: 'utf8', timeout: 180000, windowsHide: true, maxBuffer: 8 * 1024 * 1024 });

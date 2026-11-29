@@ -13,10 +13,13 @@ function nodes(tree) {
   return [tree, ...nodes(tree.props?.children)];
 }
 
-test('new document screen never creates before the existing dossier check has completed', () => {
+test('new document screen never creates before the existing dossier check has completed', t => {
+  const harness = hookHarness();
+  t.after(() => harness.unmount());
   let current = { isFetching: true, currentData: { request: null } };
   const routes = [];
   const Screen = loader({
+    react: harness.react,
     'react-native': native,
     'expo-router': { router: { replace: value => routes.push(value) }, useLocalSearchParams: () => ({ service: 'documents' }) },
     '@/features/pro-services/ServiceLayout': layout,
@@ -29,22 +32,24 @@ test('new document screen never creates before the existing dossier check has co
       useGetCurrentDocumentCaseQuery: () => current,
     },
   })('app/services/new.tsx').default;
-  assert.equal(nodes(Screen()).some(node => node.type === 'Form'), false);
+  const render = () => harness.render(Screen);
+  assert.equal(nodes(render()).some(node => node.type === 'Form'), false);
   current = { isError: true };
-  assert.equal(nodes(Screen()).some(node => node.type === 'Form'), false);
+  assert.equal(nodes(render()).some(node => node.type === 'Form'), false);
   current = { currentData: { request: { id: 'existing', status: 'completed', canEdit: true } } };
-  const tree = nodes(Screen());
+  const tree = nodes(render());
   assert.equal(tree.some(node => node.type === 'Form'), false);
   const button = tree.find(node => node.type === 'Button');
   assert.equal(button.props.title, 'Modifier ma demande');
   button.props.onPress();
   assert.equal(routes[0], '/services/edit?id=existing');
   current = { currentData: { request: null } };
-  assert.equal(Screen().type, 'Form');
+  assert.equal(render().type, 'Form');
 });
 
-test('editing retains its original snapshot while the server refreshes, and never uses another dossier', () => {
+test('editing retains its original snapshot while the server refreshes, and never uses another dossier', t => {
   const harness = hookHarness();
+  t.after(() => harness.unmount());
   let id = 'existing';
   const first = { id, serviceCode: 'documents', canEdit: true, updatedAt: 'first', application: {} };
   let result = { currentData: first, isFetching: true };
