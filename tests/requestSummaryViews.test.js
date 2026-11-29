@@ -30,6 +30,8 @@ const presentation = { ownerDisplayedBudget: 4000, pendingOffersCount: 0, ownerH
 test('passenger ticket uses real times, total budget, references and actual expiration, with a collapsed map', () => {
   const { RequestPassengerTicket } = loader(mocks)('features/request-detail/RequestPassengerTicket.tsx');
   const tree = RequestPassengerTicket({ model, presentation });
+  const keys = tree.props.children.filter(child => React.isValidElement(child) && child.key !== null).map(child => child.key);
+  assert.equal(new Set(keys).size, keys.length, 'offers and targeted-driver siblings must not share the request id as their key');
   const routeMap = elements(tree).find(item => item.type === 'RouteMap');
   const text = words(tree) + ' ' + words(routeMap.props.summary);
   for (const value of ['19:30', '20:00', '23:00', 'Budget du trajet', '4 000 FC', 'Portail', 'Quartier', 'Recherche d’un conducteur']) assert.ok(text.includes(value), value);
@@ -123,9 +125,9 @@ test('driver confirmed course uses authorized contact and its actual pickup time
     assignedTrip: { id: 'trip', departureTime: '2099-01-01T10:05:00', status: 'upcoming' } };
   const tree = hooks.render(() => module.RequestDriverCourse({ model: driver, presentation }));
   assert.equal(elements(tree).find(item => item.type === 'PickupSummary').props.requestId, request.id);
-  assert.match(words(tree), /COURSE CONFIRMÉE/); assert.match(words(tree), /10:05/);
-  assert.equal(elements(tree).find(item => item.type === 'RouteMap').props.initiallyExpanded, true);
-  const button = elements(tree).find(item => item.type === 'Pressable'); button.props.onPress();
+  assert.match(words(tree), /Course confirmée/i); assert.match(words(tree), /10:05/);
+  assert.equal(elements(tree).find(item => item.type === 'RouteMap').props.displayMode, 'overview');
+  const button = elements(tree).find(item => item.type === 'Pressable' && /Contacter le passager/.test(item.props.accessibilityLabel)); button.props.onPress();
   const updated = hooks.render(() => module.RequestDriverCourse({ model: driver, presentation }));
   assert.equal(elements(updated).find(item => item.type === 'Contact').props.contacts[0].id, 'passenger');
   const footerHooks = hookHarness();
