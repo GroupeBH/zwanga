@@ -16,12 +16,14 @@ type Props =
   & Pick<ReturnType<typeof useHomeSheet>, 'profileInitial' | 'unreadNotifications'>
   & Pick<ReturnType<typeof useHomeDriverActivity>, 'ongoingDriverTrip'>
   & Pick<ReturnType<typeof useHomeTripSelection>, 'ongoingBookedTrip'>
-  & { unreadMessages?: number; ongoingBookingId?: string | null; isDriver?: boolean; isScreenActive?: boolean; showOngoingShortcut?: boolean; discoveryLabel?: string; onDiscover?: () => void; hasRequestPickup?: boolean };
+  & { unreadMessages?: number; ongoingBookingId?: string | null; isDriver?: boolean; driverAccount?: boolean;
+    onDriverSetup?: () => void; isScreenActive?: boolean; showOngoingShortcut?: boolean; discoveryLabel?: string; onDiscover?: () => void; hasRequestPickup?: boolean };
 
 export const HomeHeader = React.memo(function HomeHeader({
   insets, router, profileInitial, ongoingDriverTrip, ongoingBookedTrip, unreadNotifications,
   ongoingBookingId, isDriver = false, isScreenActive = true, showOngoingShortcut = true,
   discoveryLabel, onDiscover, unreadMessages = 0, hasRequestPickup = false,
+  driverAccount = isDriver, onDriverSetup,
 }: Props) {
   const { fontScale } = useWindowDimensions();
   const ongoing = Boolean(ongoingDriverTrip || ongoingBookedTrip);
@@ -50,7 +52,14 @@ export const HomeHeader = React.memo(function HomeHeader({
       {isDriver && !ongoing && !hasRequestPickup ? (
         <View style={[styles.mapHeader, fontScale > 1.3 && styles.largeMapHeader]} pointerEvents="box-none">
           <View style={[styles.driverStatusSlot, fontScale > 1.3 && styles.largeDriverStatusSlot]} pointerEvents="box-none">
-            <HomeDriverStatus active={isScreenActive} onPress={() => router.push('/driver-availability')} />
+            {driverAccount ? <HomeDriverStatus active={isScreenActive} onPress={() => router.push('/driver-availability')} />
+              : <TouchableOpacity style={styles.driverStatus} accessibilityRole="button" onPress={onDriverSetup}
+                accessibilityLabel="Compléter mon profil conducteur">
+                <View style={[styles.driverStatusDot, styles.driverStatusWarn]} />
+                <View style={styles.driverStatusCopy}><Text style={styles.driverStatusTitle}>Profil à compléter</Text>
+                  <Text style={styles.driverStatusDetail}>Avant de recevoir des demandes</Text></View>
+                <Ionicons name="chevron-forward" size={16} color={HOME_DASHBOARD_COLORS.muted} accessible={false} />
+              </TouchableOpacity>}
           </View>
           <View style={styles.headerActions} pointerEvents="box-none">{notifications}{profile}</View>
         </View>

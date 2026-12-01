@@ -128,7 +128,7 @@ function nodes(element) {
 test('Home readiness requires its real layout, core data and native map initialization', () => {
   const hooks = hookHarness(); let reports = 0;
   const home = { shouldRenderHomeMap: true, homeDataPrepared: false, isScreenActive: false, onHomeLayout() {} };
-  const parts = ['HomeHeader', 'HomeLocationButton', 'HomeMap', 'HomeTripsSheet', 'HomeActivityCards', 'HomeOngoingTripSheet', 'HomeRequestPickupSheet', 'HomeAcceptedDriverCourseSheet', 'HomeRequestModal'];
+  const parts = ['HomeHeader', 'HomeLocationButton', 'HomeMap', 'HomeTripsSheet', 'HomeActivityCards', 'HomeOngoingTripSheet', 'HomeRequestPickupSheet', 'HomeAcceptedDriverCourseSheet', 'HomeRequestModal', 'HomeDriverSetupReminder'];
   const { HomeDashboard } = loader({
     react: hooks.react,
     ...Object.fromEntries(parts.map(name => [`@/components/home/${name}`, { [name]: name }])),
@@ -156,7 +156,7 @@ test('slow, empty, failed and refreshing trip queries keep the same map position
   const hooks = hookHarness();
   const home = { showInitialHomeLoader: true, shouldRenderHomeMap: true, sheetLoading: true, sheetError: false, isDriver: true, width: 390,
     hasMapPriorities: true, mapPriorityLayout: { top: 100, bottom: 400 }, highlightedDriverRequest: { id: 'nearby' } };
-  const parts = ['HomeHeader', 'HomeLocationButton', 'HomeMap', 'HomeTripsLoadingScreen', 'HomeTripsSheet', 'HomeActivityCards', 'HomeOngoingTripSheet', 'HomeRequestPickupSheet', 'HomeAcceptedDriverCourseSheet', 'HomeRequestModal'];
+  const parts = ['HomeHeader', 'HomeLocationButton', 'HomeMap', 'HomeTripsLoadingScreen', 'HomeTripsSheet', 'HomeActivityCards', 'HomeOngoingTripSheet', 'HomeRequestPickupSheet', 'HomeAcceptedDriverCourseSheet', 'HomeRequestModal', 'HomeDriverSetupReminder'];
   const load = loader({
     react: hooks.react,
     '@/features/navigation/homePreparationContext': { useReportHomePrepared: () => null },
@@ -169,7 +169,7 @@ test('slow, empty, failed and refreshing trip queries keep the same map position
     'react-native': { View: 'View' }, 'react-native-safe-area-context': { SafeAreaView: 'SafeArea' },
   });
   const { HomeDashboard } = load('components/home/HomeDashboard.tsx');
-  const render = () => hooks.render(() => HomeDashboard({ context: {} }));
+  const render = () => hooks.render(() => HomeDashboard({ context: { isDriver: home.isDriver, currentUser: home.currentUser } }));
   for (const update of [{}, { showInitialHomeLoader: false, sheetLoading: false },
     { sheetLoading: true }, { sheetLoading: false, sheetError: true }, { sheetError: false }]) {
     Object.assign(home, update);

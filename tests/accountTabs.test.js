@@ -176,8 +176,9 @@ for (const platform of ["ios", "android"]) {
         screens.map((node) => node.props.name),
         ["index", "explore", earnings ? "earnings" : "trips", "discover", "profile"],
       );
-      assert.deepEqual(routes.map(node => node.props.name), ['index', 'explore', 'trips', 'earnings', 'discover', 'profile', 'messages']);
-      assert.equal(routes.find(node => node.props.name === 'messages').props.options.href, null);
+      assert.deepEqual(routes.map(node => node.props.name), ['index', 'explore', 'trips', 'earnings', 'discover', 'profile']);
+      assert.equal(routes.find(node => node.props.name === 'messages'), undefined,
+        'legacy inbox redirects must not replace their parent tab navigator while mounting');
       assert.equal(screens[3].props.options.title, 'Services');
       assert.equal(nodes(screens[3].props.options.tabBarIcon({ focused: true, color: '#000', size: 24 })).find(node => node.type === 'Icon').props.name, 'briefcase');
       assert.equal(screens[2].props.options.title, earnings ? 'Revenus' : 'Mes trajets');
@@ -378,7 +379,7 @@ test("public search stays unambiguous and separate from the home request actions
   );
   assert.ok(fs.existsSync(path.join(__dirname, "../app/search.tsx")));
   // Published trips remain reachable through the trips tab; the two main home
-  // actions now create a request, as exercised in homeCompactLayout.test.js.
+  // search action creates a request; the role selector stays on Home.
   assert.match(
     fs.readFileSync(path.join(__dirname, "../hooks/home/useHomeSheet.ts"), "utf8"),
     /router.push\('\/search'\)/,
@@ -386,7 +387,7 @@ test("public search stays unambiguous and separate from the home request actions
   const home = fs.readFileSync(
     path.join(__dirname, "../components/home/HomeTripsSheet.tsx"), "utf8",
   );
-  assert.equal((home.match(/router.push\(getTripRequestCreateHref\(\{ entry: 'home' \}\)\)/g) || []).length, 2);
+  assert.equal((home.match(/router.push\(getTripRequestCreateHref\(\{ entry: 'home' \}\)\)/g) || []).length, 1);
   const layout = fs.readFileSync(
     path.join(__dirname, "../components/ProtectedAppStack.tsx"),
     "utf8",

@@ -12,13 +12,13 @@ import { getTripRequestCreateHref } from '@/utils/requestNavigation';
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { ScrollView, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
-import { HomeDestinationShortcuts } from './HomeDestinationShortcuts';
 import { HomeDriverEarnings } from './HomeDriverEarnings';
 import { HomeEntryStatus } from './HomeEntryStatus';
 import { LocationAccessBanner } from '@/components/location/LocationAccessBanner';
 import { HomeSheetLoadingState } from './HomeSheetLoadingState';
 import { HomeSuggestionCard } from './HomeSuggestionCard';
 import { SwipeableHomePriority } from './SwipeableHomePriority';
+import type { HomeViewMode } from '@/hooks/home/useHomeViewMode';
 
 type Props =
   Pick<ReturnType<typeof useHomeSheet>,
@@ -28,10 +28,11 @@ type Props =
     | 'refetchSheetContent' | 'sheetEmpty'>
   & Pick<ReturnType<typeof useHomeTripSelection>, 'isHomeSheetLockedRetracted' | 'latestTrips' | 'suggestionScopeLabel' | 'featuredPassengerTrip'>
   & Pick<ReturnType<typeof useHomeContext>, 'isDriver' | 'isScreenActive' | 'router'>
-  & Pick<ReturnType<typeof useHomePassengerActivity>, 'availableDriverRequests' | 'bookedTripIds' | 'recentDestinations'>
+  & Pick<ReturnType<typeof useHomePassengerActivity>, 'availableDriverRequests' | 'bookedTripIds'>
   & Pick<ReturnType<typeof useHomePriorityDismissals>, 'dismissPriority' | 'hiddenHomePriorities'>
   & Pick<ReturnType<typeof useHomeMapNavigation>, 'openTripRequestDetail' | 'openTripDetail'>
-  & { prioritiesEnabled: boolean; driverCategory?: DriverCategory | null; priorityContent?: React.ReactNode };
+  & { prioritiesEnabled: boolean; driverCategory?: DriverCategory | null; priorityContent?: React.ReactNode;
+    driverAccount?: boolean; onSelectMode: (mode: HomeViewMode) => void; onDriverSetup: () => void };
 
 export const HomeTripsSheet = React.memo(function HomeTripsSheet({
   suggestionScopeLabel, sheetBottomOffset, sheetHeight, onSheetLayout,
@@ -40,7 +41,8 @@ export const HomeTripsSheet = React.memo(function HomeTripsSheet({
   dismissPriority, hiddenHomePriorities, prioritiesEnabled,
   availableDriverRequests, sheetLoading,
   sheetError, sheetOffline, refetchSheetContent, openTripRequestDetail, latestTrips, bookedTripIds,
-  openTripDetail, router, recentDestinations, featuredPassengerTrip,
+  openTripDetail, router, featuredPassengerTrip,
+  driverAccount = isDriver, onSelectMode, onDriverSetup,
 }: Props) {
   const { fontScale } = useWindowDimensions();
   const showRequests = isDriver;
@@ -68,18 +70,18 @@ export const HomeTripsSheet = React.memo(function HomeTripsSheet({
           showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <HomeEntryStatus />
           {priorityContent}
-          <LocationAccessBanner active={isScreenActive} background={isDriver ? 'discovery' : undefined} />
+          <LocationAccessBanner active={isScreenActive} background={isDriver && driverAccount ? 'discovery' : undefined} />
           <View style={styles.roleLinks}>
-            <TouchableOpacity style={[styles.roleLink, isDriver && styles.roleActive]} accessibilityRole="button"
-              accessibilityState={{ selected: Boolean(isDriver) }} accessibilityLabel={isDriver ? 'Accueil conducteur' : 'Proposer un trajet'}
-              accessibilityHint={isDriver ? 'Afficher les commandes proches.' : 'Ouvrir la publication et les conditions pour devenir conducteur.'}
-              onPress={() => { if (!isDriver) router.push('/publish'); else openSheetIndex(); }}>
+            <TouchableOpacity style={[styles.roleLink, isDriver && styles.roleActive]} accessibilityRole="tab"
+              accessibilityState={{ selected: Boolean(isDriver) }} accessibilityLabel="Accueil conducteur"
+              accessibilityHint="Afficher la vue conducteur sans quitter l’accueil."
+              onPress={() => onSelectMode('driver')}>
               <Text style={[styles.roleText, isDriver && styles.roleActiveText]}>Conducteur</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={[styles.roleLink, !isDriver && styles.roleActive]} accessibilityRole="button"
-              accessibilityState={{ selected: !isDriver }} accessibilityLabel="Commander un trajet"
-              accessibilityHint="Ouvrir le formulaire de commande de trajet."
-              onPress={() => router.push(getTripRequestCreateHref({ entry: 'home' }))}>
+            <TouchableOpacity style={[styles.roleLink, !isDriver && styles.roleActive]} accessibilityRole="tab"
+              accessibilityState={{ selected: !isDriver }} accessibilityLabel="Accueil passager"
+              accessibilityHint="Afficher la vue passager sans quitter l’accueil."
+              onPress={() => onSelectMode('passenger')}>
               <Text style={[styles.roleText, !isDriver && styles.roleActiveText]}>Passager</Text>
             </TouchableOpacity>
           </View>
@@ -93,12 +95,18 @@ export const HomeTripsSheet = React.memo(function HomeTripsSheet({
               <View style={[styles.metricsRow, fontScale > 1.3 && styles.metricsStack]}>
                 <TouchableOpacity activeOpacity={0.8} style={[styles.metricCard, fontScale > 1.3 && styles.stackedMetricCard]} accessibilityRole="button"
                   accessibilityLabel={countUnknown ? 'Voir les clients, nombre indisponible' : `${clientCountLabel} clients disponibles`}
-                  onPress={openSheetIndex}>
+                  onPress={driverAccount ? openSheetIndex : onDriverSetup}>
                   <Text style={styles.metricLabel}>Commandes proches</Text>
                   <Text style={styles.metricValue}>{clientCountLabel}</Text>
                 </TouchableOpacity>
                 <View style={[styles.metricDivider, fontScale > 1.3 && styles.metricDividerStack]} />
-                <HomeDriverEarnings active={isScreenActive} stacked={fontScale > 1.3} onPress={() => router.push('/driver-earnings')} />
+                {driverAccount ? <HomeDriverEarnings active={isScreenActive} stacked={fontScale > 1.3} onPress={() => router.push('/driver-earnings')} />
+                  : <TouchableOpacity style={[styles.metricCard, fontScale > 1.3 && styles.stackedMetricCard]}
+                    accessibilityRole="button" accessibilityLabel="Compléter mon profil conducteur" onPress={onDriverSetup}>
+                    <Text style={styles.metricLabel}>Gains disponibles</Text>
+                    <Text style={styles.metricValue}>—</Text>
+                    <Text style={styles.metricHint}>Profil à compléter</Text>
+                  </TouchableOpacity>}
               </View>
             </>
           ) : (
@@ -111,20 +119,22 @@ export const HomeTripsSheet = React.memo(function HomeTripsSheet({
                   <Text style={styles.searchPlaceholder}>Où allez-vous ?</Text>
                 </View>
               </TouchableOpacity>
-              <HomeDestinationShortcuts active={isScreenActive} recentDestinations={recentDestinations} />
             </>
           )}
-          <View testID="home-discovery-actions" style={styles.feedHeading}>
-            <View style={styles.feedCopy}><Text style={styles.feedTitle} accessibilityRole="header">
-              {isDriver ? 'Clients' : 'Départs près de vous'}
-            </Text>
-            {!isDriver && suggestionScopeLabel ? <Text style={styles.scopeLabel}>{suggestionScopeLabel}</Text> : null}</View>
-            <TouchableOpacity style={styles.seeAllButton} activeOpacity={0.8}
-              accessibilityRole="button" accessibilityLabel={showRequests ? 'Voir tous les clients' : 'Voir tous les trajets'}
-              accessibilityHint="Ouvrir la liste complète." onPress={openSheetIndex}>
-              <Text style={styles.seeAllText}>Voir tout</Text>
-              <Ionicons name="chevron-forward" size={16} color={HOME_DASHBOARD_COLORS.orange} accessible={false} />
-            </TouchableOpacity>
+          <View testID="home-discovery-actions" style={styles.feedSection}>
+            <View style={styles.feedHeading}>
+              <Text style={styles.feedTitle} accessibilityRole="header">
+                {isDriver ? 'Clients' : 'Départs près de vous'}
+              </Text>
+              <TouchableOpacity style={styles.seeAllButton} activeOpacity={0.8}
+                accessibilityRole="button" accessibilityLabel={showRequests ? 'Voir tous les clients' : 'Voir tous les trajets'}
+                accessibilityHint={isDriver && !driverAccount ? 'Compléter votre profil pour accéder aux demandes.' : 'Ouvrir la liste complète.'}
+                onPress={isDriver && !driverAccount ? onDriverSetup : openSheetIndex}>
+                <Text style={styles.seeAllText}>Voir tout</Text>
+                <Ionicons name="chevron-forward" size={16} color={HOME_DASHBOARD_COLORS.orange} accessible={false} />
+              </TouchableOpacity>
+            </View>
+            {!isDriver && suggestionScopeLabel ? <Text style={styles.scopeLabel}>{suggestionScopeLabel}</Text> : null}
           </View>
           {sheetOffline && !hasSuggestion ? (
             <View style={styles.stateRow} accessibilityLiveRegion="polite">
@@ -147,10 +157,12 @@ export const HomeTripsSheet = React.memo(function HomeTripsSheet({
               <View style={styles.emptyIcon}><Ionicons name={showRequests ? 'people-outline' : 'car-outline'} size={22} color={HOME_DASHBOARD_COLORS.rust} accessible={false} /></View>
               <View style={styles.emptyCopy}><Text style={styles.emptyTitle}>
                 {showRequests
-                  ? 'Aucune commande à proximité'
+                  ? driverAccount ? 'Aucune commande à proximité' : 'Découvrez la vue conducteur'
                   : featuredPassengerTrip ? 'Votre réservation est sur la carte.' : 'Aucun trajet disponible pour le moment.'}
               </Text>
-              {showRequests && <Text style={styles.emptyText}>Vous serez alerté lorsqu’une commande correspond à votre disponibilité.</Text>}</View>
+              {showRequests && <Text style={styles.emptyText}>{driverAccount
+                ? 'Vous serez alerté lorsqu’une commande correspond à votre disponibilité.'
+                : 'Complétez votre profil pour recevoir des demandes.'}</Text>}</View>
             </View>
           ) : null}
           {showRequests && featuredRequest ? (

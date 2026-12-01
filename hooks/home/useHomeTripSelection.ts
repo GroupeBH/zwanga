@@ -34,7 +34,7 @@ type Props =
     | 'driverReservationHighlightTrip'
     | 'driverReservationHighlightBookings'
     | 'myDriverTrips'
-  > & { liveUserCoordinate?: MapCoordinate | null; hiddenHomePriorities?: HiddenHomePriorities };
+  > & { isDriverView?: boolean; liveUserCoordinate?: MapCoordinate | null; hiddenHomePriorities?: HiddenHomePriorities };
 export function useHomeTripSelection({
   remoteTrips,
   discoveryUpdatedAt,
@@ -46,6 +46,7 @@ export function useHomeTripSelection({
   refreshedPassengerTrip,
   ongoingDriverTrip,
   isDriver,
+  isDriverView = isDriver,
   isScreenActive,
   driverReservationHighlightTrip,
   driverReservationHighlightBookings,
@@ -69,7 +70,7 @@ export function useHomeTripSelection({
     const baseTrips = Array.from(tripsById.values());
     const eligibleTrips = baseTrips.filter((trip) => {
       // Personal passenger reservations remain useful even for a driver account.
-      if (isDriver && !bookedTripIds.has(trip.id)) return false;
+      if (isDriverView && !bookedTripIds.has(trip.id)) return false;
       if (trip.status !== 'upcoming' && trip.status !== 'ongoing') return false;
       if (!hasUpcomingDeparture(trip)) {
         return false;
@@ -95,7 +96,7 @@ export function useHomeTripSelection({
     activeBookings,
     bookedTripIds,
     currentUser?.id,
-    isDriver,
+    isDriverView,
     completedBookingTripIds,
     latitude,
     longitude,

@@ -25,7 +25,7 @@ function text(node) {
 const flatten = style => Object.assign({}, ...(Array.isArray(style) ? style : [style]));
 const base = { firstName: 'Alex', effectiveTripsSheetOpen: true, sheetHeight: 470, sheetBottomOffset: 96,
   sheetTitle: 'Trajets', availableDriverRequests: [], latestTrips: [], bookedTripIds: new Set(), hiddenHomePriorities: {},
-  recentDestinations: [], router: { push() {} } };
+  recentDestinations: [], router: { push() {} }, onSelectMode() {}, onDriverSetup() {} };
 const trip = { id: 'trip', departure: { name: 'Départ' }, arrival: { name: 'Arrivée' }, departureTime: '2026-12-02T12:00:00Z',
   driverName: 'Conducteur test', availableSeats: 2, vehicleType: 'car', price: 0 };
 
@@ -124,12 +124,12 @@ test('profile button renders only one uppercase initial even when photo props ex
   assert.deepEqual(calls, Array(4).fill('/profile'));
 });
 
-test('passenger destination opens the request form directly; proposing stays reachable as a secondary link', () => {
-  const calls = [];
-  const tree = HomeTripsSheet.type({ ...base, router: { push: route => calls.push(route) } });
-  for (const label of ['Où allez-vous ?', 'Proposer un trajet']) {
+test('passenger destination opens the request form; the driver tab changes only the Home view', () => {
+  const calls = [], modes = [];
+  const tree = HomeTripsSheet.type({ ...base, router: { push: route => calls.push(route) }, onSelectMode: mode => modes.push(mode) });
+  for (const label of ['Où allez-vous ?', 'Accueil conducteur']) {
     const button = nodes(tree).find(node => node.type === 'Button' && node.props.accessibilityLabel === label);
-    assert.ok(button); assert.equal(button.props.accessibilityRole, 'button');
+    assert.ok(button); assert.equal(button.props.accessibilityRole, label === 'Accueil conducteur' ? 'tab' : 'button');
     assert.ok(flatten(button.props.style).minHeight >= 44);
     for (const labelNode of nodes(button).filter(node => node.type === 'Text')) {
       assert.equal(labelNode.props.numberOfLines, undefined);
@@ -138,38 +138,44 @@ test('passenger destination opens the request form directly; proposing stays rea
     }
     button.props.onPress();
   }
-  assert.deepEqual(calls, [{ pathname: '/request-create', params: { entry: 'home' } }, '/publish']);
+  assert.deepEqual(calls, [{ pathname: '/request-create', params: { entry: 'home' } }]);
+  assert.deepEqual(modes, ['driver']);
   assert.match(text(tree), /ConducteurPassager/);
   assert.equal(nodes(tree).find(node => node.props.accessibilityLabel === 'Où allez-vous ?').props.accessibilityHint,
     'Ouvrir le formulaire de commande de trajet.');
   assert.doesNotMatch(text(tree), /Trajets publiés ou véhicule à commander/);
-  assert.equal(nodes(tree).find(node => node.props.accessibilityLabel === 'Proposer un trajet').props.accessibilityState.selected, false);
+  assert.equal(nodes(tree).find(node => node.props.accessibilityLabel === 'Accueil conducteur').props.accessibilityState.selected, false);
   assert.equal(nodes(tree).some(node => node.type === 'Button' && text(node) === 'Commander'), false);
   assert.doesNotMatch(text(tree), /Bonjour/);
-  assert.ok(nodes(tree).some(node => node.type === 'HomeDestinationShortcuts'));
+  assert.equal(nodes(tree).some(node => node.type === 'HomeDestinationShortcuts'), false);
+  assert.doesNotMatch(text(tree), /Maison|Travail|Récents/);
+  const content = nodes(tree);
+  assert.ok(content.findIndex(node => node.props.accessibilityLabel === 'Où allez-vous ?')
+    < content.findIndex(node => node.props.testID === 'home-discovery-actions'));
+  assert.ok(content.some(node => node.props.accessibilityLabel === 'Voir tous les trajets'));
   assert.doesNotMatch(text(tree), /Demander/);
 });
 
 test('driver dashboard keeps publishing, passenger travel, clients and revenue without public trip discovery', () => {
   const modes = [], calls = [];
   const tree = HomeTripsSheet.type({ ...base, isDriver: true, isRequestsSheetMode: true, isScreenActive: true,
-    router: { push: path => calls.push(path) }, setHomeSheetMode: mode => modes.push(mode), openSheetIndex: () => calls.push('all') });
+    router: { push: path => calls.push(path) }, onSelectMode: mode => modes.push(mode), openSheetIndex: () => calls.push('all') });
   const elements = nodes(tree);
   for (const label of ['Publier un trajet', 'Voir tout']) {
     elements.find(node => node.type === 'Button' && text(node) === label).props.onPress();
   }
-  elements.find(node => node.props.accessibilityLabel === 'Commander un trajet').props.onPress();
+  elements.find(node => node.props.accessibilityLabel === 'Accueil passager').props.onPress();
   elements.find(node => node.props.accessibilityLabel === '0 clients disponibles').props.onPress();
   assert.equal(elements.some(node => node.type === 'HomeDriverStatus'), false);
   assert.doesNotMatch(text(tree), /Indisponible|Hors ligne|En ligne/);
   elements.find(node => node.type === 'HomeDriverEarnings').props.onPress();
-  assert.deepEqual(modes, []);
-  assert.deepEqual(calls, ['/publish', 'all', { pathname: '/request-create', params: { entry: 'home' } }, 'all', '/driver-earnings']);
-  const passengerButton = elements.find(node => node.props.accessibilityLabel === 'Commander un trajet');
+  assert.deepEqual(modes, ['passenger']);
+  assert.deepEqual(calls, ['/publish', 'all', 'all', '/driver-earnings']);
+  const passengerButton = elements.find(node => node.props.accessibilityLabel === 'Accueil passager');
   assert.ok(flatten(passengerButton.props.style).minHeight >= 44);
-  assert.equal(passengerButton.props.accessibilityHint, 'Ouvrir le formulaire de commande de trajet.');
+  assert.equal(passengerButton.props.accessibilityHint, 'Afficher la vue passager sans quitter l’accueil.');
   assert.doesNotMatch(text(tree), /Bonjour/);
-  assert.equal(elements.some(node => node.props.accessibilityRole === 'tab'), false);
+  assert.equal(elements.filter(node => node.props.accessibilityRole === 'tab').length, 2);
   assert.equal(elements.some(node => node.type === 'Button' && text(node) === 'Trajets'), false);
   assert.equal(elements.some(node => node.type === 'HomeDestinationShortcuts'), false);
   assert.equal(elements.find(node => node.type === 'HomeDriverEarnings').props.active, true);
@@ -195,7 +201,7 @@ test('option A uses midnight blue and burnt orange with readable white labels; s
     const levels = [luminance(foreground), luminance(color)].sort((a, b) => b - a);
     assert.ok((levels[0] + 0.05) / (levels[1] + 0.05) >= 4.5, `${label}: normal-size text contrast`);
   }
-  const passengerAction = driverElements.find(node => node.props.accessibilityLabel === 'Commander un trajet');
+  const passengerAction = driverElements.find(node => node.props.accessibilityLabel === 'Accueil passager');
   for (const node of nodes(passengerAction)) {
     if (node.type === 'Text') assert.equal(flatten(node.props.style).color, c.muted);
   }
@@ -238,7 +244,7 @@ test('no clients never falls back to public trip cards on driver Home', () => {
     const tree = HomeTripsSheet.type({ ...base, ...state, isDriver: true, isRequestsSheetMode: false,
       latestTrips: [trip], availableDriverRequests: [] });
     assert.equal(nodes(tree).some(node => node.type === HomeSuggestionCard), false);
-    assert.equal(nodes(tree).some(node => node.props.accessibilityRole === 'tab'), false);
+    assert.equal(nodes(tree).filter(node => node.props.accessibilityRole === 'tab').length, 2);
     assert.ok(nodes(tree).some(node => node.props.accessibilityLabel === 'Voir tous les clients'));
     if (!state.sheetLoading && !state.sheetError) assert.match(text(tree), /Aucune commande à proximité/);
   }
@@ -346,16 +352,16 @@ test('discovery follows the role even with an obsolete feed mode, without tabs o
   }
 });
 
-test('driver orders directly through the request form without changing role; publishing stays primary', () => {
+test('driver switches to passenger Home without navigation or role mutation; publishing stays primary', () => {
   for (const isRequestsSheetMode of [true, false]) {
-    const calls = [];
+    const calls = [], modes = [];
     const tree = HomeTripsSheet.type({ ...base, isDriver: true, isRequestsSheetMode,
-      router: { push: route => calls.push(route) } });
+      router: { push: route => calls.push(route) }, onSelectMode: mode => modes.push(mode) });
     const elements = nodes(tree);
-    const order = elements.find(node => node.props.accessibilityLabel === 'Commander un trajet');
+    const order = elements.find(node => node.props.accessibilityLabel === 'Accueil passager');
     const publish = elements.find(node => node.type === 'Button' && text(node) === 'Publier un trajet');
     assert.equal(flatten(publish.props.style).flex, undefined, 'publish spans the full width');
-    assert.equal(order.props.accessibilityRole, 'button');
+    assert.equal(order.props.accessibilityRole, 'tab');
     assert.equal(text(order), 'Passager');
     assert.doesNotMatch(text(order), /Voyager comme passager|chercher un trajet/);
     assert.equal(elements.filter(node => node.type === 'Button' && ['Publier un trajet', 'Commander'].includes(text(node))).length, 1);
@@ -367,7 +373,8 @@ test('driver orders directly through the request form without changing role; pub
       }
     }
     order.props.onPress();
-    assert.deepEqual(calls, [{ pathname: '/request-create', params: { entry: 'home' } }]);
+    assert.deepEqual(calls, []);
+    assert.deepEqual(modes, ['passenger']);
   }
 });
 
@@ -458,6 +465,21 @@ test('Home has no separate followed-orders shortcut and keeps the client list ac
     assert.ok(seeAll); seeAll.props.onPress();
     assert.deepEqual(calls, ['list']);
   }
+});
+
+test('passenger driver preview has no driver status/earnings subscriptions or background-discovery prompt', () => {
+  const calls = [];
+  const onDriverSetup = () => calls.push('setup');
+  const header = HomeHeader.type({ isDriver: true, driverAccount: false, insets: { top: 0 }, onDriverSetup,
+    router: { push: route => calls.push(route) } });
+  assert.equal(nodes(header).some(node => node.type === 'HomeDriverStatus'), false);
+  nodes(header).find(node => node.props.accessibilityLabel === 'Compléter mon profil conducteur').props.onPress();
+  const tree = HomeTripsSheet.type({ ...base, isDriver: true, driverAccount: false, onDriverSetup });
+  assert.equal(nodes(tree).some(node => node.type === 'HomeDriverEarnings'), false);
+  assert.equal(nodes(tree).find(node => node.type === 'LocationAccess').props.background, undefined);
+  nodes(tree).find(node => node.props.accessibilityLabel === 'Compléter mon profil conducteur').props.onPress();
+  nodes(tree).find(node => node.props.accessibilityLabel === 'Voir tous les clients').props.onPress();
+  assert.deepEqual(calls, ['setup', 'setup', 'setup']);
 });
 
 test('client acceptance shares the primary orange; green remains a status color', () => {

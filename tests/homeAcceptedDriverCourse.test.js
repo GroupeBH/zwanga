@@ -129,7 +129,7 @@ test('dashboard keeps course ahead of discovery/nearby modal/update, with ongoin
     homeDataPrepared: true, passengerAnnouncementReady: true, driverAnnouncementReady: true,
     driverRequestsAnnouncementReady: true, onHomeLayout() {} };
   const parts = ['HomeHeader', 'HomeLocationButton', 'HomeMap', 'HomeTripsSheet', 'HomeActivityCards',
-    'HomeOngoingTripSheet', 'HomeRequestPickupSheet', 'HomeAcceptedDriverCourseSheet', 'HomeRequestModal'];
+    'HomeOngoingTripSheet', 'HomeRequestPickupSheet', 'HomeAcceptedDriverCourseSheet', 'HomeRequestModal', 'HomeDriverSetupReminder'];
   const { HomeDashboard } = loader({ react: hooks.react, 'react-native': native,
     ...Object.fromEntries(parts.map(name => [`@/components/home/${name}`, { [name]: name }])),
     'react-native-safe-area-context': { SafeAreaView: 'SafeArea' },
@@ -140,7 +140,7 @@ test('dashboard keeps course ahead of discovery/nearby modal/update, with ongoin
     '@/hooks/useMainScreenReady': { useMainScreenReady: () => () => {} },
     '@/store/hooks': { useAppSelector: () => 0 },
   })('components/home/HomeDashboard.tsx');
-  const render = () => nodes(hooks.render(() => HomeDashboard({ context: { isHomeRoleReady: true } })));
+  const render = () => nodes(hooks.render(() => HomeDashboard({ context: { isHomeRoleReady: true, isDriver: true } })));
   assert.ok(render().some(n => n.type === 'HomeAcceptedDriverCourseSheet'));
   assert.equal(render().some(n => n.type === 'HomeTripsSheet'), false);
   assert.equal(render().find(n => n.type === 'HomeRequestModal').props.enabled, false);

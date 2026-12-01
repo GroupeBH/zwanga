@@ -18,8 +18,12 @@ import { useMainScreenReady } from '@/hooks/useMainScreenReady';
 import { useWindowDimensions } from 'react-native';
 import { useAppSelector } from '@/store/hooks';
 import { selectUnreadMessagesCount } from '@/store/selectors';
+import { useHomeViewMode } from '@/hooks/home/useHomeViewMode';
+import { HomeDriverSetupReminder } from '@/components/home/HomeDriverSetupReminder';
 export function HomeDashboard({ context }: { context: ReturnType<typeof useHomeContext> }) {
-  const home = useHomeController(context);
+  const view = useHomeViewMode(context.currentUser?.id, context.isDriver);
+  const home = useHomeController(context, view.isDriverView);
+  const openDriverSetup = useCallback(() => home.router.push({ pathname: '/profile', params: { openDriverOnboarding: '1' } }), [home.router]);
   const unreadMessages = useAppSelector(selectUnreadMessagesCount);
   const { fontScale } = useWindowDimensions();
   const largeText = fontScale > 1.3;
@@ -72,7 +76,9 @@ export function HomeDashboard({ context }: { context: ReturnType<typeof useHomeC
       ongoingBookingId={home.ongoingBookingId}
       showOngoingShortcut={!home.activeHomeTrip && !home.homeRequestPickup && !home.acceptedDriverCourse}
       hasRequestPickup={Boolean(home.homeRequestPickup || home.acceptedDriverCourse)}
-      isDriver={home.isDriver}
+      isDriver={view.isDriverView}
+      driverAccount={home.isDriver}
+      onDriverSetup={openDriverSetup}
       isScreenActive={home.isScreenActive}
       discoveryLabel={home.sheetOffline || home.sheetError || home.sheetLoading || !home.latestTrips ? 'Explorer les départs' : `${home.latestTrips.length} départ${home.latestTrips.length > 1 ? 's' : ''} à découvrir`}
       onDiscover={home.openSheetIndex}
@@ -115,7 +121,6 @@ export function HomeDashboard({ context }: { context: ReturnType<typeof useHomeC
         featuredDriverUpcomingTrip={home.featuredDriverUpcomingTrip} featuredDriverUpcomingTripSeatsLabel={home.featuredDriverUpcomingTripSeatsLabel}
         activeTripRequest={home.activeTripRequest} activeRequestStatus={home.activeRequestStatus} openTripRequestDetail={home.openTripRequestDetail}
         featuredPassengerTrip={home.featuredPassengerTrip} openTripDetail={home.openTripDetail} /> : undefined}
-      recentDestinations={home.recentDestinations}
       hiddenHomePriorities={home.hiddenHomePriorities}
       featuredPassengerTrip={home.featuredPassengerTrip}
       router={home.router}
@@ -128,7 +133,10 @@ export function HomeDashboard({ context }: { context: ReturnType<typeof useHomeC
       isHomeSheetLockedRetracted={home.isHomeSheetLockedRetracted}
       sheetTitle={home.sheetTitle}
       openSheetIndex={home.openSheetIndex}
-      isDriver={home.isDriver}
+      isDriver={view.isDriverView}
+      driverAccount={home.isDriver}
+      onSelectMode={view.selectMode}
+      onDriverSetup={openDriverSetup}
       driverCategory={home.currentUser?.driverCategory}
       isScreenActive={home.isScreenActive}
       prioritiesEnabled={home.isScreenActive}
@@ -147,7 +155,11 @@ export function HomeDashboard({ context }: { context: ReturnType<typeof useHomeC
     <HomeRequestModal key={`request:${home.currentUser?.id}`} userId={home.currentUser?.id}
       request={home.highlightedDriverRequest} router={home.router} dismissPriority={home.dismissPriority}
       onOpenRequestDetail={home.openTripRequestDetail}
-      enabled={home.isScreenActive && home.isDriver && !home.activeHomeTrip && !home.homeRequestPickup && !home.acceptedDriverCourse && !home.availableTripRequestsError} />
+      enabled={home.isScreenActive && home.isDriver && view.isDriverView && !home.activeHomeTrip && !home.homeRequestPickup && !home.acceptedDriverCourse && !home.availableTripRequestsError} />
+    <HomeDriverSetupReminder userId={home.currentUser?.id} enabled={Boolean(view.isDriverView && home.isScreenActive && laidOut && prepared
+      && !home.activeHomeTrip && !home.homeRequestPickup && !home.acceptedDriverCourse && !home.activeTripRequest
+      && !home.ongoingDriverTrip && !home.ongoingPassengerBooking && !home.activePassengerBooking
+      && !home.featuredDriverReservation && !home.highlightedDriverRequest)} />
     <AppUpdatePrompt enabled={Boolean(context.isHomeRoleReady && home.isScreenActive && home.homeDataPrepared
       && home.passengerAnnouncementReady && home.driverAnnouncementReady && home.driverRequestsAnnouncementReady
       && !home.activeHomeTrip && !home.homeRequestPickup && !home.acceptedDriverCourse && !home.activeTripRequest

@@ -46,6 +46,7 @@ export function ProtectedAppStack() {
         <Stack.Screen name="favorite-locations" />
         <Stack.Screen name="invite" options={{ presentation: modalPresentation }} />
         <Stack.Screen name="my-requests" />
+        <Stack.Screen name="messages" />
         <Stack.Screen name="notifications" />
         <Stack.Screen name="passenger/[id]" />
         <Stack.Screen name="public-profile/[id]" />

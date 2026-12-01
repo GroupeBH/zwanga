@@ -15,7 +15,7 @@ test('Home mounts the update prompt only after activity is known and gives all r
     driverAnnouncementReady: true, driverRequestsAnnouncementReady: true, onHomeLayout() {} };
   const context = { isHomeRoleReady: true };
   const parts = ['HomeHeader', 'HomeLocationButton', 'HomeMap', 'HomeTripsSheet', 'HomeActivityCards',
-    'HomeOngoingTripSheet', 'HomeRequestPickupSheet', 'HomeAcceptedDriverCourseSheet', 'HomeRequestModal'];
+    'HomeOngoingTripSheet', 'HomeRequestPickupSheet', 'HomeAcceptedDriverCourseSheet', 'HomeRequestModal', 'HomeDriverSetupReminder'];
   const { HomeDashboard } = loader({ react: h.react,
     'react-native': { useWindowDimensions: () => ({ fontScale: 1 }) },
     'react-native-safe-area-context': { SafeAreaView: 'SafeArea' },

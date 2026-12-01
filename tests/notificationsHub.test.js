@@ -56,7 +56,7 @@ test('hub mounts only the selected workspace; URL survives chat navigation and i
 });
 
 test('legacy messages deep links lead to the new hub without an extra tab', () => {
-  const Screen = loader({ 'expo-router': { Redirect: 'Redirect' } })('app/(tabs)/messages.tsx').default;
+  const Screen = loader({ 'expo-router': { Redirect: 'Redirect' } })('app/messages.tsx').default;
   assert.equal(Screen().props.href, '/notifications?section=messages');
 });
 
