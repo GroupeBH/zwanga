@@ -4,9 +4,11 @@ import { mapServerTripRequestToClient } from './trip-request/requestMapper';
 import type { ServerTripRequest } from './trip-request/serverTypes';
 import { compatibleVehiclePayload, vehicleSelectionError } from '@/features/trip-request/vehiclePayload';
 
-export type RequestDriverChoice = { id: string; name: string; vehicle: string; distanceKm: number | string | null; vehicleType?: TripRequestVehicleType };
+export type RequestDriverChoice = { id: string; name: string; vehicle: string; distanceKm: number | string | null; vehicleType?: TripRequestVehicleType;
+  hasTransportedPassenger?: boolean; sectorTripCount?: number };
 export type SelectedRequestDriver = RequestDriverChoice & { vehicleType: TripRequestVehicleType };
-export type DriverChoiceQuery = { latitude: number; longitude: number; seats: number; vehicleType: TripRequestVehicleType; vehicleTypes?: TripRequestVehicleType[]; search?: string };
+export type DriverChoiceQuery = { latitude: number; longitude: number; seats: number; vehicleType: TripRequestVehicleType; vehicleTypes?: TripRequestVehicleType[]; search?: string;
+  departureDateMin?: string; departureDateMax?: string };
 
 export const requestDriverApi = baseApi.injectEndpoints({
   endpoints: builder => ({

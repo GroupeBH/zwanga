@@ -6,6 +6,9 @@ import { createPushRegistrationAttempt } from './pushRegistrationAttempt';
 
 const DEFAULT_CHANNEL_ID = 'zwanga_default';
 const isExpoGo = Constants.appOwnership === 'expo';
+// Android: expo-notifications re-emits the current token after every
+// getDevicePushTokenAsync(). Remember it so only a real rotation is handled.
+let lastAndroidToken: string | null = null;
 
 type NotifeeModule = typeof import('@notifee/react-native');
 type NotifeeDefault = NotifeeModule['default'];
@@ -152,6 +155,7 @@ export async function obtainFcmToken(options?: { requestPermission?: boolean }):
       const devicePushToken = await Notifications.getDevicePushTokenAsync();
       const token = devicePushToken?.data ?? null;
       if (token) {
+        lastAndroidToken = token;
         const stored = await getStoredFcmToken();
         if (stored !== token) {
           await storeFcmToken(token);
@@ -190,7 +194,14 @@ export function subscribeToFcmRefresh(
     return () => {};
   }
 
-  const subscription = Notifications.addPushTokenListener(() => {
+  const subscription = Notifications.addPushTokenListener((event) => {
+    if (Platform.OS === 'android') {
+      // Not a rotation: handling this echo would fetch the token again, which
+      // emits the same event again, in an endless loop.
+      const emitted = typeof event?.data === 'string' ? event.data : null;
+      if (emitted && emitted === lastAndroidToken) return;
+      if (emitted) lastAndroidToken = emitted;
+    }
     // Sur iOS, l'événement contient le token APNs natif alors que Zwanga
     // enregistre un ExpoPushToken. On recalcule donc le token transportable
     // au lieu de transmettre aveuglément la valeur native au backend.

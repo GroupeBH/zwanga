@@ -168,7 +168,6 @@ export default function TabLayout() {
             ),
           }}
         />
-        <Tabs.Screen name="messages" options={{ href: null }} />
       </Tabs>
       <OngoingTripBanner />
     </>

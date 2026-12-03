@@ -5,6 +5,17 @@ const load = loader();
 const { notificationEffects } = load('features/notifications/notificationEffects.ts');
 const { getNotificationHref } = load('utils/notificationNavigation.ts');
 
+test('profile name reminder opens profile editing from push and inbox without trusting a supplied URL', () => {
+  const payload = { type: 'profile_name_review', url: 'https://untrusted.invalid/', screen: '/wallet' };
+  for (const data of [payload, { data: payload }]) {
+    const effect = notificationEffects(data);
+    assert.ok(effect.tags.includes('User'));
+    assert.ok(effect.tags.includes('Notification'));
+    assert.equal(effect.href, '/edit-profile');
+    assert.equal(getNotificationHref(data), '/edit-profile');
+  }
+});
+
 for (const [kind, tag, href] of [['driver', 'DriverSettlement', '/driver-earnings'],
   ['referral', 'Referral', '/referrals'], ['wallet', 'Wallet', '/wallet']]) {
   for (const status of ['pending', 'succeeded', 'failed', 'cancelled', 'review']) {

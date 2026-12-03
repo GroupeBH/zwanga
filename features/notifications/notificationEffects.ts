@@ -50,6 +50,7 @@ export function notificationEffects(input: Record<string, unknown> | null | unde
     }
   }
   if (type === 'app_update') { tags.push('AppUpdate'); href = '/app-update'; }
+  if (type === 'profile_name_review') { tags.push('User', 'Notification'); href = '/edit-profile'; }
   const conversationId = data.conversationId;
   if (typeof conversationId === 'string' && /^[a-zA-Z0-9_-]+$/.test(conversationId)) {
     tags.push({ type: 'Message', id: conversationId }, { type: 'Conversation', id: conversationId }, { type: 'Conversation', id: 'LIST' });

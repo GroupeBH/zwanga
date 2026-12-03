@@ -25,7 +25,7 @@ export function useHomeRequestFlow(form: RequestTripController) {
   useEffect(() => {
     if (entered.current || !form.isScreenActive || !form.hasAppliedRoutePrefill || locked) return;
     entered.current = true;
-    if (!latest.current.form.hasChosenDepartureTime) latest.current.form.applyPreset('now');
+    if (!latest.current.form.hasChosenDepartureTime && !latest.current.form.requireDepartureChoice) latest.current.form.applyPreset('now');
   }, [form.isScreenActive, form.hasAppliedRoutePrefill, locked]);
   useEffect(() => {
     if (!form.isScreenActive || pickerTarget !== 'departure') return;

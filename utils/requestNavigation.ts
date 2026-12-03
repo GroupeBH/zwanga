@@ -11,6 +11,9 @@ type TripRequestCreateParams = {
   arrivalLocation?: MapLocationSelection;
   targetDriverId?: string;
   targetVehicleType?: TripRequestVehicleType;
+  departureReference?: string;
+  arrivalReference?: string;
+  chooseSchedule?: boolean;
 };
 
 export function getTripRequestCreateHref(params?: TripRequestCreateParams): Href {
@@ -20,6 +23,7 @@ export function getTripRequestCreateHref(params?: TripRequestCreateParams): Href
   const destinationPoint = destination && getPickerCoordinate(destination.latitude, destination.longitude);
   const cleanParams = {
     ...(params?.entry === 'home' ? { entry: 'home' } : {}),
+    ...(params?.chooseSchedule ? { chooseSchedule: '1' } : {}),
     ...(params?.departure?.trim() ? { departure: params.departure.trim() } : {}),
     ...(selection && point ? {
       departure: selection.title.trim() || selection.address.trim() || 'Point de départ',
@@ -33,6 +37,8 @@ export function getTripRequestCreateHref(params?: TripRequestCreateParams): Href
       arrivalLat: String(destinationPoint.latitude), arrivalLng: String(destinationPoint.longitude),
     } : {}),
     ...(params?.seats ? { seats: String(params.seats) } : {}),
+    ...(params?.departureReference?.trim() ? { departureReference: params.departureReference.trim().slice(0, 200) } : {}),
+    ...(params?.arrivalReference?.trim() ? { arrivalReference: params.arrivalReference.trim().slice(0, 200) } : {}),
     ...(params?.targetDriverId ? { targetDriverId: params.targetDriverId,
       ...(params.targetVehicleType ? { targetVehicleType: params.targetVehicleType } : {}) } : {}),
   };
@@ -44,11 +50,11 @@ export function getTripRequestCreateHref(params?: TripRequestCreateParams): Href
 }
 
 export type RequestDepartureParams = {
-  departure?: string; departureAddress?: string; departureLat?: string; departureLng?: string;
+  departure?: string; departureAddress?: string; departureLat?: string; departureLng?: string; departureReference?: string;
 };
 
 export type RequestArrivalParams = {
-  arrival?: string; arrivalAddress?: string; arrivalLat?: string; arrivalLng?: string;
+  arrival?: string; arrivalAddress?: string; arrivalLat?: string; arrivalLng?: string; arrivalReference?: string;
 };
 
 export function getRequestArrivalSelection(params: RequestArrivalParams): MapLocationSelection | null {

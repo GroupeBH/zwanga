@@ -13,23 +13,31 @@ type Props = {
   vehicleType: TripRequestVehicleType; seats: number; disabled?: boolean;
   vehicleTypes: TripRequestVehicleType[];
   selected: SelectedRequestDriver | null; onSelect: (driver: SelectedRequestDriver | null) => void;
+  getDepartureWindow?: () => { min: Date; max: Date };
 };
 
-export function RequestDriverPicker({ departure, vehicleType, vehicleTypes, seats, selected, onSelect, disabled }: Props) {
+export function RequestDriverPicker({ departure, vehicleType, vehicleTypes, seats, selected, onSelect, disabled, getDepartureWindow }: Props) {
   const [visible, setVisible] = useState(false);
   const [mode, setMode] = useState<'nearby' | 'search'>('nearby');
   const [search, setSearch] = useState('');
   const [debounced, setDebounced] = useState('');
+  const [window, setWindow] = useState<{ departureDateMin: string; departureDateMax: string } | undefined>();
   const active = useScreenIsActive();
   const insets = useSafeAreaInsets();
   useEffect(() => { const timer = setTimeout(() => setDebounced(search.trim()), 350); return () => clearTimeout(timer); }, [search]);
   const ready = mode === 'nearby' || (debounced.length >= 2 && debounced === search.trim());
   const enabled = useDisplayReadsEnabled(active && visible && !!departure && ready);
   const query = useRequestDriverChoicesQuery({ latitude: departure?.latitude ?? 0, longitude: departure?.longitude ?? 0,
-    vehicleType, vehicleTypes, seats, ...(mode === 'search' ? { search: debounced } : {}) }, displayReadOptions(enabled));
+    vehicleType, vehicleTypes, seats, ...window, ...(mode === 'search' ? { search: debounced } : {}) }, displayReadOptions(enabled));
   const choose = (driver: SelectedRequestDriver | null) => { onSelect(driver); setVisible(false); };
   return <>
-    <Pressable style={s.selector} onPress={() => setVisible(true)} disabled={disabled}
+    <Pressable style={s.selector} onPress={() => {
+      if (disabled) return;
+      const next = getDepartureWindow?.();
+      setWindow(next && Number.isFinite(next.min.getTime()) && Number.isFinite(next.max.getTime())
+        ? { departureDateMin: next.min.toISOString(), departureDateMax: next.max.toISOString() } : undefined);
+      setVisible(true);
+    }} disabled={disabled}
       accessibilityRole="button" accessibilityLabel={selected ? `Conducteur choisi : ${selected.name}. Modifier` : 'Choisir un conducteur, facultatif'}>
       <View style={s.icon}><Ionicons name="person-outline" size={21} color="#CE4613" /></View>
       <View style={s.grow}><Text style={s.name}>{selected?.name || 'Choisir un conducteur'}</Text>
@@ -54,14 +62,14 @@ export function RequestDriverPicker({ departure, vehicleType, vehicleTypes, seat
           </Pressable>
           <View style={s.tabs}>{(['nearby', 'search'] as const).map(tab => <Pressable key={tab} onPress={() => setMode(tab)}
             accessibilityRole="tab" accessibilityState={{ selected: mode === tab }} style={[s.tab, mode === tab && s.activeTab]}>
-            <Text style={[s.tabText, mode === tab && s.activeText]}>{tab === 'nearby' ? 'Autour du départ' : 'Rechercher'}</Text>
+            <Text style={[s.tabText, mode === tab && s.activeText]}>{tab === 'nearby' ? 'Suggestions' : 'Rechercher'}</Text>
           </Pressable>)}</View>
           {mode === 'search' && <View style={s.search}>
             <Ionicons name="search" size={20} color="#667085" />
             <TextInput style={s.input} value={search} onChangeText={setSearch} placeholder="Nom ou identifiant Zwanga"
               placeholderTextColor="#667085" accessibilityLabel="Nom ou identifiant du conducteur" maxLength={80} autoCorrect={false} returnKeyType="search" />
           </View>}
-          <Text style={s.caption}>Le conducteur choisi devra accepter votre commande.</Text>
+          <Text style={s.caption}>Vos anciens conducteurs, puis les plus actifs près du départ. Disponibilité à confirmer.</Text>
           {query.isFetching && enabled ? <ActivityIndicator style={s.loader} color="#CE4613" accessibilityLabel="Recherche des conducteurs" /> : null}
           <FlatList style={s.list} keyboardShouldPersistTaps="handled" data={enabled && !query.isError && !query.isFetching ? query.currentData ?? [] : []}
             keyExtractor={driver => driver.id} initialNumToRender={6} maxToRenderPerBatch={6} windowSize={3}
@@ -69,7 +77,10 @@ export function RequestDriverPicker({ departure, vehicleType, vehicleTypes, seat
               accessibilityLabel={`Choisir ${item.name}, ${item.vehicle}`} onPress={() => choose({ ...item, vehicleType: item.vehicleType ?? vehicleType })}>
               <View style={s.avatar}><Text style={s.initial}>{item.name.trim().charAt(0).toLocaleUpperCase() || 'C'}</Text></View>
               <View style={s.grow}><Text style={s.name}>{item.name}</Text><Text style={s.caption}>{item.vehicle}</Text>
-                {Number.isFinite(Number(item.distanceKm)) && <Text style={s.caption}>À environ {Number(item.distanceKm).toLocaleString('fr-FR')} km du départ</Text>}
+                {item.hasTransportedPassenger === true && <Text style={s.activeText}>Vous a déjà transporté</Text>}
+                {Number.isInteger(item.sectorTripCount) && item.sectorTripCount! > 0 &&
+                  <Text style={s.caption}>{item.sectorTripCount} trajet{item.sectorTripCount! > 1 ? 's' : ''} dans le secteur · 30 j</Text>}
+                {item.distanceKm !== null && item.distanceKm !== '' && Number.isFinite(Number(item.distanceKm)) && <Text style={s.caption}>À environ {Number(item.distanceKm).toLocaleString('fr-FR')} km du départ</Text>}
               </View><Ionicons name={selected?.id === item.id ? 'checkmark-circle' : 'chevron-forward'} size={22} color="#CE4613" />
             </Pressable>}
             ListEmptyComponent={!query.isFetching || !enabled ? <Text style={s.empty}>{!departure ? 'Choisissez d’abord le point de départ.'

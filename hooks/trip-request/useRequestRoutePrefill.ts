@@ -35,6 +35,8 @@ interface Params {
   setDepartureManualAddress: (next: React.SetStateAction<string>) => void;
   setArrivalLocation: (next: React.SetStateAction<MapLocationSelection | null>) => void;
   setArrivalManualAddress: (next: React.SetStateAction<string>) => void;
+  setDepartureReference?: (value: string) => void;
+  setArrivalReference?: (value: string) => void;
   setAddressSectionStep: React.Dispatch<React.SetStateAction<AddressSectionStep>>;
   departureAutoFillStartedRef: React.RefObject<boolean>;
   departureManualAddress: string;
@@ -64,6 +66,7 @@ export function useRequestRoutePrefill({
   departureManualAddress,
   lastKnownLocation,
   getCurrentLocation,
+  setDepartureReference, setArrivalReference,
 }: Params) {
   useEffect(() => {
     screenMountedRef.current = true;
@@ -120,11 +123,14 @@ export function useRequestRoutePrefill({
       setArrivalLocation(confirmedArrival);
       setArrivalManualAddress(confirmedArrival?.title || arrivalParam);
     }
+    if (typeof requestParams.departureReference === 'string') setDepartureReference?.(requestParams.departureReference.trim().slice(0, 200));
+    if (typeof requestParams.arrivalReference === 'string') setArrivalReference?.(requestParams.arrivalReference.trim().slice(0, 200));
 
     setAddressSectionStep(!departureParam && !confirmedDeparture ? 'departure' : 'arrival');
     setHasAppliedRoutePrefill(true);
   }, [
     hasAppliedRoutePrefill,
+    setDepartureReference, setArrivalReference,
     requestParams,
     departureTouchedRef,
     setAddressInputMode,

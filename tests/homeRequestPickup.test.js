@@ -205,7 +205,7 @@ test('Home composition puts private pickup ahead of suggestions and driver alert
   assert.equal(received.useHomeSheet.hasRequestPickup, true); hooks.unmount();
 
   const dashboardHooks = hookHarness(), home = { ...result, homeDataPrepared: true, onHomeLayout() {} };
-  const parts = ['HomeHeader', 'HomeLocationButton', 'HomeMap', 'HomeTripsSheet', 'HomeActivityCards', 'HomeOngoingTripSheet', 'HomeRequestPickupSheet', 'HomeAcceptedDriverCourseSheet', 'HomeRequestModal'];
+  const parts = ['HomeHeader', 'HomeLocationButton', 'HomeMap', 'HomeTripsSheet', 'HomeActivityCards', 'HomeOngoingTripSheet', 'HomeRequestPickupSheet', 'HomeAcceptedDriverCourseSheet', 'HomeRequestModal', 'HomeDriverSetupReminder'];
   const { HomeDashboard } = loader({ react: dashboardHooks.react, 'react-native': native,
     'react-native-safe-area-context': { SafeAreaView: 'SafeArea' },
     ...Object.fromEntries(parts.map(name => [`@/components/home/${name}`, { [name]: name }])),

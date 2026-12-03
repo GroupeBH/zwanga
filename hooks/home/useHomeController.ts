@@ -18,19 +18,24 @@ import { useHomeAcceptedDriverCourse } from './useHomeAcceptedDriverCourse';
 import { buildHomeEntryAnnouncement } from '@/features/notifications/homeEntryAnnouncement';
 import { useRideEntryAnnouncement } from '@/hooks/notifications/useRideEntryAnnouncement';
 
-export function useHomeController(context: ReturnType<typeof useHomeContext>) {
+export function useHomeController(context: ReturnType<typeof useHomeContext>, isDriverView = context.isDriver) {
+  // View choice selects discovery only. Personal rides and tracking always use
+  // the server account role, including while a driver explores passenger Home.
   const priorities = useHomePriorityDismissals(context.currentUser?.id);
   // Queries, sockets and camera commands pause outside the foreground. Map ownership
   // and the GPS lifecycle follow route focus; useUserLocation handles AppState itself.
   const foregroundContext = { ...context, isFocused: context.isScreenActive };
   const preparationContext = { ...context, isFocused: context.isDataActive };
-  const supportingDataPrepared = useHomeSupportingData({ active: context.isDataActive, isDriver: context.isDriver });
+  const supportingDataPrepared = useHomeSupportingData({ active: context.isDataActive,
+    isDriver: isDriverView, driverAccount: context.isDriver });
   const driverActivity = useHomeDriverActivity({ ...preparationContext, ...priorities });
   const location = useHomeLocation({ ...context, ...driverActivity,
     isFocused: context.isFocused && (!context.entryPending || context.preparationAllowed) });
-  const passengerActivity = useHomePassengerActivity({ ...preparationContext, ...priorities, driverCoordinate: location.liveUserCoordinate });
-  const tripFeed = useHomeTripFeed({ ...location, ...preparationContext, ...passengerActivity });
-  const tripSelection = useHomeTripSelection({ ...tripFeed, ...context, ...passengerActivity, ...driverActivity, ...priorities, liveUserCoordinate: location.liveUserCoordinate });
+  const passengerActivity = useHomePassengerActivity({ ...preparationContext, ...priorities,
+    isDriver: context.isDriver && isDriverView, driverCoordinate: location.liveUserCoordinate });
+  const tripFeed = useHomeTripFeed({ ...location, ...preparationContext, ...passengerActivity, isDriver: isDriverView });
+  const tripSelection = useHomeTripSelection({ ...tripFeed, ...context, ...passengerActivity, ...driverActivity, ...priorities,
+    isDriverView, liveUserCoordinate: location.liveUserCoordinate });
   const pickup = useHomeRequestPickup({ requests: passengerActivity.myTripRequests,
     bookings: passengerActivity.myBookings, userId: context.currentUser?.id,
     refreshedTrip: passengerActivity.refreshedPassengerTrip, occupiedTrip: tripSelection.activeHomeTrip,
@@ -40,7 +45,7 @@ export function useHomeController(context: ReturnType<typeof useHomeContext>) {
     occupied: Boolean(tripSelection.activeHomeTrip || pickup.homeRequestPickup), active: context.isDataActive });
   const hasPickup = Boolean(pickup.homeRequestPickup || acceptedCourse.acceptedDriverCourse);
   const requestHighlight = useHomeRequestHighlight({
-    enabled: context.isScreenActive && context.isDriver && !hasPickup && !tripSelection.isHomeSheetLockedRetracted
+    enabled: context.isScreenActive && context.isDriver && isDriverView && !hasPickup && !tripSelection.isHomeSheetLockedRetracted
       && !tripFeed.showInitialHomeLoader && !tripSelection.featuredDriverReservation,
     userId: context.currentUser?.id,
     requests: passengerActivity.availableDriverRequests,
@@ -50,7 +55,7 @@ export function useHomeController(context: ReturnType<typeof useHomeContext>) {
   useHomeTracking({ ...foregroundContext, ...passengerActivity, ...driverActivity, ...tripSelection, ...location });
   const mapNavigation = useHomeMapNavigation({ ...context });
   const mapMarkers = useHomeMapMarkers({ ...passengerActivity, ...tripSelection, ...priorities, ...mapNavigation,
-    isDriver: context.isDriver, enabled: !tripSelection.activeHomeTrip && !hasPickup });
+    isDriver: isDriverView, enabled: !tripSelection.activeHomeTrip && !hasPickup });
   const map = useHomeMap({ ...foregroundContext, ...tripSelection, ...driverActivity, ...location, ...passengerActivity, ...mapNavigation,
     priorityRegion: pickup.pickupRegion ?? acceptedCourse.acceptedCourseRegion, priorityKey: pickup.homeRequestPickup
       ? `${pickup.homeRequestPickup.id}:${pickup.homeRequestPickup.selectedDriverId}`
@@ -61,7 +66,7 @@ export function useHomeController(context: ReturnType<typeof useHomeContext>) {
     || tripSelection.featuredDriverUpcomingTrip || tripSelection.featuredPassengerTrip
     || (passengerActivity.activeTripRequest && passengerActivity.activeRequestStatus),
   );
-  const sheet = useHomeSheet({ ...context, ...tripSelection, ...passengerActivity, ...driverActivity, ...tripFeed, hasMapPriorities,
+  const sheet = useHomeSheet({ ...context, ...tripSelection, ...passengerActivity, ...driverActivity, ...tripFeed, hasMapPriorities, isDriver: isDriverView,
     hasRequestPickup: hasPickup });
   useRideEntryAnnouncement(context.currentUser?.id, context.isScreenActive,
     context.isHomeRoleReady && driverActivity.driverAnnouncementReady && passengerActivity.passengerAnnouncementReady && !tripSelection.activeHomeTrip && !hasPickup &&
@@ -73,6 +78,7 @@ export function useHomeController(context: ReturnType<typeof useHomeContext>) {
     }) : null);
   return {
     ...context,
+    isDriverView,
     ...priorities,
     ...driverActivity,
     ...location,
@@ -91,6 +97,6 @@ export function useHomeController(context: ReturnType<typeof useHomeContext>) {
     // A confirmed pickup must not wait behind unrelated discovery/favorites reads.
     homeDataPrepared: driverActivity.driverDataPrepared && passengerActivity.passengerDataPrepared &&
       (hasPickup || (supportingDataPrepared &&
-        (context.isDriver ? !passengerActivity.availableTripRequestsLoading : !tripFeed.tripsLoading))),
+        (isDriverView ? !passengerActivity.availableTripRequestsLoading : !tripFeed.tripsLoading))),
   };
 }

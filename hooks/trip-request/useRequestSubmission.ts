@@ -25,6 +25,7 @@ type Props = Pick<ReturnType<typeof useRequestDraft>, 'arrivalLocation' | 'depar
   departureAddress: string; arrivalAddress: string; hasDepartureAddress: boolean; hasArrivalAddress: boolean;
   canSubmitRequestDetails: boolean; budgetValue: number; selectedVehicleOptionUnavailable: boolean;
   targetDriver?: ReturnType<typeof useRequestDraft>['targetDriver'];
+  setTargetDriver?: ReturnType<typeof useRequestDraft>['setTargetDriver'];
   getCurrentDepartureWindow: ReturnType<typeof useRequestSchedule>['getCurrentDepartureWindow'];
   setRequestFormStep: React.Dispatch<React.SetStateAction<RequestFormStep>>;
   setAddressSectionStep: React.Dispatch<React.SetStateAction<AddressSectionStep>>;
@@ -32,6 +33,7 @@ type Props = Pick<ReturnType<typeof useRequestDraft>, 'arrivalLocation' | 'depar
 
 export function useRequestSubmission({
   targetDriver,
+  setTargetDriver,
   arrivalLocation,
   departureLocation,
   timePreset,
@@ -71,6 +73,11 @@ export function useRequestSubmission({
     return () => { scope.mounted = false; };
   }, []);
   const current = () => lifetime.current.mounted && !leaving.current && lifetime.current.version === getTokenSessionVersion();
+  const choiceFingerprint = JSON.stringify([targetDriver?.id, departureLocation, arrivalLocation,
+    departureAddress, arrivalAddress, departureReference, arrivalReference, timePreset,
+    timePreset === 'custom' ? getCurrentDepartureWindow() : null, selectedVehicleTypes,
+    numberOfSeats, hasSpecifiedNumberOfSeats, budgetValue, requestPaymentMode, description]);
+  const latestChoice = useRef(choiceFingerprint); latestChoice.current = choiceFingerprint;
 
   const [createTripRequest, { isLoading: isCreating }] = useCreateTripRequestMutation();
   const [resolvingAddresses, setResolvingAddresses] = useState(false);
@@ -172,7 +179,8 @@ export function useRequestSubmission({
     return true;
   };
 
-  const handleCreateRequest = async () => {
+  const handleCreateRequest = async (searchOthers = false) => {
+    const requestedDriver = searchOthers === true ? null : targetDriver;
     if (!current() || createRequestInFlightRef.current || isCreating || confirmed.current) return;
     if (pendingAttempt.current) {
       createRequestInFlightRef.current = true;
@@ -190,7 +198,7 @@ export function useRequestSubmission({
       setFlexibilityMinutes(departureWindow.flex);
     }
     if (!validate(departureWindow)) return;
-    if (targetDriver && !selectedVehicleTypes.includes(targetDriver.vehicleType)) {
+    if (requestedDriver && !selectedVehicleTypes.includes(requestedDriver.vehicleType)) {
       setSubmissionError('Le type de véhicule a changé. Choisissez à nouveau votre conducteur ou les conducteurs proches.');
       return;
     }
@@ -233,7 +241,7 @@ export function useRequestSubmission({
     createRequestInFlightRef.current = true;
     const submissionStartedAt = Date.now();
     pendingAttempt.current = { startedAt: submissionStartedAt,
-      targetDriverId: targetDriver?.id,
+      targetDriverId: requestedDriver?.id,
       departure: departureAddress.trim().toLowerCase(), arrival: arrivalAddress.trim().toLowerCase(),
       departureDateMin: departureWindow.min.toISOString(), departureDateMax: departureWindow.max.toISOString(),
       seats: hasSpecifiedNumberOfSeats ? numberOfSeats : 1, price: confirmedPricePerSeat, vehicleType: selectedVehicleType, vehicleTypes: [...selectedVehicleTypes] };
@@ -256,7 +264,7 @@ export function useRequestSubmission({
       const arrivalCoordinates = getLocationCoordinates(arrivalLocation);
       const requestNotes = description.trim();
       const createdRequest = await createTripRequest({
-        ...(targetDriver ? { targetDriverId: targetDriver.id } : {}),
+        ...(requestedDriver ? { targetDriverId: requestedDriver.id } : {}),
         departureLocation: shared.departureAddress,
         departureReference: departureReference.trim() || undefined,
         departureCoordinates,
@@ -289,7 +297,21 @@ export function useRequestSubmission({
       else await verifyPendingRequest();
     } catch (error: any) {
       if (!current()) return;
-      if (isPassengerKycRequiredError(error)) {
+      if (requestedDriver && error?.status === 400 && error?.data?.code === 'TARGET_DRIVER_UNAVAILABLE') {
+        pendingAttempt.current = null;
+        setSubmissionError('Ce conducteur est indisponible. Modifiez l’heure ou cherchez d’autres conducteurs.');
+        let answered = false;
+        showDialog({ title: 'Chercher d’autres conducteurs ?',
+          message: 'Ce conducteur n’est pas disponible pour cette demande. Garder les mêmes adresses et le même budget ?',
+          actions: [{ label: 'Non, modifier l’heure', variant: 'secondary' },
+            { label: 'Oui, chercher', onPress: () => {
+              if (answered || !current() || latestChoice.current !== choiceFingerprint) return;
+              answered = true;
+              setTargetDriver?.(null);
+              return handleCreateRequest(true);
+            } }],
+        });
+      } else if (isPassengerKycRequiredError(error)) {
         pendingAttempt.current = null;
         refreshKycStatus();
         checkIdentity(isExtraSeatsIdentityError(error) ? 'extra_seats' : 'request', { force: true });

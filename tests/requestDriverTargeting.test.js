@@ -18,9 +18,12 @@ test('driver choices are read only while visible and active; search waits for ty
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const hooks = hookHarness(); t.after(() => hooks.unmount());
   const env = { active: true, online: true }, calls = [], selected = [];
-  const item = { id: 'driver', name: 'Conducteur test', vehicle: 'Moto', vehicleType: 'motorcycle_2_wheels', distanceKm: '1.2' };
+  const item = { id: 'driver', name: 'Conducteur test', vehicle: 'Moto', vehicleType: 'motorcycle_2_wheels', distanceKm: '1.2',
+    hasTransportedPassenger: true, sectorTripCount: 7 };
+  let slotReads = 0;
+  const start = new Date(Date.now() + 86400000), end = new Date(start.getTime() + 3600000);
   const props = { departure: { latitude: -4.3, longitude: 15.31 }, seats: 1, vehicleType: 'car', vehicleTypes: ['car', 'motorcycle_2_wheels'], selected: null,
-    onSelect: value => selected.push(value) };
+    onSelect: value => selected.push(value), getDepartureWindow: () => { slotReads++; return { min: start, max: end }; } };
   const { RequestDriverPicker } = loader({ ...ui, react: hooks.react,
     '@/hooks/useAppIsActive': { useScreenIsActive: () => env.active },
     '@/hooks/useDisplayReads': { useDisplayReadsEnabled: active => active && env.online, displayReadOptions: enabled => ({ skip: !enabled }) },
@@ -32,7 +35,14 @@ test('driver choices are read only while visible and active; search waits for ty
   let tree = render(); assert.equal(calls.at(-1).options.skip, true);
   tree.find(n => n.props.accessibilityLabel === 'Choisir un conducteur, facultatif').props.onPress();
   tree = render(); assert.equal(calls.at(-1).options.skip, false);
+  assert.equal(calls.at(-1).args.departureDateMin, start.toISOString());
+  assert.equal(calls.at(-1).args.departureDateMax, end.toISOString());
+  render(); render(); assert.equal(slotReads, 1, 'now-window snapshots must not refresh the API every render');
   const list = tree.find(n => n.type === 'FlatList'); assert.deepEqual(list.props.data, [item]);
+  assert.ok(nodes(list.props.renderItem({ item })).some(n => n.props.children === 'Vous a déjà transporté'));
+  assert.ok(nodes(list.props.renderItem({ item })).some(n => Array.isArray(n.props.children) && n.props.children[0] === 7));
+  assert.equal(nodes(list.props.renderItem({ item: { ...item, hasTransportedPassenger: undefined, sectorTripCount: undefined } }))
+    .some(n => n.props.children === 'Vous a déjà transporté'), false, 'old servers cannot imply a past ride');
   list.props.renderItem({ item }).props.onPress();
   assert.deepEqual(selected, [item]); // Preserve the actual vehicle type, not the pricing reference.
   assert.deepEqual(calls.at(-1).args.vehicleTypes, ['car', 'motorcycle_2_wheels']);
@@ -59,7 +69,8 @@ test('driver search and explicit audience expansion use their dedicated RTK Quer
   })('store/api/requestDriverApi.ts');
   const store = configureStore({ reducer: { api: api.reducer }, middleware: defaults => defaults().concat(api.middleware) });
   t.after(() => store.dispatch(api.util.resetApiState()));
-  const args = { latitude: -4.3, longitude: 15.31, vehicleType: 'car', seats: 1, search: 'Test' };
+  const args = { latitude: -4.3, longitude: 15.31, vehicleType: 'car', seats: 1, search: 'Test',
+    departureDateMin: '2030-01-01T10:00:00.000Z', departureDateMax: '2030-01-01T11:00:00.000Z' };
   await store.dispatch(api.endpoints.requestDriverChoices.initiate(args)).unwrap();
   await store.dispatch(api.endpoints.openRequestToNearbyDrivers.initiate('request')).unwrap();
   await store.dispatch(api.endpoints.targetRequestMapDriver.initiate({ id: 'request', markerId: 'a'.repeat(64), expectedUpdatedAt: 'date' })).unwrap();
@@ -70,6 +81,22 @@ test('driver search and explicit audience expansion use their dedicated RTK Quer
     { url: '/trip-requests/request/target-map-driver', method: 'POST', body: { markerId: 'a'.repeat(64), expectedUpdatedAt: 'date' }, timeout: 15000 },
     { url: '/trip-requests/request/change-driver', method: 'PUT', body: { selectedDriverId: 'driver', selectedAt: 'date' }, timeout: 15000 },
     { url: '/trip-requests/request/withdraw-driver', method: 'PUT', body: { selectedAt: 'date' }, timeout: 15000 }]);
+});
+
+test('declined exclusive orders ask before widening; dismissal and stale confirmation cannot mutate', async t => {
+  const hooks = hookHarness(); t.after(() => hooks.unmount()); const calls = [];
+  const request = { id: 'request', status: 'pending', targetDriverId: 'driver', targetDriverDeclined: true };
+  const { RequestTargetDriver } = loader({ ...ui, react: hooks.react,
+    '@/store/api/requestDriverApi': { useOpenRequestToNearbyDriversMutation: () => [id => {
+      calls.push(id); return { unwrap: async () => ({}) };
+    }, { isLoading: false }] },
+  })('features/request-detail/RequestTargetDriver.tsx');
+  const render = () => nodes(hooks.render(() => RequestTargetDriver({ request })));
+  const button = (tree, label) => tree.find(n => n.type === 'Pressable' && nodes(n).some(c => c.props.children === label));
+  let tree = render(); const oldYes = button(tree, 'Oui, chercher'); assert.ok(oldYes); assert.deepEqual(calls, []);
+  button(tree, 'Pas maintenant').props.onPress(); tree = render(); assert.equal(button(tree, 'Oui, chercher'), undefined);
+  assert.deepEqual(calls, []); assert.equal(request.targetDriverId, 'driver');
+  request.selectedDriverId = 'driver'; render(); oldYes.props.onPress(); assert.deepEqual(calls, []);
 });
 
 test('driver search serializes all accepted types into one bounded query', async t => {
@@ -100,7 +127,10 @@ test('targeted passenger card broadens only on explicit action, guards double ta
   const render = () => hooks.render(() => RequestTargetDriver({ request }));
   let tree = nodes(render()); assert.equal(calls, 0);
   const button = tree.find(n => n.type === 'Pressable');
-  button.props.onPress(); button.props.onPress(); assert.equal(calls, 1);
+  button.props.onPress(); assert.equal(calls, 0, 'opening the confirmation cannot broaden the audience');
+  tree = nodes(render());
+  const yes = tree.find(n => n.type === 'Pressable' && nodes(n).some(c => c.props.children === 'Oui, chercher'));
+  yes.props.onPress(); yes.props.onPress(); assert.equal(calls, 1);
   reject(new Error('offline')); await new Promise(resolve => setImmediate(resolve));
   tree = nodes(render()); assert.ok(tree.some(n => n.type === 'Text' && String(n.props.children).includes('Envoi non confirmé')));
   request.targetDriverId = null; assert.equal(render(), null);

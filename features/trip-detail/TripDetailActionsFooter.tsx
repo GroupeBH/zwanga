@@ -9,6 +9,7 @@ import { bookingPassengerTotal, bookingProposalPrice } from './bookingPricePropo
 import { PickupDriverChange } from '@/features/request-detail/ChangeRequestDriverButton';
 import { isAwaitingPassengerPickup } from '@/features/passenger-navigation/pickupArrivalEstimate';
 import { rideColors } from '@/features/ride-design/rideDesign';
+import { PublishedTripRequestAction } from './PublishedTripRequestAction';
 import type { Booking } from '@/types';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
@@ -267,7 +268,10 @@ export function TripDetailActionsFooter({
         }
 
         return null;
-      })()}</ScrollView>
+      })()}
+        <PublishedTripRequestAction trip={trip} isOwner={data.isTripDriver} booking={activeBooking}
+          disabled={!data.isScreenActive} onOpen={href => data.router.push(href)} />
+      </ScrollView>
     </View>
   );
 }
