@@ -31,6 +31,7 @@ export function useRequestTripController() {
 
   const requestParams = useLocalSearchParams<{
     entry?: string;
+    chooseSchedule?: string;
     arrival?: string;
     arrivalAddress?: string;
     arrivalLat?: string;
@@ -43,6 +44,8 @@ export function useRequestTripController() {
     seats?: string;
     targetDriverId?: string;
     targetVehicleType?: string;
+    departureReference?: string;
+    arrivalReference?: string;
   }>();
   const directDriverPrefill = useDirectDriverPrefill(requestParams.targetDriverId, requestParams.targetVehicleType, isScreenActive, draft);
 
@@ -105,6 +108,8 @@ export function useRequestTripController() {
     setDepartureManualAddress: draft.setDepartureManualAddress,
     setArrivalLocation: draft.setArrivalLocation,
     setArrivalManualAddress: draft.setArrivalManualAddress,
+    setDepartureReference: draft.setDepartureReference,
+    setArrivalReference: draft.setArrivalReference,
     setAddressSectionStep,
     departureAutoFillStartedRef,
     departureManualAddress: draft.departureManualAddress,
@@ -213,6 +218,7 @@ export function useRequestTripController() {
     goHomeAfterRequestSuccess
   } = useRequestSubmission({
     targetDriver: draft.targetDriver,
+    setTargetDriver: draft.setTargetDriver,
     arrivalLocation: draft.arrivalLocation,
     departureLocation: draft.departureLocation,
     timePreset: draft.timePreset,
@@ -276,12 +282,14 @@ export function useRequestTripController() {
     isScreenActive,
     hasAppliedRoutePrefill,
     directDriverPrefill,
+    requireDepartureChoice: requestParams.chooseSchedule === '1',
     targetDriver: draft.targetDriver,
     setTargetDriver: draft.setTargetDriver,
     activePicker,
     addressInputMode,
     addressSectionStep,
     applyPreset: schedule.applyPreset,
+    getCurrentDepartureWindow: schedule.getCurrentDepartureWindow,
     applyQuickPlaceToNextSlot,
     applySelectionToNextSlot,
     arrivalAddress,

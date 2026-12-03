@@ -24,7 +24,7 @@ function fixture(platform = 'android') {
         if (io.request) await io.request;
         io.status = io.nextStatus; return { status: io.status };
       },
-      getDevicePushTokenAsync: async () => { calls.push(['fcm']); return { data: 'test-fcm' }; },
+      getDevicePushTokenAsync: async () => { calls.push(['fcm']); return { data: io.fcm ?? 'test-fcm' }; },
       getExpoPushTokenAsync: async options => { calls.push(['expo', options]); return { data: 'test-expo' }; },
       addPushTokenListener: fn => { io.receive = fn; return { remove: () => { io.receive = null; } }; },
     },
@@ -90,6 +90,23 @@ test('native token refresh only checks existing permission, including outside th
   f.io.receive(); await tick();
   assert.deepEqual(received, ['test-fcm']); assert.equal(f.prompts(), 0);
   unsubscribe(); assert.equal(f.io.receive, null);
+});
+
+test('Android ignores the token event echoed by each token lookup, and still handles a real rotation', async () => {
+  const f = fixture(); f.io.status = 'granted'; const received = [];
+  const fcm = () => f.calls.filter(([name]) => name === 'fcm').length;
+  // Mirror expo-notifications on Android: every lookup re-emits the current token.
+  const echo = setInterval(() => { if (fcm() > echo.seen) { echo.seen = fcm(); f.io.receive?.({ type: 'android', data: f.io.fcm ?? 'test-fcm' }); } }, 0);
+  echo.seen = 0;
+  try {
+  f.service.subscribeToFcmRefresh(token => { received.push(token); });
+  assert.equal(await f.service.obtainFcmToken(), 'test-fcm');
+  for (let i = 0; i < 20; i++) await new Promise(resolve => setTimeout(resolve, 1));
+  assert.equal(fcm(), 1); assert.deepEqual(received, []);
+  f.io.fcm = 'rotated'; f.io.receive({ type: 'android', data: 'rotated' });
+  for (let i = 0; i < 20; i++) await new Promise(resolve => setTimeout(resolve, 1));
+  assert.deepEqual(received, ['rotated']); assert.equal(fcm(), 2);
+  } finally { clearInterval(echo); } // A regression must fail, not hang the runner.
 });
 
 test('iOS preserves Expo push transport without creating Android channels', async () => {

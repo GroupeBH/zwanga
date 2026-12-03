@@ -77,6 +77,23 @@ function fixture(t, { withDeparture = true, entry = 'home', gpsFails = false } =
 
 const gpsFix = () => ({ coords: { latitude: departure.latitude, longitude: departure.longitude, accuracy: 20 }, timestamp: Date.now() });
 
+test('published-trip direct ordering preserves both references and requires an explicit new time', async t => {
+  const f = fixture(t, { withDeparture: false });
+  f.state.params = getTripRequestCreateHref({ entry: 'home', chooseSchedule: true,
+    targetDriverId: selectedDriver.id, targetVehicleType: 'motorcycle_2_wheels',
+    departureLocation: departure, arrivalLocation: arrival,
+    departureReference: 'Pharmacie test', arrivalReference: 'Portail test' }).params;
+  let view = f.settle();
+  assert.equal(view.flow.pickerTarget, null); assert.equal(f.state.gps, 0);
+  assert.equal(view.form.hasChosenDepartureTime, false);
+  assert.equal(view.form.departureReference, 'Pharmacie test'); assert.equal(view.form.arrivalReference, 'Portail test');
+  await view.flow.submit(); assert.equal(f.posts.length, 0);
+  view.form.applyPreset('now'); view = f.settle();
+  await view.flow.submit(); assert.equal(f.posts.length, 1);
+  assert.equal(f.posts[0].targetDriverId, selectedDriver.id);
+  assert.equal(f.posts[0].departureReference, 'Pharmacie test');
+});
+
 for (const gpsAvailable of [true, false]) test('direct driver uses destination then quote, with pickup fallback and references; GPS=' + gpsAvailable, async t => {
   const f = fixture(t, { withDeparture: false });
   f.state.params = getTripRequestCreateHref({ entry: 'home', targetDriverId: selectedDriver.id,

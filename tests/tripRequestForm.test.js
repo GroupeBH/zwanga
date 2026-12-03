@@ -245,6 +245,59 @@ function submissionHarness({ create, list = () => Promise.resolve([]), verified 
   return { hooks, dialogs, routes, permissionOffers, props, identity, identityChecks, render: () => hooks.render(() => useRequestSubmission(props)) };
 }
 
+test('an unavailable chosen driver never broadcasts until the passenger explicitly agrees', async () => {
+  const sent = [];
+  const app = submissionHarness({ create: async body => {
+    sent.push(body);
+    if (body.targetDriverId) throw { status: 400, data: { code: 'TARGET_DRIVER_UNAVAILABLE' } };
+    return { id: 'expanded' };
+  } });
+  app.props.targetDriver = { id: 'chosen', vehicleType: 'car' };
+  app.props.setTargetDriver = value => { app.props.targetDriver = value; };
+  app.props.timePreset = 'custom';
+  await app.render().handleCreateRequest();
+  assert.equal(sent.length, 1); assert.equal(app.routes.length, 0);
+  const dialog = app.dialogs.at(-1);
+  assert.match(dialog.title, /autres conducteurs/);
+  assert.equal(dialog.actions[0].onPress, undefined, 'dismissal leaves the original choice intact');
+  assert.equal(app.props.targetDriver.id, 'chosen');
+  await dialog.actions[1].onPress(); await dialog.actions[1].onPress();
+  assert.equal(sent.length, 2);
+  const { targetDriverId, ...initial } = sent[0];
+  assert.equal(targetDriverId, 'chosen');
+  assert.deepEqual(sent[1], initial, 'consent changes only the audience, not route, references, price or time');
+  assert.equal(app.props.targetDriver, null); assert.deepEqual(app.routes, ['/request/expanded']);
+  app.hooks.unmount();
+});
+
+for (const change of ['budget', 'target', 'unmount']) test('an old broadening consent cannot submit after ' + change, async () => {
+  let sends = 0;
+  const app = submissionHarness({ create: async () => {
+    sends++; throw { status: 400, data: { code: 'TARGET_DRIVER_UNAVAILABLE' } };
+  } });
+  app.props.targetDriver = { id: 'chosen', vehicleType: 'car' };
+  await app.render().handleCreateRequest();
+  const agree = app.dialogs.at(-1).actions[1].onPress;
+  if (change === 'unmount') app.hooks.unmount();
+  else {
+    if (change === 'budget') app.props.budgetValue++;
+    else app.props.targetDriver = { id: 'another', vehicleType: 'car' };
+    app.render();
+  }
+  await agree(); assert.equal(sends, 1); app.hooks.unmount();
+});
+
+for (const error of [{ status: 500 }, { status: 'FETCH_ERROR' }, { status: 403, data: { code: 'PASSENGER_KYC_REQUIRED' } }])
+  test('non-availability errors never offer or trigger wider dispatch: ' + error.status, async () => {
+    let sends = 0;
+    const app = submissionHarness({ create: async () => { sends++; throw error; } });
+    app.props.targetDriver = { id: 'chosen', vehicleType: 'car' };
+    await app.render().handleCreateRequest();
+    assert.equal(sends, 1); assert.equal(app.props.targetDriver.id, 'chosen');
+    assert.equal(app.dialogs.some(dialog => dialog.title.includes('autres conducteurs')), false);
+    app.hooks.unmount();
+  });
+
 test('driver targeting is optional and never silently falls back after a vehicle change', async () => {
   for (const target of [null, { id: 'chosen-driver', name: 'Conducteur de test', vehicleType: 'car' }]) {
     let payload;

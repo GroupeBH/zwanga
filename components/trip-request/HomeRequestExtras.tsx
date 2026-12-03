@@ -44,6 +44,7 @@ export function HomeRequestExtras({ form }: { form: RequestTripController }) {
       </View>)}
       <RequestDriverPicker departure={form.departureLocation} vehicleType={form.selectedVehicleType}
         vehicleTypes={form.selectedVehicleTypes} seats={form.hasSpecifiedNumberOfSeats ? form.numberOfSeats : 1}
+        getDepartureWindow={form.hasChosenDepartureTime ? form.getCurrentDepartureWindow : undefined}
         selected={form.targetDriver} onSelect={form.setTargetDriver} disabled={form.isCreating} />
     </View>}
   </>;
