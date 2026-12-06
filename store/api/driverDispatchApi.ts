@@ -4,6 +4,7 @@ import { inviteAcceptedRequestContact } from '@/store/slices/rideEntrySlice';
 import type { RootState } from '@/store';
 import { offerClock, offerDeadline, type OfferDeadline } from '@/features/notifications/offerDeadline';
 import { hideRefusedRequest } from './trip-request/refusalCache';
+import { normalizeDemandZones, type DemandZones, type ZoneCoordinate } from '@/features/demand-zones/demandZonesModel';
 
 export interface DriverDispatchStatus {
   enabled: boolean;
@@ -91,6 +92,13 @@ export const driverDispatchApi = baseApi.injectEndpoints({
         } catch { /* A failed update never extends the last server deadline. */ }
       },
     }),
+    // Aggregated demand around the driver. Limited to 12 reads per minute: no tag, so ride events never refetch it.
+    getDriverDemandZones: builder.query<DemandZones | null, ZoneCoordinate | void>({
+      query: position => ({ url: '/driver-dispatch/demand-zones',
+        ...(position ? { params: { latitude: position.latitude, longitude: position.longitude } } : {}) }),
+      transformResponse: (response: unknown) => normalizeDemandZones(response),
+      keepUnusedDataFor: 60,
+    }),
     getDispatchOffer: builder.query<DispatchOffer, string>({
       async queryFn(id, _api, _extra, baseQuery) {
         const started = offerClock();
@@ -125,4 +133,4 @@ export const { useDriverDispatchStatusQuery, useSetDriverPresenceMutation,
   useRecordDriverPositionMutation,
   useRespondToBookingInvitationMutation,
   useGetDispatchOfferQuery, useRespondToDispatchOfferMutation,
-  useRegisterDriverNotificationsMutation } = driverDispatchApi;
+  useRegisterDriverNotificationsMutation, useGetDriverDemandZonesQuery } = driverDispatchApi;

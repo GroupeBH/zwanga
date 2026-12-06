@@ -10,8 +10,10 @@ import { useTripCoPassengers } from '@/hooks/trip-detail/useTripCoPassengers';
 import type { Booking, Trip } from '@/types';
 import { useCoPassengerActions } from '@/hooks/trip-detail/useCoPassengerActions';
 
-export function PassengerCoPassengersAccess({ trip, booking, active, blocked = false }: {
+export function PassengerCoPassengersAccess({ trip, booking, active, blocked = false, tile = false }: {
   trip?: Trip; booking: Booking | null; active: boolean; blocked?: boolean;
+  /** One of the equal actions of the ride panel instead of a header shortcut. */
+  tile?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const { height } = useWindowDimensions();
@@ -24,11 +26,11 @@ export function PassengerCoPassengersAccess({ trip, booking, active, blocked = f
   if (!roster.eligible) return null;
   const close = () => setOpen(false);
   return <>
-    <TouchableOpacity style={s.access} accessibilityRole="button" accessibilityLabel="Autres passagers"
+    <TouchableOpacity style={tile ? s.tile : s.access} accessibilityRole="button" accessibilityLabel="Autres passagers"
       accessibilityState={{ expanded: visible, disabled: !active || blocked }} disabled={!active || blocked}
       onPress={() => setOpen(true)} activeOpacity={0.75}>
-      <Ionicons name="people-outline" size={21} color={c.ink} />
-      <Text style={s.accessText}>Passagers</Text>
+      <Ionicons name="people-outline" size={tile ? 20 : 21} color={tile ? c.orange : c.ink} />
+      <Text style={tile ? s.tileText : s.accessText}>{tile ? 'Autres passagers' : 'Passagers'}</Text>
     </TouchableOpacity>
     <RideModal inApp visible={visible} transparent animationType="fade" priority={RIDE_OVERLAY_PRIORITY.information}
       onRequestClose={close}>
@@ -54,6 +56,9 @@ export function PassengerCoPassengersAccess({ trip, booking, active, blocked = f
 const s = StyleSheet.create({
   access: { alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: 44, maxWidth: '38%', paddingHorizontal: 8, paddingVertical: 4 },
   accessText: { color: c.ink, fontSize: 12, fontWeight: '600', textAlign: 'center' },
+  tile: { flexBasis: '47%', flexGrow: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8,
+    borderRadius: 14, borderWidth: 1, borderColor: '#E9ECEF', backgroundColor: '#F8F9FA' },
+  tileText: { flex: 1, minWidth: 0, color: c.text, fontSize: 13, lineHeight: 17, fontWeight: '700' },
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(15,23,42,0.35)' },
   sheet: { backgroundColor: '#FFFFFF', borderTopLeftRadius: 24, borderTopRightRadius: 24, flexShrink: 1 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 18, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: c.line },

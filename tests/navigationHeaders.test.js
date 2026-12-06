@@ -18,6 +18,7 @@ const defaults = { 'react-native': native, '@expo/vector-icons': { Ionicons: 'Ic
   '@/features/driver-payments/ConfirmCashReceipt': { ConfirmCashReceipt: 'CashReceipt' },
   '@/components/location/LocationAccessBanner': { LocationAccessBanner: 'LocationAccess' },
   '@/features/request-detail/WithdrawRequestDriverButton': { TripDriverWithdrawal: 'DriverWithdrawal' },
+  '@/features/destination-change/DriverDestinationChangeRequests': { DriverDestinationChangeRequests: 'DestinationChanges' }, '@/features/ride-waiting/DriverRideWaiting': { DriverRideWaiting: 'RideWaiting' },
   '@/components/trip/TripShareAction': { TripShareAction: 'ShareAction' },
   './DriverDropoffReceipts': { DriverDropoffReceipts: 'DropoffReceipts' },
   './DriverDropoffReceiptsSheet': { DriverDropoffReceiptsSheet: 'ReceiptsSheet' },
@@ -73,9 +74,15 @@ test('driver bottom dock reserves safe-area space and keeps confirmation separat
   assert.equal(buttons.props.onContact, assistance.openContacts);
   const contacted = [];
   model.session.foundation.mapState.waypoints[0].booking.passengerId = 'next-holder';
-  const normal = all(render({ ...assistance, openContact: id => contacted.push(id) })).find(n => n.type === 'Recovery');
-  normal.props.secondaryActions.props.onContact();
+  const withRow = all(render({ ...assistance, openContact: id => contacted.push(id) }));
+  assert.equal(withRow.find(n => n.type === 'Recovery').props.secondaryActions, undefined,
+    'the passenger row carries the call button of the passenger it names: no second « Contacter » under the confirmation');
+  assert.equal(withRow.some(n => n.type === 'AssistanceButtons'), false);
+  const row = withRow.find(n => n.type === 'Passengers');
+  assert.equal(row.props.compact, true); assert.equal(row.props.contactDisabled, false);
+  row.props.onContact('next-holder');
   assert.deepEqual(contacted, ['next-holder']);
+  assert.equal(all(render({ ...assistance, enabled: false })).find(n => n.type === 'Passengers').props.contactDisabled, true);
   model.session.foundation.passengers.activePendingBooking = { id: 'new-request' };
   const incoming = all(render()).find(n => n.type === 'Recovery');
   assert.equal(incoming.props.driverOverviewOnly, true);
@@ -126,13 +133,17 @@ test('passenger header contact/SOS stays available with the expanded map and use
   const tree = PassengerNavigationHeader({ model, assistance });
   assert.equal(tree.props.onLayout, model.state.onHeaderLayout);
   assert.equal(flatStyle(tree.props.style).paddingTop, 55);
-  assert.match(words(tree), /En route.*Connecté.*Votre conducteur.*Conducteur/);
+  assert.equal(words(tree), 'En routeConnecté', 'one row: the driver, vehicle, payment and sharing live in the panel');
+  assert.equal(all(tree).find(node => node.props?.accessibilityRole === 'header').type, 'Text');
   const buttons = all(tree).find(node => node.type === 'AssistanceButtons');
   assert.equal(buttons.props.role, 'passenger'); assert.equal(buttons.props.onContact, assistance.openContacts);
   assert.equal(buttons.props.onSos, assistance.openSos);
+  assert.equal(buttons.props.iconOnly, true); assert.equal(buttons.props.inline, true);
   all(tree).filter(node => node.type === 'Button').forEach(button => button.props.onPress());
-  all(tree).find(node => node.type === 'ShareAction').props.onShare();
-  assert.deepEqual(calls, ['back', 'share']);
+  assert.equal(all(tree).some(node => ['ShareAction', 'PaymentNotice', 'CoPassengersAccess'].includes(node.type)), false);
+  assert.deepEqual(calls, ['back']);
+  model.data.offlineTrip = true;
+  assert.equal(words(PassengerNavigationHeader({ model, assistance })), 'En routeHors connexion', 'never « Connecté » on a cached ride');
 });
 
 test('passenger map top offset follows actual header height, including larger text and orientation changes', () => {

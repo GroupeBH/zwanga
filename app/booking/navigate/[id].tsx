@@ -130,6 +130,10 @@ export default function PassengerNavigationScreen() {
         presentation={model.presentation}
         interruption={model.interruption}
         tripActions={model.tripActions}
+        pickupEstimate={model.pickupEstimate}
+        onContact={assistance.openContacts}
+        contactDisabled={!assistance.enabled}
+        overlayOpen={assistance.isOpen || Boolean(model.state.pickupNotice)}
       />
       )}
 

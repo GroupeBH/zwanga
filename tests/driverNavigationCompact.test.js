@@ -11,6 +11,7 @@ const native = { View: 'View', Text: 'Text', TouchableOpacity: 'Button', ScrollV
   StyleSheet: { create: value => value }, useWindowDimensions: () => ({ width: 320, height: 640 }) };
 const base = { 'react-native': native, '@expo/vector-icons': { Ionicons: 'Icon' },
   '@/features/request-detail/WithdrawRequestDriverButton': { TripDriverWithdrawal: 'DriverWithdrawal' },
+  '@/features/destination-change/DriverDestinationChangeRequests': { DriverDestinationChangeRequests: 'DestinationChanges' }, '@/features/ride-waiting/DriverRideWaiting': { DriverRideWaiting: 'RideWaiting' },
   '../screen-styles/app/trip/navigate/detail/index': { styles: {} },
   './DriverInterruptionPrompt': { DriverInterruptionPrompt: 'Interruption' },
   './DriverPendingBookingPrompt': { DriverPendingBookingPrompt: 'Pending' },
@@ -143,14 +144,32 @@ test('compact passenger summary limits map coverage but full address remains acc
   const calls = [], next = { id: 'stop', type: 'pickup', passenger: { name: 'Nom long synthétique' }, address: 'Adresse complète très longue', completed: false };
   const foundation = { data: { isScreenActive: true }, passengers: {}, refs: { waypointModalVisibleRef: { current: false } },
     mapState: { waypoints: [next], currentWaypointIndex: 0, setActiveWaypoint: stop => calls.push(stop.id), setWaypointModalVisible: visible => calls.push(visible) } };
-  const tree = DriverNavigationPassengersBar({ foundation, compact: true });
-  assert.equal(tree.type, 'Button');
-  assert.match(tree.props.accessibilityLabel, /Nom long synthétique.*Adresse complète très longue/);
-  assert.deepEqual(all(tree).filter(n => n.type === 'Text').map(n => n.props.numberOfLines), [1, 2]);
+  const props = { foundation, compact: true, onContact: id => calls.push(`contact:${id}`) };
+  let row = DriverNavigationPassengersBar(props);
+  assert.equal(row.type, 'View'); assert.equal(row.props.testID, 'driver-next-stop');
+  let buttons = all(row).filter(n => n.type === 'Button');
+  assert.equal(buttons.length, 1, 'without a known passenger account there is no call button');
+  const tree = buttons[0];
+  assert.match(tree.props.accessibilityLabel, /Allez chercher le passager : Nom long synthétique.*Adresse complète très longue/);
+  assert.deepEqual(all(tree).filter(n => n.type === 'Text').map(n => [words(n), n.props.numberOfLines]),
+    [['À récupérer', undefined], ['Nom long synthétique', 1], ['Adresse complète très longue', 2]], 'the step, who, then where');
+  assert.ok(flat(tree.props.style).minHeight >= 48);
   tree.props.onPress(); assert.deepEqual(calls, ['stop', true]);
   assert.equal(next.completed, false);
   foundation.data.isScreenActive = false;
   tree.props.onPress(); assert.equal(calls.length, 2);
+  // The call button sits beside the name it calls, as a separate target that never opens the details.
+  next.booking = { id: 'booking', passengerId: 'passenger-account' }; next.type = 'dropoff';
+  row = DriverNavigationPassengersBar(props); buttons = all(row).filter(n => n.type === 'Button');
+  assert.equal(buttons.length, 2);
+  assert.match(words(buttons[0]), /À déposer/);
+  assert.match(buttons[0].props.accessibilityLabel, /Emmenez le passager à l’arrivée/);
+  assert.equal(all(buttons[0]).includes(buttons[1]), false, 'never a button inside a button');
+  assert.equal(buttons[1].props.accessibilityLabel, 'Contacter Nom long synthétique');
+  assert.ok(flat(buttons[1].props.style).width >= 48 && flat(buttons[1].props.style).height >= 48);
+  buttons[1].props.onPress(); assert.deepEqual(calls.slice(2), ['contact:passenger-account']);
+  const disabled = all(DriverNavigationPassengersBar({ ...props, contactDisabled: true })).filter(n => n.type === 'Button')[1];
+  assert.equal(disabled.props.disabled, true); assert.equal(disabled.props.accessibilityState.disabled, true);
 });
 
 test('completion remains accessible in Options after continuing and disappears when no longer eligible', () => {
@@ -208,5 +227,48 @@ test('a new reservation does not move/remount the ongoing confirmation control',
   foundation.passengers.activePendingBooking = undefined;
   foundation.data.bookings = [];
   assert.equal(all(render()).find(n => n.type === 'Recovery'), undefined);
+  hooks.unmount();
+});
+
+test('the dock reads top-down: what is waiting, who is next, the action, then reminders that need no answer', () => {
+  const hooks = hookHarness(); let hidden = false;
+  const { DriverNavigationTopPanel } = loader({ ...base,
+    '@/components/location/LocationAccessBanner': { LocationAccessBanner: 'LocationAccess' },
+    react: { ...React, ...hooks.react },
+    './DriverNavigationPassengersBar': { DriverNavigationPassengersBar: 'Passengers' },
+    './DriverDropoffReceipts': { DriverDropoffReceipts: 'Receipts' },
+    './DriverNearArrivalPaymentNotice': { DriverNearArrivalPaymentNotice: 'PaymentReminder' },
+    '@/features/ride-payment/RidePaymentNotice': { RidePaymentNotice: 'PaymentNotice' },
+    '@/features/driver-payments/ConfirmCashReceipt': { ConfirmCashReceipt: 'CashReceipt' },
+    '@/features/ride-recovery/RideRecoveryControl': { RideRecoveryControl: 'Recovery' },
+    '@/features/navigation/NavigationAssistanceButtons': { NavigationAssistanceButtons: 'Assistance' },
+    '@/components/trip/TripShareAction': { TripShareAction: 'Share' },
+    '@/hooks/driver-navigation/usePassengerPanelVisibility': { usePassengerPanelVisibility: () => hidden },
+  })('features/driver-navigation/DriverNavigationTopPanel.tsx');
+  const foundation = { data: { insets: { top: 24, bottom: 24, left: 0, right: 0 }, tripId: 'trip', isTripOngoing: true, isScreenActive: true,
+    bookings: [{ id: 'active', passengerName: 'Passager test' }] },
+    passengers: {}, mapState: { currentWaypointIndex: 0, waypoints: [{ booking: { id: 'active' }, type: 'pickup', completed: false }] } };
+  const props = { model: { session: { foundation, locationTracking: { backgroundTrackingUnavailable: true } }, presentation: {}, tripActions: {}, passengerPresentation: {}, bookingActions: {} }, assistance: {} };
+  const render = () => hooks.render(() => DriverNavigationTopPanel(props));
+  const sequence = tree => all(all(tree).find(node => node.type === 'Scroll'))
+    .map(node => typeof node.type === 'string' && !['View', 'Text', 'Scroll'].includes(node.type) ? node.type
+      : node.type === 'Text' && /Suivi en veille/.test(words(node)) ? 'GpsWarning' : null).filter(Boolean);
+  let tree = render();
+  assert.deepEqual(sequence(tree), ['DestinationChanges', 'RideWaiting', 'PaymentReminder', 'Passengers', 'Recovery', 'PaymentNotice', 'GpsWarning'],
+    'the confirmation is never pushed below the payment reminder or the tracking notice');
+  assert.equal(all(tree).find(node => node.type === 'Passengers').props.compact, true);
+  assert.doesNotMatch(words(tree), /Passager test/, 'the passenger row already names this passenger');
+  // Contact follows the passenger row: beside the name while the row is shown, under the confirmation while cruising.
+  assert.equal(all(tree).find(node => node.type === 'Recovery').props.secondaryActions.type, 'Assistance', 'no passenger account on the stop: the general contact stays');
+  foundation.mapState.waypoints[0].booking.passengerId = 'account'; tree = render();
+  assert.equal(all(tree).find(node => node.type === 'Recovery').props.secondaryActions, undefined);
+  foundation.passengers.activeDriverInterruptionRequest = { id: 'stop-request' }; tree = render();
+  assert.equal(all(tree).find(node => node.type === 'Recovery').props.secondaryActions.type, 'Assistance', 'the row turns into a status card: contact stays reachable');
+  foundation.passengers.activeDriverInterruptionRequest = undefined;
+  hidden = true; tree = render();
+  assert.equal(all(tree).find(node => node.type === 'Recovery').props.secondaryActions.type, 'Assistance');
+  assert.deepEqual(sequence(tree), ['DestinationChanges', 'RideWaiting', 'PaymentReminder', 'Recovery', 'PaymentNotice', 'GpsWarning']);
+  assert.match(words(tree), /Passager test/, 'without the passenger row the payment reminder says whose it is');
+  assert.equal(all(tree).find(node => node.type === 'Recovery').props.hideWhenCruising, true);
   hooks.unmount();
 });

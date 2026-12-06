@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const React = require('react');
 const { loader } = require('./helpers/loadTypeScript.cjs');
 const { hookHarness } = require('./helpers/hookHarness.cjs');
+const { passengerPanelMocks } = require('./helpers/passengerPanelMocks.cjs');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const booking = { id: 'booking', tripId: 'trip', passengerId: 'holder', numberOfSeats: 3, status: 'accepted', pickedUp: true };
 const request = { id: 'request', tripId: 'trip', status: 'pending', requestedAt: '2026-09-23T12:00:00Z',
@@ -111,7 +112,7 @@ const all = n => !n || typeof n !== 'object' ? [] : Array.isArray(n) ? n.flatMap
 const words = n => typeof n === 'string' ? n : Array.isArray(n) ? n.map(words).join('') : n?.props ? words(n.props.children) : '';
 test('the paused trip notice is reachable after confirmation, outside ongoing-only actions', () => {
   const hooks = hookHarness();
-  const { PassengerNavigationInfoCard } = loader({
+  const { PassengerNavigationInfoCard } = loader({ ...passengerPanelMocks(),
     react: { ...require('react'), ...hooks.react },
     'react-native': { ScrollView: 'ScrollView', useWindowDimensions: () => ({ height: 780 }), View: 'View', Text: 'Text', TouchableOpacity: 'Button', ActivityIndicator: 'Spinner', StyleSheet: { create: x => x } },
     '@expo/vector-icons': { Ionicons: 'Icon' },
@@ -120,6 +121,8 @@ test('the paused trip notice is reachable after confirmation, outside ongoing-on
     '@/features/ride-recovery/RideRecoveryControl': { RideRecoveryControl: 'Recovery' },
     '@/components/trip/PausedPassengerRideNotice': { PausedPassengerRideNotice: 'PausedNotice' },
     '../request-detail/ChangeRequestDriverButton': { PickupDriverChange: 'PickupDriverChange' },
+    '@/features/destination-change/PassengerDestinationChange': { PassengerDestinationChange: 'DestinationChange' }, '@/features/ride-waiting/PassengerRideWaiting': { PassengerRideWaitingStatus: 'RideWaitingStatus', PassengerRideWaitingActions: 'RideWaitingActions' },
+    '@/hooks/ride-waiting/usePassengerRideWaiting': { usePassengerRideWaiting: params => ({ params }) },
   })('features/passenger-navigation/PassengerNavigationInfoCard.tsx');
   const tree = hooks.render(() => PassengerNavigationInfoCard({ data: { booking: { ...booking, passengerOrigin: 'Départ', passengerDestination: 'Arrivée' }, trip: confirmed, insets: { bottom: 24 } },
     state: {}, presentation: {}, interruption: {}, tripActions: {} }));

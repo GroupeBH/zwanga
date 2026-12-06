@@ -3,6 +3,7 @@ import * as Notifications from 'expo-notifications';
 import { AppState, Platform } from 'react-native';
 import { getStoredFcmToken, removeFcmToken, storeFcmToken } from './tokenStorage';
 import { createPushRegistrationAttempt } from './pushRegistrationAttempt';
+import { createIosPushTokenRefresh } from './iosPushTokenRefresh';
 
 const DEFAULT_CHANNEL_ID = 'zwanga_default';
 const isExpoGo = Constants.appOwnership === 'expo';
@@ -135,7 +136,11 @@ async function getExpoProjectId(): Promise<string | undefined> {
   );
 }
 
-export async function obtainFcmToken(options?: { requestPermission?: boolean }): Promise<string | null> {
+export async function obtainFcmToken(options?: {
+  requestPermission?: boolean;
+  devicePushToken?: Notifications.DevicePushToken;
+  current?: () => boolean;
+}): Promise<string | null> {
   if (isExpoGo) {
     console.warn('Expo Go does not support remote push from SDK 53. Use a dev build or EAS build.');
     return null;
@@ -149,6 +154,7 @@ export async function obtainFcmToken(options?: { requestPermission?: boolean }):
   if (!granted) {
     return null;
   }
+  if (options?.current && !options.current()) return null;
 
   try {
     if (Platform.OS === 'android') {
@@ -167,15 +173,19 @@ export async function obtainFcmToken(options?: { requestPermission?: boolean }):
     if (Platform.OS === 'ios') {
       const { obtainIosFirebaseToken } = await import('./iosFirebaseMessaging');
       const firebaseToken = await obtainIosFirebaseToken();
+      if (options?.current && !options.current()) return null;
       if (firebaseToken) { await storeFcmToken(firebaseToken); return firebaseToken; }
     }
     const projectId = await getExpoProjectId();
     const expoPushTokenResponse = await Notifications.getExpoPushTokenAsync(
-      projectId ? { projectId } : undefined,
+      { ...(projectId ? { projectId } : {}),
+        ...(options?.devicePushToken ? { devicePushToken: options.devicePushToken } : {}) },
     );
+    if (options?.current && !options.current()) return null;
     const expoToken = expoPushTokenResponse?.data ?? null;
     if (expoToken) {
       const stored = await getStoredFcmToken();
+      if (options?.current && !options.current()) return null;
       if (stored !== expoToken) {
         await storeFcmToken(expoToken);
       }
@@ -194,7 +204,18 @@ export function subscribeToFcmRefresh(
     return () => {};
   }
 
+  let disposed = false;
+  const iosRefresh = createIosPushTokenRefresh(
+    (devicePushToken, current) => obtainFcmToken({ requestPermission: false, devicePushToken, current }),
+    onTokenRefresh,
+  );
   const subscription = Notifications.addPushTokenListener((event) => {
+    if (disposed) return;
+    if (Platform.OS === 'ios') {
+      // Reuse the APNs event: another native lookup would emit another event.
+      iosRefresh.receive(event);
+      return;
+    }
     if (Platform.OS === 'android') {
       // Not a rotation: handling this echo would fetch the token again, which
       // emits the same event again, in an endless loop.
@@ -202,12 +223,9 @@ export function subscribeToFcmRefresh(
       if (emitted && emitted === lastAndroidToken) return;
       if (emitted) lastAndroidToken = emitted;
     }
-    // Sur iOS, l'événement contient le token APNs natif alors que Zwanga
-    // enregistre un ExpoPushToken. On recalcule donc le token transportable
-    // au lieu de transmettre aveuglément la valeur native au backend.
     void obtainFcmToken({ requestPermission: false })
       .then(async (token) => {
-        if (token) {
+        if (!disposed && token) {
           await onTokenRefresh(token);
         }
       })
@@ -216,12 +234,13 @@ export function subscribeToFcmRefresh(
       });
   });
 
-  let disposed = false;
   let stopFirebase = () => {};
   if (Platform.OS === 'ios') void import('./iosFirebaseMessaging').then(module => {
-    if (!disposed) stopFirebase = module.subscribeIosFirebaseToken(onTokenRefresh);
+    if (!disposed) stopFirebase = module.subscribeIosFirebaseToken(token => {
+      if (!disposed) return onTokenRefresh(token);
+    });
   }).catch(() => {});
-  return () => { disposed = true; stopFirebase(); subscription.remove(); };
+  return () => { disposed = true; iosRefresh.dispose(); stopFirebase(); subscription.remove(); };
 }
 
 export async function clearStoredFcmToken(): Promise<void> {

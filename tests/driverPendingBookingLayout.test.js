@@ -12,6 +12,7 @@ const native = { View: 'View', Text: 'Text', TouchableOpacity: 'Button', ScrollV
 const mocks = { 'react-native': native, '@expo/vector-icons': { Ionicons: 'Icon' },
   '@/components/location/LocationAccessBanner': { LocationAccessBanner: 'LocationAccess' },
   '@/features/request-detail/WithdrawRequestDriverButton': { TripDriverWithdrawal: 'DriverWithdrawal' },
+  '@/features/destination-change/DriverDestinationChangeRequests': { DriverDestinationChangeRequests: 'DestinationChanges' }, '@/features/ride-waiting/DriverRideWaiting': { DriverRideWaiting: 'RideWaiting' },
   '../screen-styles/app/trip/navigate/detail/index': { styles: { floatingButtons: { bottom: 180, gap: 8 } } },
   './navigationPresentation': { formatSeatCount: count => `${count} places`, formatPendingBookingPayment: () => 'Cash' },
   './DriverInterruptionPrompt': { DriverInterruptionPrompt: 'Interruption' },

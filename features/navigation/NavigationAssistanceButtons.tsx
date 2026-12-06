@@ -9,14 +9,16 @@ interface Props {
   onSos: () => void;
   disabled?: boolean;
   inline?: boolean;
+  /** Contact as a round icon: for a one-row bar where the name of the other person is shown elsewhere. */
+  iconOnly?: boolean;
   showSos?: boolean;
 }
-export const NavigationAssistanceButtons = memo(function NavigationAssistanceButtons({ role, onContact, onSos, disabled, inline, showSos = true }: Props) {
+export const NavigationAssistanceButtons = memo(function NavigationAssistanceButtons({ role, onContact, onSos, disabled, inline, iconOnly, showSos = true }: Props) {
   return <View style={styles.row}>
-    <TouchableOpacity style={[styles.button, inline && styles.inline, disabled && styles.disabled]} onPress={onContact} disabled={disabled}
+    <TouchableOpacity style={[styles.button, inline && styles.inline, iconOnly && styles.icon, disabled && styles.disabled]} onPress={onContact} disabled={disabled}
       accessibilityRole="button" accessibilityLabel={role === 'driver' ? 'Contacter un passager' : 'Contacter le conducteur'}>
       <Ionicons name="call-outline" size={19} color={Colors.primaryDark} />
-      <Text style={styles.label}>Contacter</Text>
+      {!iconOnly && <Text style={styles.label}>Contacter</Text>}
     </TouchableOpacity>
     {showSos && <TouchableOpacity style={[styles.button, styles.sos, disabled && styles.disabled]} onPress={onSos} disabled={disabled}
       accessibilityRole="button" accessibilityLabel="SOS : afficher les numéros d’urgence"
@@ -35,4 +37,5 @@ const styles = StyleSheet.create({
   sosLabel: { fontSize: 16, fontWeight: '800', color: Colors.white },
   disabled: { opacity: 0.45 },
   inline: { flexDirection: 'row', minHeight: 44, gap: 5, paddingVertical: 6 },
+  icon: { width: 48, minHeight: 48, paddingHorizontal: 0, paddingVertical: 0, borderRadius: 24 },
 });

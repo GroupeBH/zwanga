@@ -274,6 +274,60 @@ test('condensed passenger controls retain both confirmations and the offline rec
   }
 });
 
+test('far from the stop the confirmation is a quiet row: same question, same single tap, no loss of state', async () => {
+  const h = setup(); h.state.zwangaApi.config.online = true;
+  const onboard = { ...h.booking, pickedUp: true, passengerDestinationCoordinates: { latitude: -4.4, longitude: 15.3 } };
+  const quiet = () => all(h.tree()).find(node => node.props?.testID === 'ride-action-quiet');
+  h.props({ tripId: 'trip', booking: onboard, actor: 'passenger', condensed: true, subdued: true });
+  h.render();
+  assert.ok(quiet(), 'a single row replaces the question, the full-width button and the hint');
+  assertAction(h, 'passenger', 'dropoff');
+  assert.ok(all(quiet()).includes(h.question()) && all(quiet()).includes(h.trigger()));
+  assert.doesNotMatch(words(h.tree()), /À destination, confirmez/);
+  assert.equal(all(h.trigger()).find(node => node.type === 'Icon'), undefined);
+  assert.ok(h.trigger().props.style.flat(Infinity).filter(Boolean).some(style => style.minHeight >= 44), 'the touch target stays at least 44 pt');
+  // Without the option, or as soon as something needs attention, the main action comes back.
+  h.props({ tripId: 'trip', booking: onboard, actor: 'passenger', condensed: true }); h.render();
+  assert.equal(quiet(), undefined);
+  const fix = { latitude: -4.4, longitude: 15.3, recordedAt: Date.now(), accuracy: 10 };
+  h.props({ tripId: 'trip', booking: onboard, actor: 'passenger', condensed: true, subdued: true, fix }); h.render();
+  assert.equal(quiet(), undefined, 'near the destination the confirmation is the main action again');
+  h.state.zwangaApi.config.online = false;
+  h.props({ tripId: 'trip', booking: onboard, actor: 'passenger', condensed: true, subdued: true }); h.render();
+  assert.equal(quiet(), undefined, 'offline keeps the explicit action and its hint');
+  h.state.zwangaApi.config.online = true; h.render();
+  assert.ok(quiet());
+  h.trigger().props.onPress();
+  await new Promise(resolve => setImmediate(resolve)); h.render();
+  assert.deepEqual(h.sent, [{ bookingId: 'booking', tripId: 'trip', stage: 'dropoff', decision: 'confirm' }]);
+  assert.equal(quiet(), undefined, 'the receipt is shown in full once answered');
+  assert.match(words(h.tree()), /Confirmation enregistrée/);
+  h.hooks.unmount();
+});
+
+test('before boarding the caller decides: standing at the pickup point does not bring the main button back, a pending answer does', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const h = setup(); h.state.zwangaApi.config.online = true;
+  const origin = { latitude: -4.3, longitude: 15.2 };
+  const waiting = { ...h.booking, passengerOriginCoordinates: origin };
+  const fix = { ...origin, recordedAt: Date.now(), accuracy: 10 };
+  const quiet = () => all(h.tree()).find(node => node.props?.testID === 'ride-action-quiet');
+  h.props({ tripId: 'trip', booking: waiting, actor: 'passenger', condensed: true, subdued: true, fix }); h.render();
+  assert.ok(quiet(), 'the passenger is at the pickup point long before the vehicle');
+  assertAction(h, 'passenger', 'pickup');
+  t.mock.timers.tick(25_000); h.render();
+  assert.ok(quiet(), 'waiting for the driver is not a late validation');
+  assert.doesNotMatch(words(h.tree()), /La validation tarde/);
+  // The caller stops asking for a quiet row once the driver is recorded at the pickup point.
+  h.props({ tripId: 'trip', booking: waiting, actor: 'passenger', condensed: true, subdued: false, fix }); h.render();
+  assert.equal(quiet(), undefined);
+  // The driver already confirmed boarding: the passenger's answer is awaited, whatever the caller knows.
+  h.snapshots([{ bookingId: 'booking', pickup: { status: 'awaiting_other', driver: 'confirm' }, dropoff: { status: 'none' } }]);
+  h.props({ tripId: 'trip', booking: waiting, actor: 'passenger', condensed: true, subdued: true, fix }); h.render();
+  assert.equal(quiet(), undefined);
+  h.hooks.unmount();
+});
+
 test('condensed driver controls confirm either stage without acting for the passenger', async () => {
   for (const stage of ['pickup', 'dropoff']) {
     const h = setup(); h.state.auth.user.id = 'driver'; h.state.rideRecovery.userId = 'driver';

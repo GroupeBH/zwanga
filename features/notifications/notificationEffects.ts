@@ -22,6 +22,22 @@ export function notificationEffects(input: Record<string, unknown> | null | unde
     if (typeof data.bookingId === 'string' && /^[a-zA-Z0-9_-]+$/.test(data.bookingId))
       href = { pathname: '/booking/navigate/[id]', params: { id: data.bookingId } };
   }
+  const destinationChange = destinationChangeRecipient(type);
+  if (destinationChange) {
+    // The decision rewrites the booking destination and fare: both sides re-read them, never the push payload.
+    tags.push('Booking', 'Trip', 'Notification');
+    const id = destinationChange === 'driver' ? data.tripId : data.bookingId;
+    if (typeof id === 'string' && /^[a-zA-Z0-9_-]+$/.test(id)) href = destinationChange === 'driver'
+      ? { pathname: '/trip/navigate/[id]', params: { id } } : { pathname: '/booking/navigate/[id]', params: { id } };
+  }
+  const rideWaiting = rideWaitingRecipient(type, data.role);
+  if (rideWaiting) {
+    // Waiting fees are added by the server: both sides re-read the stop state and the price, never the push payload.
+    tags.push('Booking', 'Trip', 'Notification');
+    const id = rideWaiting === 'driver' ? data.tripId : data.bookingId;
+    if (typeof id === 'string' && /^[a-zA-Z0-9_-]+$/.test(id)) href = rideWaiting === 'driver'
+      ? { pathname: '/trip/navigate/[id]', params: { id } } : { pathname: '/booking/navigate/[id]', params: { id } };
+  }
   if (type === 'driver_booking_payment_confirmed' || (['cash_payment_confirmed', 'cash_payment_declared'].includes(type) && data.role === 'driver')) {
     tags.push('Notification', 'DriverSettlement');
     if (typeof data.tripId === 'string' && /^[a-zA-Z0-9_-]+$/.test(data.tripId))
@@ -57,4 +73,21 @@ export function notificationEffects(input: Record<string, unknown> | null | unde
     if (!href) href = { pathname: '/chat/[id]', params: { id: conversationId } };
   }
   return { tags, href };
+}
+
+/** In-ride destination change: the request and its withdrawal reach the driver, the answer reaches the passenger. */
+export function destinationChangeRecipient(type: string): 'driver' | 'passenger' | null {
+  if (type === 'booking_destination_change_requested' || type === 'booking_destination_change_cancelled') return 'driver';
+  if (['booking_destination_change_accepted', 'booking_destination_change_rejected', 'booking_destination_change_expired'].includes(type)) return 'passenger';
+  return null;
+}
+
+/** Paid waiting and stops: the request and its withdrawal reach the driver, the rest reaches the passenger;
+ * the end of a stop reaches both, each with its own role. */
+export function rideWaitingRecipient(type: string, role?: unknown): 'driver' | 'passenger' | null {
+  if (type === 'booking_stop_requested' || type === 'booking_stop_cancelled') return 'driver';
+  if (type === 'booking_stop_ended') return role === 'driver' ? 'driver' : 'passenger';
+  if (['booking_stop_started', 'booking_stop_declined', 'booking_stop_paid_started', 'booking_pickup_wait_started',
+    'booking_pickup_wait_paid_started', 'booking_pickup_wait_charged'].includes(type)) return 'passenger';
+  return null;
 }
