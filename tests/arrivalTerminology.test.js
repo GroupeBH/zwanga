@@ -4,12 +4,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { loader } = require('./helpers/loadTypeScript.cjs');
 const { hookHarness } = require('./helpers/hookHarness.cjs');
+const { passengerPanelMocks } = require('./helpers/passengerPanelMocks.cjs');
 const words = node => typeof node === 'string' ? node : Array.isArray(node) ? node.map(words).join(' ')
   : node?.props ? words(node.props.children) : '';
 
 test('passenger copy distinguishes travel, pending confirmation and confirmed arrival', () => {
   const hooks = hookHarness();
-  const { PassengerNavigationInfoCard } = loader({
+  const { PassengerNavigationInfoCard } = loader({ ...passengerPanelMocks(),
     react: { ...require('react'), ...hooks.react },
     'react-native': { ScrollView: 'ScrollView', useWindowDimensions: () => ({ height: 780 }), View: 'View', Text: 'Text', TouchableOpacity: 'Button', ActivityIndicator: 'Spinner', StyleSheet: { create: x => x } },
     '@expo/vector-icons': { Ionicons: 'Icon' },
@@ -18,6 +19,8 @@ test('passenger copy distinguishes travel, pending confirmation and confirmed ar
     '@/features/ride-recovery/RideRecoveryControl': { RideRecoveryControl: 'Recovery' },
     '@/components/trip/PausedPassengerRideNotice': { PausedPassengerRideNotice: 'PausedNotice' },
     '../request-detail/ChangeRequestDriverButton': { PickupDriverChange: 'PickupDriverChange' },
+    '@/features/destination-change/PassengerDestinationChange': { PassengerDestinationChange: 'DestinationChange' }, '@/features/ride-waiting/PassengerRideWaiting': { PassengerRideWaitingStatus: 'RideWaitingStatus', PassengerRideWaitingActions: 'RideWaitingActions' },
+    '@/hooks/ride-waiting/usePassengerRideWaiting': { usePassengerRideWaiting: params => ({ params }) },
   })('features/passenger-navigation/PassengerNavigationInfoCard.tsx');
   const booking = { id: 'booking', passengerOrigin: 'Départ', passengerDestination: 'Destination',
     pickedUp: true, pickedUpConfirmedByPassenger: true, droppedOff: false, droppedOffConfirmedByPassenger: false };

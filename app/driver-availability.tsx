@@ -57,6 +57,17 @@ export default function DriverAvailabilityScreen() {
       <View style={styles.section}><NearbyDriverLocationPermission available={available} /></View>
       <View style={styles.section}>
         <TouchableOpacity accessibilityRole="button" style={styles.settingsRow} disabled={!active}
+          onPress={() => router.push('/driver-demand-zones')} accessibilityLabel="Voir les zones de forte demande">
+          <View style={styles.rowIcon}><Ionicons name="flame-outline" size={22} color={ALERT_SETTINGS_INK} /></View>
+          <View style={styles.summaryCopy}>
+            <Text style={styles.label}>Zones de forte demande</Text>
+            <Text style={styles.copy}>Voir où les passagers commandent autour de vous</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={19} color={ALERT_SETTINGS_INK} accessible={false} />
+        </TouchableOpacity>
+      </View>
+      <View style={styles.section}>
+        <TouchableOpacity accessibilityRole="button" style={styles.settingsRow} disabled={!active}
           onPress={() => { void openSettings(); }} accessibilityLabel="Régler le son et les notifications">
           <View style={styles.rowIcon}><Ionicons name="notifications-outline" size={22} color={ALERT_SETTINGS_INK} /></View>
           <View style={styles.summaryCopy}>

@@ -3,7 +3,7 @@ import { NavigationAssistanceButtons } from '@/features/navigation/NavigationAss
 import { RideRecoveryControl } from '@/features/ride-recovery/RideRecoveryControl';
 import type { useNavigationAssistance } from '@/hooks/navigation/useNavigationAssistance';
 import type { useDriverNavigationController } from '@/hooks/driver-navigation/useDriverNavigationController';
-import React from 'react';
+import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { DriverNavigationPassengersBar } from './DriverNavigationPassengersBar';
 import { DriverDropoffReceipts } from './DriverDropoffReceipts';
@@ -16,6 +16,8 @@ import { DriverNearArrivalPaymentNotice } from './DriverNearArrivalPaymentNotice
 import { driverPaymentReminder, requestCashToCollect } from './driverPaymentReminder';
 import { ConfirmCashReceipt } from '@/features/driver-payments/ConfirmCashReceipt';
 import { RidePaymentNotice } from '@/features/ride-payment/RidePaymentNotice';
+import { DriverDestinationChangeRequests } from '@/features/destination-change/DriverDestinationChangeRequests';
+import { DriverRideWaiting } from '@/features/ride-waiting/DriverRideWaiting';
 
 const EMPTY_BOOKINGS: NonNullable<Props['model']['session']['foundation']['data']['bookings']> = [];
 
@@ -28,6 +30,8 @@ export function DriverNavigationTopPanel({ model, assistance }: Props) {
   const { height, fontScale } = useWindowDimensions();
   const { data, mapState, passengers } = model.session.foundation;
   const offline = data.offlineTrip || data.offlineBookings;
+  const [destinationChangePending, setDestinationChangePending] = useState(false);
+  const [stopOpen, setStopOpen] = useState(false);
   const hasUrgentDropoff = Boolean(passengers.activePassengerInterruptionBooking);
   const hasPendingBooking = data.isTripOngoing && !hasUrgentDropoff && Boolean(passengers.activePendingBooking);
   const pendingLayout = getDriverPendingBookingLayout(height, data.insets.top, data.insets.bottom, fontScale);
@@ -40,12 +44,15 @@ export function DriverNavigationTopPanel({ model, assistance }: Props) {
     data.isTripOngoing && data.isScreenActive && !offline && !hasPendingBooking && !hasUrgentDropoff &&
     !passengers.activeDriverInterruptionRequest);
   const nextPassengerId = !nextStop?.completed ? nextStop?.booking?.passengerId : undefined;
+  // The compact passenger row carries the call button of the passenger it names: no second « Contacter » below it.
+  const rowContact = Boolean(data.isTripOngoing && !hidePassengerPanel && !hasUrgentDropoff && !hasPendingBooking &&
+    !passengers.activeDriverInterruptionRequest && nextPassengerId);
   const contactActions = <NavigationAssistanceButtons inline showSos={false} role="driver"
     onContact={nextPassengerId && !hasPendingBooking && !hasUrgentDropoff ? () => assistance.openContact(nextPassengerId) : assistance.openContacts}
     onSos={assistance.openSos} disabled={!assistance.enabled} />;
   const recovery = data.isTripOngoing && !hasUrgentDropoff && Boolean(data.bookings?.length) ? <View style={styles.confirmation}>
     <RideRecoveryControl tripId={data.tripId} tripRequestId={data.trip?.tripRequestId} bookings={data.bookings} actor="driver"
-      condensed driverNavigation mapCompact hideWhenCruising={hidePassengerPanel} secondaryActions={contactActions} driverOverviewOnly={hasPendingBooking}
+      condensed driverNavigation mapCompact hideWhenCruising={hidePassengerPanel} secondaryActions={rowContact ? undefined : contactActions} driverOverviewOnly={hasPendingBooking}
       preferredBookingId={!nextStop?.completed ? nextStop?.booking?.id : undefined}
       preferredStage={!nextStop?.completed ? nextStop?.type : undefined}
       fix={mapState.currentLocation ? { ...mapState.currentLocation.coords, recordedAt: mapState.currentLocation.timestamp, accuracy: mapState.currentLocation.coords.accuracy ?? undefined } : null}
@@ -56,22 +63,39 @@ export function DriverNavigationTopPanel({ model, assistance }: Props) {
     passengerPresentation={model.passengerPresentation} bookingActions={model.bookingActions} /> : null;
   return <View testID="driver-navigation-top-panel" pointerEvents="box-none" style={[styles.panel, {
     bottom: layout.panelBottom, left: Math.max(data.insets.left, 12), right: Math.max(data.insets.right, 12),
-    maxHeight: hasPendingBooking || hasUrgentDropoff ? pendingLayout.panelMaxHeight : layout.panelMaxHeight,
+    maxHeight: hasPendingBooking || hasUrgentDropoff || destinationChangePending || stopOpen ? pendingLayout.panelMaxHeight : layout.panelMaxHeight,
   }]}>
     <View style={styles.journey}>
     <LocationAccessBanner active={data.isScreenActive && data.isTripOngoing} background="ride" />
     {urgent && (fontScale > 1.3 ? <ScrollView style={styles.urgentScroll} bounces={false} showsVerticalScrollIndicator>{urgent}</ScrollView> : urgent)}
     <ScrollView style={[styles.bodyScroll, (hasUrgentDropoff || hasPendingBooking) && styles.priorityFooter]}
       contentContainerStyle={styles.journeyContent} showsVerticalScrollIndicator bounces={false}>
-    {!hasUrgentDropoff && !hasPendingBooking && nextPaymentBooking && <View>
-      <Text style={styles.collectionTitle}>{nextPaymentBooking.passengerName || 'Prochain passager'}</Text>
-      <RidePaymentNotice booking={nextPaymentBooking} active={data.isScreenActive} offline={Boolean(offline)} />
-    </View>}
-    <DriverNearArrivalPaymentNotice booking={driverPaymentReminder(data.trip, data.driverId, data.bookings, nextStop, mapState.currentLocation)}
-      active={data.isScreenActive && !offline && !hasUrgentDropoff && !hasPendingBooking} />
+    {/* The passenger's request expires after three minutes: it comes first, with room for both answers. */}
+    <DriverDestinationChangeRequests bookings={data.bookings} onPendingChange={setDestinationChangePending}
+      active={data.isTripOngoing && data.isScreenActive && !offline} />
+    {/* Stop requests (10 minutes to answer), running stops and paid waiting at a pickup point. */}
+    <DriverRideWaiting bookings={data.bookings} trip={data.trip} onPendingChange={setStopOpen}
+      active={data.isTripOngoing && data.isScreenActive && !offline} />
     {cashToCollect && data.isScreenActive && !offline && !hasUrgentDropoff && !hasPendingBooking && <View>
       <Text style={styles.collectionTitle}>Arrivée confirmée · Confirmez le cash reçu pour terminer.</Text>
       <ConfirmCashReceipt booking={cashToCollect} />
+    </View>}
+    <DriverNearArrivalPaymentNotice booking={driverPaymentReminder(data.trip, data.driverId, data.bookings, nextStop, mapState.currentLocation)}
+      active={data.isScreenActive && !offline && !hasUrgentDropoff && !hasPendingBooking} />
+    {/* Who is next and where, then the action to take: never below reminders that need no answer. */}
+    {(data.isTripOngoing || data.trip?.status === 'completed') && !hasUrgentDropoff && !hasPendingBooking && <View style={styles.details}>
+      {data.trip?.status === 'completed' && <DriverDropoffReceipts bookings={data.bookings ?? EMPTY_BOOKINGS} tripId={data.tripId} active={data.isScreenActive} />}
+      {data.isTripOngoing && !hidePassengerPanel && <DriverNavigationPassengersBar
+        compact contactDisabled={!assistance.enabled}
+        onContact={assistance.openContact}
+        foundation={model.session.foundation} passengerPresentation={model.passengerPresentation} bookingActions={model.bookingActions} />}
+    </View>}
+    {recovery}
+    {!recovery && !rowContact && <View style={styles.actions}>{contactActions}</View>}
+    {!hasUrgentDropoff && !hasPendingBooking && nextPaymentBooking && <View>
+      {/* The passenger row above already names this passenger. */}
+      {(hidePassengerPanel || !data.isTripOngoing) && <Text style={styles.collectionTitle}>{nextPaymentBooking.passengerName || 'Prochain passager'}</Text>}
+      <RidePaymentNotice booking={nextPaymentBooking} active={data.isScreenActive} offline={Boolean(offline)} />
     </View>}
     {model.session.locationTracking?.backgroundTrackingUnavailable && data.isTripOngoing &&
       <Text accessibilityLiveRegion="polite" style={styles.gpsWarning}>Suivi en veille à vérifier. Gardez Zwanga ouvert et vérifiez l’autorisation de localisation « Toujours ».</Text>}
@@ -79,15 +103,6 @@ export function DriverNavigationTopPanel({ model, assistance }: Props) {
       active={data.isScreenActive && !offline && !data.isRestartingTrip && !data.isPausingTrip &&
         !data.isCancellingPickupBypassBooking && !data.isRequestingDriverInterruption && !data.isCancellingDriverInterruption}
       onWithdrawn={model.session.foundation.exitActions.navigateHomeSafely} />}
-    {(data.isTripOngoing || data.trip?.status === 'completed') && !hasUrgentDropoff && !hasPendingBooking && <View style={styles.details}>
-      {data.trip?.status === 'completed' && <DriverDropoffReceipts bookings={data.bookings ?? EMPTY_BOOKINGS} tripId={data.tripId} active={data.isScreenActive} />}
-      {data.isTripOngoing && !hidePassengerPanel && <DriverNavigationPassengersBar
-        compact
-        onContact={assistance.openContact}
-        foundation={model.session.foundation} passengerPresentation={model.passengerPresentation} bookingActions={model.bookingActions} />}
-    </View>}
-    {recovery}
-    {!recovery && <View style={styles.actions}>{contactActions}</View>}
     </ScrollView>
     </View>
   </View>;

@@ -4,15 +4,21 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/constants/styles';
 import type { PickupArrivalEstimate } from './pickupArrivalEstimate';
 
-export function PassengerPickupEstimateBanner({ estimate, compact = false }: { estimate: PickupArrivalEstimate | null; compact?: boolean }) {
+/** `headline`: the first thing read in the ride panel before boarding, without a box around it. */
+export function PassengerPickupEstimateBanner({ estimate, compact = false, headline = false }: {
+  estimate: PickupArrivalEstimate | null; compact?: boolean; headline?: boolean;
+}) {
   if (!estimate) return null;
-  const estimated = estimate.status === 'estimated';
-  return <View style={[styles.banner, compact && styles.compact]} accessible accessibilityLiveRegion="polite"
-    accessibilityLabel={`Arrivée estimée du conducteur. ${estimate.value}. ${estimate.detail}`}>
-    <Ionicons name="time-outline" size={22} color={estimated ? Colors.primary : Colors.gray[600]} />
+  const arrived = estimate.status === 'arrived';
+  const estimated = estimate.status === 'estimated' || arrived;
+  const label = arrived ? 'Point de prise en charge' : 'Arrivée estimée du conducteur';
+  return <View style={[styles.banner, compact && styles.compact, headline && styles.headline]} accessible accessibilityLiveRegion="polite"
+    accessibilityLabel={`${label}. ${estimate.value}. ${estimate.detail}`}>
+    {!headline && <Ionicons name={arrived ? 'car-outline' : 'time-outline'} size={22} color={estimated ? Colors.primary : Colors.gray[600]} />}
     <View style={styles.copy}>
-      <Text style={styles.label}>Arrivée estimée du conducteur</Text>
-      <Text style={[styles.value, compact && styles.compactValue, estimated && styles.estimated]}>{estimate.value}</Text>
+      <Text style={styles.label}>{label}</Text>
+      {/* Only a real delay or the arrival earns the large figure: « indisponible » must not read like a result. */}
+      <Text style={[styles.value, compact && styles.compactValue, headline && (estimated ? styles.headlineValue : styles.headlineMuted), estimated && !headline && styles.estimated]}>{estimate.value}</Text>
       {!compact && <Text style={styles.detail}>{estimate.detail}</Text>}
     </View>
   </View>;
@@ -28,4 +34,7 @@ const styles = StyleSheet.create({
   detail: { fontSize: 12, lineHeight: 17, color: Colors.gray[600] },
   compact: { padding: 0, backgroundColor: 'transparent', alignItems: 'center', gap: 6 },
   compactValue: { fontSize: 14 },
+  headline: { padding: 0, paddingBottom: 4, backgroundColor: 'transparent' },
+  headlineValue: { fontSize: 22, lineHeight: 28, color: Colors.gray[900], fontVariant: ['tabular-nums'] },
+  headlineMuted: { fontSize: 16, lineHeight: 22, fontWeight: '600', color: Colors.gray[700] },
 });

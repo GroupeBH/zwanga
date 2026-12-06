@@ -90,6 +90,13 @@ for (const role of ['driver', 'passenger']) {
     assert.deepEqual(buttons.map(words), ['Contacter', 'SOS']); assert.deepEqual(calls, []);
     buttons.forEach(button => button.props.onPress()); assert.deepEqual(calls, ['contact', 'sos']);
     assert.ok(all(NavigationAssistanceButtons({ ...props, disabled: true })).filter(node => node.type === 'Button').every(button => button.props.disabled));
+    // One-row bars show contact as a round icon: the label is still read aloud, the target stays 48 pt, SOS keeps its word.
+    const compact = all(NavigationAssistanceButtons({ ...props, inline: true, iconOnly: true })).filter(node => node.type === 'Button');
+    assert.deepEqual(compact.map(words), ['', 'SOS']);
+    assert.equal(compact[0].props.accessibilityLabel, role === 'driver' ? 'Contacter un passager' : 'Contacter le conducteur');
+    const size = Object.assign({}, ...compact[0].props.style.flat(Infinity).filter(Boolean));
+    assert.ok(size.width >= 48 && size.minHeight >= 48);
+    compact[0].props.onPress(); assert.deepEqual(calls, ['contact', 'sos', 'contact']);
   });
 }
 

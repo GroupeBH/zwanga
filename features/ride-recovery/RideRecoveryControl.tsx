@@ -41,6 +41,8 @@ interface Props {
   mapCompact?: boolean;
   /** Hide ordinary arrival controls while cruising; pending/error states stay visible. */
   hideWhenCruising?: boolean;
+  /** Far from the stop: the same one-tap confirmation, shown as a quiet outlined row instead of the main action. */
+  subdued?: boolean;
   secondaryActions?: React.ReactNode;
   driverOverviewOnly?: boolean;
   preferredBookingId?: string;
@@ -49,7 +51,7 @@ interface Props {
   destination?: { latitude: number; longitude: number } | null;
 }
 
-export const RideRecoveryControl = memo(function RideRecoveryControl({ tripId, tripRequestId, booking, bookings = EMPTY_BOOKINGS, actor, compact, condensed, driverNavigation, mapCompact, hideWhenCruising, secondaryActions, driverOverviewOnly, preferredBookingId, preferredStage, fix, destination }: Props) {
+export const RideRecoveryControl = memo(function RideRecoveryControl({ tripId, tripRequestId, booking, bookings = EMPTY_BOOKINGS, actor, compact, condensed, driverNavigation, mapCompact, hideWhenCruising, subdued, secondaryActions, driverOverviewOnly, preferredBookingId, preferredStage, fix, destination }: Props) {
   const active = useScreenIsActive();
   const feedback = useRideActionFeedback();
   const online = useAppSelector(state => state.zwangaApi.config.online);
@@ -165,6 +167,10 @@ export const RideRecoveryControl = memo(function RideRecoveryControl({ tripId, t
   const smallMap = Boolean(mapCompact && driverNavigation && actor === 'driver');
   const cruising = Boolean(smallMap && hideWhenCruising && !hasPending && online && !isError &&
     !error && !recovery.error && !saving && !visible);
+  // Never quiet once proposed by the server, pending, offline or already answered. For an arrival, never quiet near the stop either;
+  // for boarding the caller decides (the passenger stands at the pickup point long before the vehicle is there).
+  const quiet = Boolean(subdued && directStage && !directStage.arrivalPromptId && !hasPending && online && !isError &&
+    (directStage.stage === 'pickup' || (!nearStop && !delayed)) && !saving && !saved && !error && !recovery.error);
   const actionLabel = directStage ? saving ? 'Enregistrement…' : saved ? 'Confirmation enregistrée'
     : smallMap ? directStage.stage === 'pickup' ? 'Confirmer : passager à bord' : 'Confirmer l’arrivée du passager'
     : RIDE_CONFIRM_LABEL : entryLabel;
@@ -174,21 +180,26 @@ export const RideRecoveryControl = memo(function RideRecoveryControl({ tripId, t
       if (directStage && directRow) {
         if (!saved && savedStageRef.current !== directKey) void saveChoice({ bookingId: directRow.item.id, stage: directStage.stage, decision: 'confirm' });
       } else setVisible(true);
-    }} style={[styles.trigger, compact && styles.compact, highlighted && styles.triggerHighlighted, Boolean(directStage) && styles.primaryTrigger, driverNavigation && styles.navigationTrigger, overview && styles.navigationOverview, smallMap && styles.mapTrigger]}
+    }} style={[styles.trigger, compact && styles.compact, highlighted && styles.triggerHighlighted, Boolean(directStage) && styles.primaryTrigger, quiet && styles.quietTrigger, driverNavigation && styles.navigationTrigger, overview && styles.navigationOverview, smallMap && styles.mapTrigger]}
       accessibilityRole="button" accessibilityLabel={directStage
         ? `${saving || saved ? actionLabel : `${directStage.question} ${actionLabel}`}${actor === 'driver' ? ` : ${directRow?.item.passengerName || 'Passager'}` : ''}`
         : actor === 'driver' ? entryLabel : trigger.accessibilityLabel}
       accessibilityState={{ disabled: !active || saving || saved, busy: saving || pendingStage?.entry?.state === 'sending' }}
       accessibilityHint={directStage?.arrivalPromptId ? 'Confirme votre arrivée réelle, termine votre course et ouvre le paiement après validation du serveur.' : directStage ? `Enregistre votre validation pour toutes les places de cette réservation${actor === 'driver' ? `, ${directRow?.item.passengerName || 'Passager'}` : ''}.${directStage.driverOnly ? ' Votre confirmation suffit ; la détection automatique reste active.' : ' L’autre personne confirme de son côté.'}` : 'Consulte les confirmations du trajet.'}>
-      {saving ? <ActivityIndicator color={directStage ? Colors.white : Colors.primaryDark} /> : !overview && <Ionicons name={directStage ? directStage.stage === 'pickup' ? 'car-outline' : 'flag-outline' : trigger.icon} size={20} color={directStage ? Colors.white : Colors.primaryDark} />}
-      <Text style={[styles.triggerLabel, Boolean(directStage) && styles.primaryLabel]}>{actionLabel}</Text>
+      {saving ? <ActivityIndicator color={directStage ? Colors.white : Colors.primaryDark} /> : !overview && !quiet && <Ionicons name={directStage ? directStage.stage === 'pickup' ? 'car-outline' : 'flag-outline' : trigger.icon} size={20} color={directStage ? Colors.white : Colors.primaryDark} />}
+      <Text style={[styles.triggerLabel, Boolean(directStage) && styles.primaryLabel, quiet && styles.quietLabel]}>{actionLabel}</Text>
       {!overview && !compact && !directStage && <Ionicons name="chevron-forward" size={18} color={Colors.gray[600]} />}
     </TouchableOpacity>;
   return <>
     {!cruising && <>
+    {quiet ? <View testID="ride-action-quiet" style={styles.quietRow}>
+      <Text testID="ride-action-question" style={styles.quietQuestion}>{directStage!.question}</Text>
+      {triggerButton}
+    </View> : <>
     {directStage && !smallMap && <Text testID="ride-action-question" style={[styles.actionQuestion, compact && styles.compactQuestion]}>{directStage.question}</Text>}
     {!overview && triggerButton}
-    {inlineStage ? <Text style={styles.hint} accessibilityLiveRegion="polite">{inlineStage.arrivalPromptId || inlineStage.readOnly || pendingStage || inlineStage.status === 'awaiting_other'
+    </>}
+    {quiet ? null : inlineStage ? <Text style={styles.hint} accessibilityLiveRegion="polite">{inlineStage.arrivalPromptId || inlineStage.readOnly || pendingStage || inlineStage.status === 'awaiting_other'
       ? rideStageMessage(inlineStage, actor)
       : saved ? 'Enregistré sur ce téléphone. Envoi dès que la connexion le permet.'
       : smallMap ? 'À confirmer uniquement à l’arrêt.'
@@ -293,6 +304,10 @@ const styles = StyleSheet.create({
   navigationOverview: { flex: 1, minHeight: 48, paddingVertical: 8, paddingHorizontal: 4, borderWidth: 0, backgroundColor: Colors.gray[100] },
   triggerLabel: { color: Colors.primaryDark, fontWeight: '700', fontSize: 12, textAlign: 'center', flexShrink: 1 },
   primaryLabel: { color: Colors.white, fontSize: 15 },
+  quietRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  quietQuestion: { flexShrink: 1, color: Colors.gray[700], fontSize: 14, lineHeight: 20 },
+  quietTrigger: { minHeight: 44, paddingHorizontal: 14, backgroundColor: Colors.white, borderColor: ACTION_ORANGE },
+  quietLabel: { color: ACTION_ORANGE, fontSize: 14 },
   actionQuestion: { color: Colors.gray[900], fontSize: 15, lineHeight: 21, fontWeight: '600', marginBottom: 6 },
   compactQuestion: { alignSelf: 'center', maxWidth: 126, textAlign: 'center' },
   hint: { color: Colors.gray[600], fontSize: 12, lineHeight: 18, marginTop: 5 },

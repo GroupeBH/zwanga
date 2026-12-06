@@ -83,6 +83,10 @@ export default function TripRequestsScreen() {
             <Ionicons name="close-circle" size={20} color={Colors.gray[500]} />
           </TouchableOpacity>}
         </View>}
+        {isDriver && activeTab === 'available' && <TouchableOpacity accessibilityRole="button" activeOpacity={0.75}
+          style={styles.secondaryButton} onPress={() => { Keyboard.dismiss(); router.push('/driver-demand-zones'); }}>
+          <Text style={styles.secondaryButtonText}>Voir les zones de forte demande</Text>
+        </TouchableOpacity>}
       </View>
 
       {activeTab === 'my-offers' ? <DriverOffersList onOpen={handleRequestPress} /> : <FlatList ref={listRef} data={filteredRequests} keyExtractor={requestKey}

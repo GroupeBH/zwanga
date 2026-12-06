@@ -23,6 +23,24 @@ test('share is prominent, accessible and coalesces taps until the native share f
   hooks.unmount();
 });
 
+test('as a tile of the ride panel, share keeps its guard and accessible name with the size of its neighbours', async () => {
+  const hooks = hookHarness(); let calls = 0, finish;
+  const { TripShareAction } = loader({ react: hooks.react, '@expo/vector-icons': { Ionicons: 'Icon' },
+    'react-native': { View: 'View', Text: 'Text', TouchableOpacity: 'Button', ActivityIndicator: 'Spinner', StyleSheet: { create: value => value } },
+  })('components/trip/TripShareAction.tsx');
+  const render = () => hooks.render(() => TripShareAction({ tile: true, compact: true, onShare: () => { calls++; return new Promise(resolve => { finish = resolve; }); } }));
+  const text = node => typeof node === 'string' ? node : Array.isArray(node) ? node.map(text).join('') : node?.props ? text(node.props.children) : '';
+  const style = node => Object.assign({}, ...node.props.style.flat(Infinity).filter(Boolean));
+  let tree = render();
+  assert.equal(text(tree), 'Partager le trajet'); assert.equal(tree.props.accessibilityLabel, 'Partager mon trajet');
+  assert.equal(style(tree).flexBasis, '47%'); assert.ok(style(tree).minHeight >= 48);
+  assert.equal(tree.props.children.filter(Boolean).length, 2, 'an icon and a label: no hint, no chevron');
+  tree.props.onPress(); tree.props.onPress(); tree = render();
+  assert.equal(calls, 1); assert.equal(tree.props.disabled, true); assert.equal(text(tree), 'En cours…');
+  finish(); await tick(); assert.equal(render().props.disabled, false);
+  hooks.unmount();
+});
+
 test('trip routes no longer mount the contacts/security modals and retain emergency actions', () => {
   const read = file => fs.readFileSync(path.resolve(__dirname, '..', file), 'utf8');
   assert.doesNotMatch(read('app/trip/[id].tsx'), /TripRelativesModal/);

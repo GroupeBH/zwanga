@@ -1,12 +1,9 @@
-import { TripShareAction } from '@/components/trip/TripShareAction';
 import { Colors } from '@/constants/styles';
 import { NavigationAssistanceButtons } from '@/features/navigation/NavigationAssistanceButtons';
-import { PassengerPickupEstimateBanner } from './PassengerPickupEstimateBanner';
-import { PassengerCoPassengersAccess } from './PassengerCoPassengersAccess';
-import { RidePaymentNotice } from '@/features/ride-payment/RidePaymentNotice';
 import type { useNavigationAssistance } from '@/hooks/navigation/useNavigationAssistance';
 import type { usePassengerNavigationController } from '@/hooks/passenger-navigation/usePassengerNavigationController';
 import { Ionicons } from '@expo/vector-icons';
+import { PassengerPickupEstimateBanner } from './PassengerPickupEstimateBanner';
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
@@ -14,8 +11,15 @@ interface Props {
   model: ReturnType<typeof usePassengerNavigationController>;
   assistance: ReturnType<typeof useNavigationAssistance>;
 }
+
+/**
+ * One row above the map: leave, where the ride stands, then contact and SOS, which stay reachable when the map is enlarged.
+ * The driver, the vehicle, the payment reminder and the other actions live in the panel below the map;
+ * an enlarged map hides that panel, so the driver's arrival estimate then moves here.
+ */
 export function PassengerNavigationHeader({ model, assistance }: Props) {
-  const { data, state, presentation, tripActions } = model;
+  const { data, state, presentation } = model;
+  const offline = Boolean(data.offlineBooking || data.offlineTrip);
   const title = data.trip?.status === 'completed' ? 'Trajet terminé' :
     data.booking?.status === 'completed' || data.booking?.droppedOff ? 'Arrivée confirmée' :
     data.trip?.status === 'upcoming' && data.trip.startedAt ? 'Trajet en pause' :
@@ -33,39 +37,30 @@ export function PassengerNavigationHeader({ model, assistance }: Props) {
         <Ionicons name="arrow-back" size={24} color={Colors.gray[800]} />
       </TouchableOpacity>
       <View style={styles.heading}>
-        <Text style={styles.title}>{title}</Text>
-        {state.isSocketConnected && !data.offlineBooking && !data.offlineTrip && <Text style={styles.live}>Connecté</Text>}
-        {(data.offlineBooking || data.offlineTrip) && <Text style={styles.subtitle}>Hors connexion</Text>}
+        <Text style={styles.title} accessibilityRole="header">{title}</Text>
+        {state.isSocketConnected && !offline && <View style={styles.status}>
+          <View style={styles.dot} />
+          <Text style={styles.live}>Connecté</Text>
+        </View>}
+        {offline && <Text style={styles.subtitle}>Hors connexion</Text>}
       </View>
-      <PassengerCoPassengersAccess key={`${data.passengerId}:${data.tripId}:${data.bookingId}`}
-        trip={data.trip} booking={data.booking ?? null}
-        active={data.isScreenActive && !data.offlineBooking && !data.offlineTrip}
-        blocked={assistance.isOpen || Boolean(state.pickupNotice)} />
+      <NavigationAssistanceButtons inline iconOnly role="passenger" onContact={assistance.openContacts} onSos={assistance.openSos} disabled={!assistance.enabled} />
     </View>
-    <View style={styles.row}>
-      <View style={styles.driver}>
-        <Text style={styles.subtitle}>Votre conducteur</Text>
-        <Text style={styles.name} numberOfLines={1}>{data.trip?.driverName || 'Conducteur'}</Text>
-      </View>
-      <NavigationAssistanceButtons inline role="passenger" onContact={assistance.openContacts} onSos={assistance.openSos} disabled={!assistance.enabled} />
-    </View>
-    <View style={styles.row}>
-      <View style={styles.driver}><PassengerPickupEstimateBanner compact estimate={model.pickupEstimate} /></View>
-      <TripShareAction compact inline onShare={tripActions.handleShareTrip} disabled={data.isCreatingTripShareLink} />
-    </View>
-    <RidePaymentNotice booking={data.booking} active={data.isScreenActive}
-      offline={data.offlineBooking || data.offlineTrip} />
+    {state.isMapExpanded && model.pickupEstimate && <View style={styles.estimate}>
+      <PassengerPickupEstimateBanner compact estimate={model.pickupEstimate} />
+    </View>}
   </View>;
 }
 
 const styles = StyleSheet.create({
-  header: { backgroundColor: Colors.white, paddingBottom: 10, gap: 6 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  header: { backgroundColor: Colors.white, paddingBottom: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   iconButton: { width: 44, height: 44, borderRadius: 22, backgroundColor: Colors.gray[50], alignItems: 'center', justifyContent: 'center' },
-  heading: { flex: 1, minWidth: 0, alignItems: 'center' },
-  title: { fontSize: 16, fontWeight: '700', color: Colors.gray[900], textAlign: 'center' },
-  live: { fontSize: 12, fontWeight: '600', color: Colors.successDark, marginTop: 3 },
-  driver: { flex: 1, minWidth: 0 },
-  subtitle: { color: Colors.gray[600], fontSize: 12 },
-  name: { color: Colors.gray[900], fontWeight: '600', fontSize: 14, marginTop: 3 },
+  heading: { flex: 1, minWidth: 0 },
+  title: { fontSize: 17, lineHeight: 22, fontWeight: '700', color: Colors.gray[900] },
+  status: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 1 },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: Colors.successDark },
+  live: { fontSize: 12, fontWeight: '600', color: Colors.successDark },
+  subtitle: { color: Colors.gray[600], fontSize: 12, marginTop: 1 },
+  estimate: { paddingTop: 8, paddingLeft: 54 },
 });

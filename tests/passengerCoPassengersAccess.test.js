@@ -136,24 +136,17 @@ test('sheet bounds scrolling on a short display and retains scalable names and c
   m.harness.unmount();
 });
 
-test('header exposes passengers on the expanded map, keys identity and disables offline snapshots or pickup notices', () => {
-  const { PassengerNavigationHeader } = loader({ 'react-native': native, '@expo/vector-icons': { Ionicons: 'Icon' },
-    './PassengerCoPassengersAccess': { PassengerCoPassengersAccess: 'CoPassengers' },
-    './PassengerPickupEstimateBanner': { PassengerPickupEstimateBanner: 'PickupEstimate' },
-    '@/features/ride-payment/RidePaymentNotice': { RidePaymentNotice: 'PaymentNotice' },
-    '@/components/trip/TripShareAction': { TripShareAction: 'Share' },
-    '@/features/navigation/NavigationAssistanceButtons': { NavigationAssistanceButtons: 'Assistance' },
-  })('features/passenger-navigation/PassengerNavigationHeader.tsx');
-  const model = { data: { trip, booking, passengerId: 'viewer', tripId: 'trip', bookingId: 'own', isScreenActive: true, insets: {} },
-    state: { isMapExpanded: true }, presentation: {}, tripActions: {} };
-  const assistance = { isOpen: false };
-  const access = () => nodes(PassengerNavigationHeader({ model, assistance })).find(n => n.type === 'CoPassengers');
-  assert.equal(access().props.trip, trip); assert.equal(access().props.booking, booking);
-  assert.equal(access().props.active, true); assert.equal(access().props.blocked, false);
-  assert.equal(access().key, 'viewer:trip:own');
-  model.data.passengerId = 'next'; assert.equal(access().key, 'next:trip:own');
-  model.data.offlineBooking = true; assert.equal(access().props.active, false);
-  model.data.offlineBooking = false; model.data.offlineTrip = true; assert.equal(access().props.active, false);
-  model.data.offlineTrip = false; model.state.pickupNotice = {}; assert.equal(access().props.blocked, true);
-  model.state.pickupNotice = null; assistance.isOpen = true; assert.equal(access().props.blocked, true);
+test('as a tile of the ride panel the access keeps its name, guards and on-demand loading', () => {
+  const m = setup();
+  const access = props => nodes(m.render({ tile: true, ...props })).find(n => n.props.accessibilityLabel === 'Autres passagers');
+  const flat = style => Object.assign({}, ...[style].flat(Infinity).filter(Boolean));
+  assert.equal(words(access()).trim(), 'Autres passagers', 'the tile says what it opens in full');
+  assert.equal(flat(access().props.style).flexBasis, '47%'); assert.ok(flat(access().props.style).minHeight >= 48);
+  assert.equal(m.calls.at(-1).options.skip, true, 'nothing is read before the passenger asks');
+  assert.equal(access({ blocked: true }).props.disabled, true);
+  assert.equal(access({ active: false }).props.disabled, true);
+  access().props.onPress();
+  assert.equal(nodes(m.render({ tile: true })).find(n => n.type === 'RideModal').props.visible, true);
+  assert.equal(nodes(m.render({ tile: true, blocked: true })).find(n => n.type === 'RideModal').props.visible, false, 'another sheet closes the list');
+  m.harness.unmount();
 });

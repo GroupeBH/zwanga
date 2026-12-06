@@ -5,6 +5,8 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const root = path.resolve(__dirname, '..');
+// Let Node expand the pattern, not the shell or a Windows-sized argv list.
+const REGRESSION_TEST_PATTERN = 'tests/**/*.test.js';
 function testFiles(directory = path.join(root, 'tests')) {
   return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
     const filename = path.join(directory, entry.name);
@@ -23,15 +25,20 @@ function runGate(run = spawnSync) {
     ['ESLint (errors)', ['node_modules/eslint/bin/eslint.js', '.', '--quiet']],
     ['Network boundaries', ['scripts/check-network-boundaries.js']],
     ['Source size', ['scripts/check-source-size.cjs']],
-    ['Regression tests', ['--test', '--test-concurrency=2', '--test-reporter=tap', ...tests]],
+    ['Regression tests', ['--test', '--test-concurrency=2', '--test-reporter=tap', REGRESSION_TEST_PATTERN]],
   ];
   for (const [label, args] of checks) {
     console.log(`[release-check] ${label}`);
     const result = run(process.execPath, args, { cwd: root, stdio: 'inherit', timeout: 20 * 60_000 });
-    if (result.error || result.signal || result.status !== 0) return 1;
+    if (result.error || result.signal || result.status !== 0) {
+      const reason = result.error ? `launch error: ${result.error.code || 'UNKNOWN'}`
+        : result.signal ? `signal: ${result.signal}` : `exit code: ${result.status ?? 'unavailable'}`;
+      console.error(`[release-check] ${label} failed (${reason}).`);
+      return 1;
+    }
   }
   return 0;
 }
 
 if (require.main === module) process.exitCode = runGate();
-module.exports = { runGate, testFiles };
+module.exports = { runGate, testFiles, REGRESSION_TEST_PATTERN };

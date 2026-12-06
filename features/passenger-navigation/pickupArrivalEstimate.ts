@@ -6,7 +6,7 @@ export const PICKUP_ROUTE_MAX_AGE_MS = 180_000;
 export const PICKUP_ROUTE_REFRESH_MS = 60_000;
 
 export type PickupArrivalEstimate = {
-  status: 'scheduled' | 'paused' | 'offline' | 'waiting_location' | 'stale' | 'calculating' | 'unavailable' | 'estimated';
+  status: 'scheduled' | 'paused' | 'offline' | 'arrived' | 'waiting_location' | 'stale' | 'calculating' | 'unavailable' | 'estimated';
   value: string;
   detail: string;
 };
@@ -42,8 +42,14 @@ export function getPickupArrivalEstimate(params: Params): PickupArrivalEstimate 
   const { booking, trip, online, hasDriverLocation, locationTimestamp, routeInfo,
     routeSignature, remainingDistanceMeters, isRouteUsable, loading, now } = params;
   if (!isAwaitingPassengerPickup(booking, trip)) return null;
+  const paused = trip?.interruptionRequest?.status === 'confirmed';
+  // Recorded by the server when the vehicle reached the pickup point: a road estimate would contradict it,
+  // and the fact stays true while the phone is offline.
+  if (booking?.driverPickupArrivedAt && trip?.status === 'ongoing' && !paused) {
+    return { status: 'arrived', value: 'Le conducteur est arrivé', detail: 'Rejoignez-le au point de prise en charge.' };
+  }
   if (!online) return { status: 'offline', value: 'Hors connexion', detail: 'Reconnectez-vous pour connaître le délai d’arrivée.' };
-  if (trip?.interruptionRequest?.status === 'confirmed') {
+  if (paused) {
     return { status: 'paused', value: 'Trajet en pause', detail: 'L’estimation sera actualisée à la reprise du trajet.' };
   }
   if (trip?.status !== 'ongoing') {
