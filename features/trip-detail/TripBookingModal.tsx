@@ -90,6 +90,7 @@ export function TripBookingModal({
   const { fontScale } = useWindowDimensions();
   const confirmingRef = useRef(false);
   const busy = confirming || isBooking || isValidatingDestination;
+  const confirmationLabel = bookingProposedPrice.trim() ? 'Envoyer mon prix' : 'Confirmer la réservation';
   const compact = fontScale > 1.3 || viewportHeight < 650;
   const payment = <BookingPaymentChoices trip={trip} seats={bookingSeats} total={estimatedTotal} value={bookingPaymentMode}
     onChange={setBookingPaymentMode} busy={busy} visible={bookingModalVisible} />;
@@ -162,12 +163,12 @@ export function TripBookingModal({
 
           {!compact && total}
           <View>
-            <TouchableOpacity accessibilityRole="button"
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel={confirmationLabel}
               style={[s.button, busy && { opacity: 0.6 }]}
               onPress={() => { void confirm(); }} disabled={busy} accessibilityState={{ disabled: busy, busy }}>
               {busy ? <ActivityIndicator color={Colors.white} />
                 : <Text style={s.buttonText}>
-                    {bookingProposedPrice.trim() ? 'Envoyer mon prix' : 'Confirmer la réservation'}
+                    {confirmationLabel}
                   </Text>}
             </TouchableOpacity>
           </View>

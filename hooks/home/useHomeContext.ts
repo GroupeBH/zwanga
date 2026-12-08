@@ -44,7 +44,14 @@ export function useHomeContext() {
 
   const sessionUserId = useAppSelector(state =>
     state.auth.tokenPayload?.sub ?? state.auth.tokenPayload?.userId ?? state.auth.user?.id);
-  const profile = useGetCurrentUserQuery();
+  // Home must not retain a live profile subscription underneath another screen.
+  // The shared RTK cache still supplies the role; the entry gate owns auth recovery.
+  const profile = useGetCurrentUserQuery(undefined, {
+    skip: !isDataActive,
+    refetchOnMountOrArgChange: 60,
+    refetchOnFocus: false,
+    refetchOnReconnect: false,
+  });
   const currentUser = profile.data?.id === sessionUserId ? profile.data : undefined;
   const isHomeRoleReady = isHomeProfileReady(currentUser);
   const homeRoleFetching = Boolean(profile.isFetching);

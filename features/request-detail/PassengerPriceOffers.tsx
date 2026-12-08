@@ -5,7 +5,9 @@ import { useAcceptDriverOfferMutation } from '@/store/api/tripRequestApi';
 import { useDeclineCounterOfferMutation } from '@/store/api/counterOfferApi';
 import { getTokenSessionVersion } from '@/services/tokenSession';
 import { acknowledgeRideAlerts, dismissRideResponseNotice, pendingRideResponseNotices } from '@/services/rideAlertSession';
-import { getApiErrorMessage } from '@/utils/errorHelpers';
+import { getApiErrorMessage, isPassengerKycRequiredError } from '@/utils/errorHelpers';
+import { useIdentityCheck } from '@/hooks/useIdentityCheck';
+import { DriverIdentityNotice } from '@/features/identity/DriverIdentityNotice';
 import type { DriverOffer, TripRequest } from '@/types';
 import { NegotiationPriceInput } from './NegotiationPriceInput';
 import { alternativesMessage, negotiationActions } from './priceNegotiation';
@@ -18,6 +20,7 @@ export function PassengerPriceOffers({ request, enabled, refresh }: { request: T
 }
 function PassengerPriceOffer({ request, offer, enabled, refresh }: { request: TripRequest; offer: DriverOffer; enabled: boolean; refresh: () => unknown }) {
   const router = useRouter();
+  const identity = useIdentityCheck();
   const [negotiating, setNegotiating] = useState(false), [changing, setChanging] = useState(false);
   const actions = negotiationActions(offer, 'passenger');
   const alternatives = useGetPriceAlternativesQuery({ requestId: request.id, offerId: offer.id }, { skip: !enabled || !changing, refetchOnMountOrArgChange: true });
@@ -28,6 +31,7 @@ function PassengerPriceOffer({ request, offer, enabled, refresh }: { request: Tr
   const offers = pendingPriceOffers(request);
   const decide = async (offerId: string, yes: boolean) => {
     if (!enabled || negotiating || busy.current || (yes && !actions.accept) || !offers.some(offer => offer.id === offerId)) return;
+    if (yes && offer.requiresPassengerKyc && !identity.checkIdentity('driver_requirement')) return;
     const version = getTokenSessionVersion(); busy.current = true; setError('');
     try {
       if (yes) await accept({ tripRequestId: request.id, payload: { offerId } }).unwrap();
@@ -38,17 +42,18 @@ function PassengerPriceOffer({ request, offer, enabled, refresh }: { request: Tr
       refresh();
     } catch (cause) {
       if (mounted.current && version === getTokenSessionVersion()) {
+        if (isPassengerKycRequiredError(cause)) identity.checkIdentity('driver_requirement', { force: true });
         setError(getApiErrorMessage(cause, 'Réponse non confirmée. Actualisez avant de réessayer.')); refresh();
       }
     } finally { busy.current = false; }
   };
   const disabled = !enabled || negotiating || accepting.isLoading || declining.isLoading;
   return <View style={s.section}>
-    <Text style={s.title}>{offer.negotiationStage === 'passenger_counter' ? 'Votre prix envoyé au conducteur' : `${offer.driverName || 'Un conducteur'} propose ${offer.negotiationStage === 'driver_final' ? 'son prix ferme' : 'un prix'}`}</Text>
+    <Text style={s.title}>{offer.negotiationStage === 'passenger_counter' ? 'Votre prix envoyé au conducteur' : `${offer.driverName || 'Un conducteur'} propose ${offer.negotiationStage === 'driver_final' ? 'son prix ferme' : offer.requiresPassengerKyc ? 'ce trajet avec une identité vérifiée' : 'un prix'}`}</Text>
     <Text style={s.price}>{requestPriceLabel(offer.pricePerSeat, request.numberOfSeats)} pour le trajet</Text>
     <Text style={s.hint}>Pour {request.numberOfSeats} passager(s), avant une éventuelle aide Zwanga.</Text>
     {!!offer.vehicleInfo && <Text style={s.hint}>{offer.vehicleInfo}</Text>}
-    {offer.requiresPassengerKyc && <Text style={s.hint}>Ce conducteur demande une identité vérifiée.</Text>}
+    {offer.requiresPassengerKyc && <DriverIdentityNotice disabled={disabled} />}
     {offer.negotiationStage === 'passenger_counter' && <Text style={s.hint}>En attente : le conducteur peut accepter ou proposer son prix ferme.</Text>}
     <NegotiationPriceInput request={request} offer={offer} actor="passenger" disabled={disabled} refresh={refresh} onBusyChange={setNegotiating} />
     <View style={s.actions}>

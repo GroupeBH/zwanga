@@ -1,4 +1,5 @@
 import { styles } from '../features/screen-styles/app/edit-profile/index';
+import { ICON_BUTTON_TARGET } from '@/constants/accessibility';
 import { Colors } from '@/constants/styles';
 import { GenderSelector } from '@/components/GenderSelector';
 import { useProfilePhoto } from '@/hooks/useProfilePhoto';
@@ -138,7 +139,7 @@ export default function EditProfileScreen() {
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" onPress={() => router.back()} style={[styles.backButton, ICON_BUTTON_TARGET]}>
             <Ionicons name="arrow-back" size={24} color={Colors.gray[900]} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Modifier mon profil</Text>

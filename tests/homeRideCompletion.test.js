@@ -96,9 +96,14 @@ test('Home releases navigation GPS when participation ends, regardless of the ol
     trackedTripInfo: { role: 'driver', tripId: 'active', bookingId: 'mine' } };
   hooks.render(() => useHomeLocation(props));
   assert.equal(calls.at(-1).rideLocationKey, 'passenger:mine');
+  assert.equal(calls.at(-1).continuous, true);
   props.ongoingPassengerBooking = null;
   hooks.render(() => useHomeLocation(props));
   assert.equal(calls.at(-1).rideLocationKey, null);
   assert.equal(calls.at(-1).trackingProfile, 'nearby');
+  assert.equal(calls.at(-1).continuous, false);
+  props.isDriver = true;
+  hooks.render(() => useHomeLocation(props));
+  assert.equal(calls.at(-1).continuous, true, 'driver discovery remains independent of the displayed role tab');
   hooks.unmount();
 });

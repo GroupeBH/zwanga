@@ -49,7 +49,7 @@ test('trip detail separates the date and clocks, preserving address context and 
   assert.equal(texts.filter(value => value === trip.arrival.name).length, 1);
   assert.equal(texts.some(value => value.includes(' vers ')), false);
   for (const value of ['vendredi 18 septembre', '18:30', '18:59', 'Route de Matadi, Kinshasa',
-    'Réf. : Portail principal', '2 places', '9.5 km', '4000 FC / place', 'Identité vérifiée requise pour réserver']) {
+    'Réf. : Portail principal', '2 places', '9.5 km', '4000 FC / place', 'Identité vérifiée requise pour réserver avec ce conducteur. Vous pouvez aussi choisir un autre trajet.']) {
     assert.ok(texts.includes(value), value);
   }
   assert.ok(nodes.some(node => node.props.accessibilityLabel?.includes('Arrivée estimée') && node.props.accessibilityLabel?.includes('18:59')));

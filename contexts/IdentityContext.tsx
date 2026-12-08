@@ -11,10 +11,13 @@ import React, {
   type ReactNode,
 } from 'react';
 
-type IdentityAction = 'publish' | 'book' | 'manage' | 'request' | 'extra_seats';
+type IdentityAction = 'publish' | 'book' | 'manage' | 'request' | 'extra_seats' | 'driver_requirement';
 
 const getIdentityRequirementCopy = (action: IdentityAction) => {
   switch (action) {
+    case 'driver_requirement':
+      return { actionText: 'voyager avec ce conducteur', message:
+        'Ce conducteur demande une identité vérifiée pour renforcer la confiance entre vous. Vous pouvez lancer la vérification ou choisir un autre conducteur. Vos documents ne lui sont pas communiqués. Une identité vérifiée ne garantit pas à elle seule la sécurité du trajet.' };
     case 'extra_seats':
       return { actionText: 'réserver 3 places ou plus', message: EXTRA_SEATS_IDENTITY_MESSAGE };
     case 'publish':
@@ -40,7 +43,7 @@ const getIdentityRequirementCopy = (action: IdentityAction) => {
       return {
         actionText: 'réserver ce trajet ou contacter le conducteur',
         message:
-          "Ce trajet accepte uniquement les passagers dont l'identité est vérifiée. Vous pouvez vérifier votre identité comme passager, sans ajouter de véhicule.",
+          "Ce conducteur demande une identité vérifiée pour ce trajet. Vous pouvez vérifier votre identité comme passager, sans ajouter de véhicule, ou choisir un autre trajet. Vos documents ne sont pas communiqués au conducteur.",
       };
   }
 };
@@ -81,15 +84,20 @@ export function IdentityProvider({ children }: { children: ReactNode }) {
       }
 
       const { actionText, message } = getIdentityRequirementCopy(action);
+      const pending = identity.kycStatus === 'pending';
 
       showDialog({
         variant: 'warning',
-        title: 'Identité vérifiée requise',
-        message,
+        title: pending ? 'Vérification en cours' : 'Identité vérifiée requise',
+        message: pending ? `${message} Votre dossier est déjà en cours : inutile de le recommencer. Vous pouvez consulter son suivi. L’offre peut expirer pendant cette attente.` : message,
         actions: [
-          { label: 'Plus tard', variant: 'ghost' },
+          { label: action === 'book' ? 'Choisir un autre trajet' : 'Plus tard', variant: 'ghost',
+            onPress: action === 'book' ? () => {
+              if (router.canGoBack()) router.back();
+              else router.replace('/(tabs)');
+            } : undefined },
           {
-            label: 'Vérifier mon identité',
+            label: pending ? 'Suivre ma vérification' : 'Vérifier mon identité',
             variant: 'primary',
             onPress: () =>
               router.push({
@@ -102,7 +110,7 @@ export function IdentityProvider({ children }: { children: ReactNode }) {
 
       return false;
     },
-    [isIdentityVerified, isChecking, isIdentityStatusKnown, hasIdentityReadError, refreshKycStatus, router, showDialog],
+    [isIdentityVerified, isChecking, isIdentityStatusKnown, hasIdentityReadError, identity.kycStatus, refreshKycStatus, router, showDialog],
   );
 
   const value = useMemo<IdentityContextValue>(

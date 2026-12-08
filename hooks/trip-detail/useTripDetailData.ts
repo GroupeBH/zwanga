@@ -4,7 +4,8 @@ import { useDialog } from '@/components/ui/DialogProvider';
 import { useIdentityCheck } from '@/hooks/useIdentityCheck';
 import { useUserLocation } from '@/hooks/useUserLocation';
 import { useGetMyActivityBookingsQuery, useGetMyBookingsForTripQuery, useGetTripBookingsQuery } from '@/store/api/bookingApi';
-import { useGetTripByIdQuery } from '@/store/api/tripApi';
+import { tripApi, useGetTripByIdQuery } from '@/store/api/tripApi';
+import { useTripDetailCapacityRefresh } from './useTripDetailCapacityRefresh';
 import { useAppSelector } from '@/store/hooks';
 import { selectTripById, selectUser } from '@/store/selectors';
 import { useIsFocused } from '@react-navigation/native';
@@ -35,8 +36,18 @@ export function useTripDetailData() {
   const trackParam = Array.isArray(params.track) ? params.track.includes('true') : params.track === 'true'; // Permet le suivi via lien partagé
   const focusBookingId = typeof params.bookingId === 'string' ? params.bookingId : undefined;
   const passengersFirst = params.section === 'passengers' || Boolean(focusBookingId);
-  const tripFromStore = useAppSelector((state) => selectTripById(tripId)(state));
+  const selectStoredTrip = useMemo(() => selectTripById(tripId), [tripId]);
+  const tripFromStore = useAppSelector(selectStoredTrip);
+  // Read the current endpoint cache without creating another network subscription.
+  // Direct/notification entries need not exist in the secondary trips list.
+  const selectTripQuery = useMemo(() => tripApi.endpoints.getTripById.select(tripId), [tripId]);
+  const cachedQuery = useAppSelector(selectTripQuery);
   const user = useAppSelector(selectUser);
+  const pollingAvailability = resolveTripDetailAvailability({
+    trip: cachedQuery.data?.id === tripId ? cachedQuery.data : tripFromStore?.id === tripId ? tripFromStore : undefined,
+    userId: user?.id, error: cachedQuery.error, loading: false,
+  });
+  const pollingTrip = pollingAvailability.trip;
   const requestReturn = useRequestDetailExit(router, isScreenActive, `${user?.id}:${tripId}`);
   const navigateToRequest = requestReturn.navigate;
   const returnToRequest = useCallback((id: string) => {
@@ -54,9 +65,9 @@ export function useTripDetailData() {
   } = useGetTripByIdQuery(tripId, {
     skip: !tripId || !isScreenActive,
     // Polling automatique basé sur le statut du trajet
-    pollingInterval: !isScreenActive || isTripExpired(tripFromStore) ? 0 : tripFromStore?.status === 'ongoing'
+    pollingInterval: !isScreenActive || isTripExpired(pollingTrip) ? 0 : pollingTrip?.status === 'ongoing'
       ? 15000 // 15 secondes pour les trajets en cours
-      : tripFromStore?.status === 'upcoming'
+      : pollingTrip?.status === 'upcoming'
         ? 60000 // 60 secondes pour les trajets à venir
         : 0, // Pas de polling pour les trajets terminés/annulés
     skipPollingIfUnfocused: true,
@@ -123,8 +134,15 @@ export function useTripDetailData() {
   const tripBookings = useMemo(() => isTripDriver ? driverTripBookings : myBookings?.filter(booking => booking.tripId === tripId),
     [driverTripBookings, isTripDriver, myBookings, tripId]);
   const refetchTripBookings = useCallback(() => {
-    if (isTripDriver && tripId) return refetchDriverTripBookings();
-  }, [isTripDriver, refetchDriverTripBookings, tripId]);
+    if (isScreenActive && isTripDriver && tripId) return refetchDriverTripBookings();
+  }, [isScreenActive, isTripDriver, refetchDriverTripBookings, tripId]);
+  useTripDetailCapacityRefresh({
+    scope: `${user?.id}:${tripId}`,
+    tripId,
+    enabled: isScreenActive && isTripDriver && isLiveTrip && !availability.expired,
+    bookings: driverTripBookings,
+    refetchTrip,
+  });
   const {
     lastKnownLocation,
     requestPermission: requestDriverLocationPermission,

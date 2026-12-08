@@ -51,6 +51,7 @@ function fixture({ savedOwner = 'driver', platform = 'android', disk = new Map()
   let version = 0, trip = null, passenger = null, running = initialRunning, permission = true;
   let waitStart, waitPermission, waitRead, waitRemove, account = 'driver';
   let foregroundService = { killServiceOnDestroy: true };
+  let distanceInterval = 0;
   const starts = [], stops = [], sends = [], definitions = [], permissionReads = [], publications = [];
   const appState = { currentState: 'active' };
   const load = loader({
@@ -68,11 +69,12 @@ function fixture({ savedOwner = 'driver', platform = 'android', disk = new Map()
       startLocationUpdatesAsync: async (name, options) => {
         starts.push({ name, options }); if (waitStart) await waitStart;
         running = true; interval = options.timeInterval; foregroundService = options.foregroundService;
+        distanceInterval = options.distanceInterval;
       },
       stopLocationUpdatesAsync: async () => { stops.push('stop'); running = false; },
     },
     'expo-task-manager': { isAvailableAsync: async () => true, isTaskDefined: () => false,
-      getTaskOptionsAsync: async () => ({ timeInterval: interval, deferredUpdatesInterval: interval, foregroundService }),
+      getTaskOptionsAsync: async () => ({ timeInterval: interval, deferredUpdatesInterval: interval, foregroundService, distanceInterval }),
       defineTask: (name, handler) => definitions.push({ name, handler }) },
     './driverBackgroundLocationSession': { getActiveDriverBackgroundTripSession: async () => trip },
     './background/passengerTaskLifecycle': { getActiveTrackingSession: async () => passenger },
@@ -172,6 +174,42 @@ test('an existing native registration adopts the 3-minute cadence once on foregr
   await f.api.ensureNearbyDriverLocation('driver');
   assert.equal(f.stops.length, 1); assert.equal(f.starts.length, 1);
   assert.equal(f.starts[0].options.timeInterval, 180000);
+});
+
+test('iOS migrates stationary discovery to a 50m filter once without pausing availability or altering Android', async () => {
+  const f = fixture({ platform: 'ios', initialRunning: true });
+  await f.api.ensureNearbyDriverLocation('driver');
+  await f.api.ensureNearbyDriverLocation('driver');
+  assert.equal(f.starts.length, 1); assert.equal(f.stops.length, 1);
+  assert.equal(f.starts[0].options.distanceInterval, 50);
+  assert.equal(f.starts[0].options.pausesUpdatesAutomatically, false);
+  assert.equal(f.starts[0].options.accuracy, 3);
+  assert.equal(f.starts[0].options.timeInterval, 180000);
+});
+
+test('iOS discovery batches foreground processing but preserves timestamps, opt-out and ride takeover', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 100000 });
+  const f = fixture({ platform: 'ios' }); await f.api.ensureNearbyDriverLocation('driver');
+  for (let i = 0; i < 100; i++) {
+    t.mock.timers.tick(100);
+    await f.api.handleNearbyDriverLocations([fix(Date.now())]);
+  }
+  assert.equal(f.publications.length, 1); assert.equal(f.sends.length, 1);
+  t.mock.timers.tick(15000);
+  const next = fix(Date.now()); await f.api.handleNearbyDriverLocations([next]);
+  assert.equal(f.publications.length, 2);
+  assert.equal(f.sends[1][1].timestamp, next.timestamp);
+  await f.api.setNearbyDriverLocationEnabled('driver', false);
+  await f.api.handleNearbyDriverLocations([fix(Date.now())]);
+  assert.equal(f.publications.length, 2); assert.equal(f.running(), false);
+  await f.api.setNearbyDriverLocationEnabled('driver', true);
+  await f.api.ensureNearbyDriverLocation('driver');
+  await f.api.handleNearbyDriverLocations([fix(Date.now())]);
+  assert.equal(f.publications.length, 3, 'reactivation is not held by a previous throttle');
+  f.setTrip({ tripId: 'active' });
+  await f.api.pauseNearbyDriverLocation();
+  await f.api.handleNearbyDriverLocations([fix(Date.now())]);
+  assert.equal(f.publications.length, 3); assert.equal(f.running(), false);
 });
 
 test('a registered task delivers a fresh position while the app is backgrounded or locked', async () => {

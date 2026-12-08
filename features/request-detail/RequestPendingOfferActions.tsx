@@ -24,6 +24,7 @@ function PendingActions({ model }: { model: ReturnType<typeof useRequestDetailCo
     <Text style={s.title}>{offer.negotiationStage === 'passenger_counter' ? 'Le passager propose' : offer.negotiationStage === 'driver_final' ? 'Votre prix ferme' : 'Votre prix'} : {requestPriceLabel(offer.pricePerSeat, model.tripRequest.numberOfSeats)} pour le trajet</Text>
     <Text style={s.hint}>{offer.negotiationStage === 'passenger_counter' ? 'Acceptez son prix ou envoyez votre dernier prix.' : 'En attente de la réponse du passager.'}</Text>
     {!!response.label && <Text style={s.hint}>{response.label}</Text>}
+    {offer.requiresPassengerKyc && <Text style={s.hint}>Identité vérifiée demandée. Aucun trajet n’est attribué avant validation et accord. Le passager peut choisir un autre conducteur.</Text>}
     <NegotiationPriceInput request={model.tripRequest} offer={offer} actor="driver" disabled={disabled || response.closed} refresh={model.refetch} onBusyChange={setNegotiating} />
     <Pressable accessibilityRole="button" accessibilityState={{ disabled, busy }} disabled={disabled}
       onPress={() => { if (!disabled) void model.handleDeclineTripRequest(); }} style={[s.button, disabled && s.disabled]}>

@@ -7,7 +7,9 @@ const noop = () => {};
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
 const nodes = n => Array.isArray(n) ? n.flatMap(nodes) : React.isValidElement(n) ? [n, ...nodes(n.props.children)] : [];
-const words = n => Array.isArray(n) ? n.map(words).join(' ') : React.isValidElement(n) ? words(n.props.children) : typeof n === 'string' ? n : '';
+const words = n => Array.isArray(n) ? n.map(words).join(' ') : React.isValidElement(n)
+  ? words(n.type?.name === 'FavoriteLocationCard' ? n.type(n.props) : n.props.children)
+  : typeof n === 'string' ? n : '';
 const native = { View: 'View', Text: 'Text', TextInput: 'Input', TouchableOpacity: 'Button', ScrollView: 'Scroll',
   Switch: 'Switch', FlatList: 'List', ActivityIndicator: 'Spinner', RefreshControl: 'Refresh',
   Platform: { OS: 'android' }, StyleSheet: { create: x => x } };

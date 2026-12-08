@@ -1,4 +1,5 @@
 import { Colors, Spacing } from '@/constants/styles';
+import { ACTION_COLORS } from '@/constants/actionColors';
 import { useDialog } from '@/components/ui/DialogProvider';
 import { useDiditKycFlow } from '@/hooks/useDiditKycFlow';
 import { Ionicons } from '@expo/vector-icons';
@@ -20,7 +21,7 @@ export default function VerificationScreen() {
     const { source } = useLocalSearchParams<{ source?: string }>();
     const normalizedSource = Array.isArray(source) ? source[0] : source;
     const isExtraSeatsVerification = normalizedSource === 'extra_seats';
-    const isPassengerVerification = normalizedSource === 'book' || normalizedSource === 'request' || isExtraSeatsVerification;
+    const isPassengerVerification = normalizedSource === 'book' || normalizedSource === 'request' || normalizedSource === 'driver_requirement' || isExtraSeatsVerification;
     const passengerActionLabel = normalizedSource === 'request' ? 'commande de trajet' : 'réservation';
     const heroTitle = 'Vérifier mon identité';
     const heroSubtitle = isExtraSeatsVerification
@@ -116,6 +117,9 @@ export default function VerificationScreen() {
 
                 <View style={styles.actions}>
                     <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel="Vérifier avec Didit"
+                        accessibilityState={{ disabled: isStartingDiditKyc, busy: isStartingDiditKyc }}
                         style={[styles.mainButton, styles.mainButtonActive, isStartingDiditKyc && styles.mainButtonDisabled]}
                         onPress={handleStartKyc}
                         disabled={isStartingDiditKyc}
@@ -130,8 +134,8 @@ export default function VerificationScreen() {
                         )}
                     </TouchableOpacity>
 
-                    <TouchableOpacity style={styles.resendButton} onPress={handleSkip}>
-                        <Text style={[styles.resendButtonText, { color: Colors.gray[500] }]}>Faire plus tard</Text>
+                    <TouchableOpacity accessibilityRole="button" accessibilityLabel="Faire plus tard" style={styles.resendButton} onPress={handleSkip}>
+                        <Text style={[styles.resendButtonText, { color: Colors.gray[700] }]}>Faire plus tard</Text>
                     </TouchableOpacity>
                 </View>
             </Animated.View>
@@ -146,7 +150,7 @@ const styles = StyleSheet.create({
     heroSection: { alignItems: 'center', marginTop: Spacing.xl * 2 },
     logoContainer: { width: 80, height: 80, borderRadius: 25, backgroundColor: Colors.primary + '15', alignItems: 'center', justifyContent: 'center', marginBottom: Spacing.md },
     heroTitle: { fontSize: 28, fontWeight: '800', color: Colors.gray[900], marginBottom: 4, textAlign: 'center' },
-    heroSubtitle: { fontSize: 16, color: Colors.gray[500], textAlign: 'center', paddingHorizontal: 20 },
+    heroSubtitle: { fontSize: 16, color: Colors.gray[700], textAlign: 'center', paddingHorizontal: 20 },
 
     kycBenefitsContainer: { gap: 16, marginVertical: 32 },
     benefitRow: { flexDirection: 'row', alignItems: 'center', gap: 16, backgroundColor: '#F9FAFB', padding: 16, borderRadius: 16 },
@@ -154,9 +158,9 @@ const styles = StyleSheet.create({
 
     actions: { gap: 16, marginBottom: Spacing.xl },
     mainButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', height: 56, borderRadius: 16, gap: 8, shadowColor: Colors.primary, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 8, elevation: 4 },
-    mainButtonActive: { backgroundColor: Colors.primary },
+    mainButtonActive: { backgroundColor: ACTION_COLORS.orange },
     mainButtonDisabled: { opacity: 0.7 },
     mainButtonText: { fontSize: 18, fontWeight: '700', color: 'white' },
-    resendButton: { alignSelf: 'center', padding: 8 },
+    resendButton: { alignSelf: 'center', minWidth: 48, minHeight: 48, justifyContent: 'center', padding: 8 },
     resendButtonText: { fontWeight: '600' },
 });

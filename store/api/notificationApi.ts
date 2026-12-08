@@ -2,7 +2,8 @@ import type { Notification, NotificationsResponse, MarkNotificationsResponse } f
 import { baseApi } from './baseApi';
 import type { BaseEndpointBuilder } from './types';
 import { MAX_LIST_PAGES, NOTIFICATION_PAGE_SIZE } from './boundedListPages';
-import { applyConfirmedNotificationChange } from './notifications/confirmedChange';
+import { applyConfirmedNotificationChange, updateNotificationPages, type NotificationChange } from './notifications/confirmedChange';
+import type { AppDispatch } from '@/store';
 import { orderNotificationText } from '@/features/notifications/requestVisibility';
 
 type ServerNotification = {
@@ -47,6 +48,12 @@ type GetNotificationsParams = {
 type MarkNotificationsAsReadPayload = {
   notificationIds: string[];
 };
+
+// Refer to the injected API only when a mutation resolves, not during module initialization.
+const applyNotificationChange = (dispatch: AppDispatch, queryFulfilled: Promise<unknown>, change: NotificationChange) =>
+  applyConfirmedNotificationChange(queryFulfilled, () => {
+    dispatch(notificationApi.util.updateQueryData('getNotificationPages', undefined, draft => updateNotificationPages(draft, change)));
+  });
 
 export const notificationApi = baseApi.injectEndpoints({
   overrideExisting: true,
@@ -104,7 +111,7 @@ export const notificationApi = baseApi.injectEndpoints({
 
     // Marquer des notifications comme lues
     markNotificationsAsRead: builder.mutation<MarkNotificationsResponse, MarkNotificationsAsReadPayload>({
-      onQueryStarted: (payload, { dispatch, queryFulfilled }) => applyConfirmedNotificationChange(dispatch, queryFulfilled, { ids: payload.notificationIds, read: true }),
+      onQueryStarted: (payload, { dispatch, queryFulfilled }) => applyNotificationChange(dispatch, queryFulfilled, { ids: payload.notificationIds, read: true }),
       query: (payload) => ({
         url: '/notifications/mark-as-read',
         method: 'PUT',
@@ -116,7 +123,7 @@ export const notificationApi = baseApi.injectEndpoints({
 
     // Marquer toutes les notifications comme lues
     markAllNotificationsAsRead: builder.mutation<MarkNotificationsResponse, void>({
-      onQueryStarted: (_payload, { dispatch, queryFulfilled }) => applyConfirmedNotificationChange(dispatch, queryFulfilled, { read: true }),
+      onQueryStarted: (_payload, { dispatch, queryFulfilled }) => applyNotificationChange(dispatch, queryFulfilled, { read: true }),
       query: () => ({
         url: '/notifications/mark-all-as-read',
         method: 'PUT',
@@ -126,7 +133,7 @@ export const notificationApi = baseApi.injectEndpoints({
 
     // Marquer des notifications comme non lues
     markNotificationsAsUnread: builder.mutation<MarkNotificationsResponse, MarkNotificationsAsReadPayload>({
-      onQueryStarted: (payload, { dispatch, queryFulfilled }) => applyConfirmedNotificationChange(dispatch, queryFulfilled, { ids: payload.notificationIds, read: false }),
+      onQueryStarted: (payload, { dispatch, queryFulfilled }) => applyNotificationChange(dispatch, queryFulfilled, { ids: payload.notificationIds, read: false }),
       query: (payload) => ({
         url: '/notifications/mark-as-unread',
         method: 'PUT',
@@ -137,7 +144,7 @@ export const notificationApi = baseApi.injectEndpoints({
 
     // Désactiver des notifications (les retirer de la liste affichée)
     disableNotifications: builder.mutation<MarkNotificationsResponse, MarkNotificationsAsReadPayload>({
-      onQueryStarted: (payload, { dispatch, queryFulfilled }) => applyConfirmedNotificationChange(dispatch, queryFulfilled, { ids: payload.notificationIds, remove: true }),
+      onQueryStarted: (payload, { dispatch, queryFulfilled }) => applyNotificationChange(dispatch, queryFulfilled, { ids: payload.notificationIds, remove: true }),
       query: (payload) => ({
         url: '/notifications/disable',
         method: 'PUT',

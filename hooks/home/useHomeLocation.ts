@@ -9,16 +9,17 @@ import type { useHomeContext } from '@/hooks/home/useHomeContext';
 import type { useHomeDriverActivity } from '@/hooks/home/useHomeDriverActivity';
 type Props =
   Pick<ReturnType<typeof useHomeContext>,
-    'isFocused'
+    'isFocused' | 'isDriver'
   >
   & Pick<ReturnType<typeof useHomeDriverActivity>,
     'ongoingDriverTrip'
     | 'ongoingPassengerBooking'
   >;
-export function useHomeLocation({ isFocused, ongoingPassengerBooking, ongoingDriverTrip }: Props) {
+export function useHomeLocation({ isFocused, isDriver, ongoingPassengerBooking, ongoingDriverTrip }: Props) {
   const { getCurrentLocation, lastKnownLocation } = useUserLocation({
     autoRequest: isFocused,
     promptOnMount: false,
+    continuous: Boolean(isDriver || ongoingDriverTrip || ongoingPassengerBooking),
     rideLocationKey: ongoingDriverTrip ? `driver:${ongoingDriverTrip.id}`
       : ongoingPassengerBooking ? `passenger:${ongoingPassengerBooking.id}` : null,
     trackingProfile:

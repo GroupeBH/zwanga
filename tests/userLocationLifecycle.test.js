@@ -6,6 +6,55 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 const fix = { coords: { latitude: -4.325, longitude: 15.3222, accuracy: 20 }, timestamp: 1000 };
 
+test('one-shot Home releases GPS after its fix, keeps manual refresh and refreshes after real background', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const app = fixture({}, { continuous: false, promptOnMount: false });
+  app.render(); await tick(); await tick();
+  assert.ok(app.actions.some(action => action.type === 'location/setLastKnownLocation'));
+  assert.equal(app.watches.filter(w => !w.removed).length, 0);
+  const published = app.actions.filter(action => action.type === 'location/setLastKnownLocation').length;
+  app.setAppState('inactive'); app.setAppState('active'); await tick();
+  assert.equal(app.actions.filter(action => action.type === 'location/setLastKnownLocation').length, published);
+  await app.render().getCurrentLocation();
+  assert.equal(app.watches.filter(w => !w.removed).length, 0);
+  app.setAppState('background'); t.mock.timers.tick(2000);
+  const before = app.actions.filter(action => action.type === 'location/setLastKnownLocation').length;
+  app.setAppState('active'); await tick(); await tick();
+  assert.ok(app.actions.filter(action => action.type === 'location/setLastKnownLocation').length > before);
+  assert.equal(app.watches.filter(w => !w.removed).length, 0);
+  assert.equal(app.calls.includes('request-permission'), false);
+  app.hooks.unmount();
+});
+
+test('switching from one-shot browsing to continuous navigation starts and cleans a real watcher', async () => {
+  const app = fixture({}, { continuous: false }); app.render(); await tick(); await tick();
+  app.props.continuous = true; app.props.trackingProfile = 'navigation';
+  app.render(); await tick();
+  const active = app.watches.filter(w => !w.removed);
+  assert.equal(active.length, 1); assert.equal(active[0].options.accuracy, 'high');
+  app.hooks.unmount(); assert.equal(active[0].removed, true);
+});
+
+test('a late one-shot position after leaving Home cannot update the new screen', async () => {
+  const pending = deferred();
+  const app = fixture({ getLastKnownPositionAsync: () => pending.promise }, { continuous: false });
+  app.render(); await tick();
+  app.props.autoRequest = false; app.render();
+  pending.resolve(fix); await tick(); await tick();
+  assert.equal(app.actions.some(action => action.type === 'location/setLastKnownLocation'), false);
+  assert.equal(app.watches.filter(w => !w.removed).length, 0);
+  app.hooks.unmount();
+});
+
+test('an explicit active ride retains stationary GPS even when the browsing profile requests one-shot mode', async () => {
+  const app = fixture({}, { continuous: false, trackingProfile: 'navigation', rideLocationKey: 'passenger:test' });
+  app.render(); await tick(); await tick();
+  const active = app.watches.filter(w => !w.removed);
+  assert.equal(active.length, 1);
+  assert.equal(active[0].options.accuracy, 'high'); assert.equal(active[0].options.distanceInterval, 0);
+  app.hooks.unmount(); assert.equal(active[0].removed, true);
+});
+
 function fixture(overrides = {}, options = {}) {
   const hooks = hookHarness(), listeners = new Set(), watches = [], actions = [], calls = [];
   const AppState = { currentState: 'active', addEventListener: (_event, callback) => {

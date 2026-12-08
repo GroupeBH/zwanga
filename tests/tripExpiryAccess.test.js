@@ -69,7 +69,7 @@ function detailEnvironment() {
     '@/hooks/useUserLocation': { useUserLocation: () => ({}) },
     '@/store/api/bookingApi': { useGetMyActivityBookingsQuery: booking('activity'),
       useGetMyBookingsForTripQuery: booking('history'), useGetTripBookingsQuery: booking('driver') },
-    '@/store/api/tripApi': { useGetTripByIdQuery: () => ({ data: env.trip, error: env.error,
+    '@/store/api/tripApi': { tripApi: { endpoints: { getTripById: { select: () => () => ({ data: env.trip, error: env.error }) } } }, useGetTripByIdQuery: () => ({ data: env.trip, error: env.error,
       isFetching: env.fetching, isLoading: env.fetching && !env.trip, refetch() {} }) },
     '@/store/hooks': { useAppSelector: selector => selector(env) },
     '@/store/selectors': { selectTripById: () => state => state.cached, selectUser: state => state.user },

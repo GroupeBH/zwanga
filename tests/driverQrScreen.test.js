@@ -9,7 +9,7 @@ const link = `https://web.example.test/conducteurs/${id}`;
 const nodes = tree => Array.isArray(tree) ? tree.flatMap(nodes) : React.isValidElement(tree) ? [tree, ...nodes(tree.props.children)] : [];
 const text = tree => Array.isArray(tree) ? tree.map(text).join('') : React.isValidElement(tree) ? text(tree.props.children) : typeof tree === 'string' ? tree : '';
 
-function fixture(os = 'android') {
+function fixture(os = 'android', publicWebUrl = 'https://web.example.test') {
   const hooks = hookHarness(), actions = [];
   const query = { currentData: { id, firstName: 'Conducteur', lastName: 'Démo',
     credits: [{ assetKind: 'phone', status: 'active', dueMinor: 987654321 }, { assetKind: 'vehicle', status: 'settled' }] },
@@ -19,7 +19,7 @@ function fixture(os = 'android') {
     StyleSheet: { create: value => value }, Platform: { OS: os }, useWindowDimensions: () => ({ width: 320, height: 568 }),
     Linking: { openURL: async url => { actions.push(['preview', url]); } }, Share: { share: async data => { actions.push(['link', data.message]); } } };
   const load = loader({ react: { ...React, ...hooks.react }, 'react-native': native,
-    'react-native-qrcode-svg': 'QR', '@/config/env': { PUBLIC_WEB_URL: 'https://web.example.test' },
+    'react-native-qrcode-svg': 'QR', '@/config/env': { PUBLIC_WEB_URL: publicWebUrl },
     '@/store/api/publicDriverApi': { useGetPublicDriverCardQuery: (arg, options) => { state.options = options; state.id = arg; return query; } },
     '@/services/tokenSession': { getTokenSessionVersion: () => state.version },
     'expo-clipboard': { setStringAsync: async value => { actions.push(['copy', value]); } },
@@ -94,6 +94,19 @@ test('native share failure stays recoverable, and QR generation error defers sta
   app.button(tree, 'Voir ma fiche publique').props.onPress(); await tick();
   assert.deepEqual(app.actions.at(-1), ['preview', link]);
   app.hooks.unmount();
+});
+
+test('missing or unsafe public URL is a configuration issue, not a retryable network failure', () => {
+  for (const base of ['', 'javascript:alert(1)', 'http://127.0.0.1:5200', 'https://user:secret@example.test']) {
+    const app = fixture('android', base), tree = app.render();
+    assert.match(text(tree), /pas configuré correctement/);
+    assert.doesNotMatch(text(tree), /indisponible pour le moment|secret/);
+    assert.equal(app.button(tree, 'Réessayer'), undefined);
+    assert.equal(nodes(tree).some(n => n.type === 'QR'), false);
+    tree.props.refreshControl.props.onRefresh();
+    assert.deepEqual(app.actions, []);
+    app.hooks.unmount();
+  }
 });
 
 test('web shares the public URL instead of opening native file modules', async () => {

@@ -50,14 +50,18 @@ export function DriverQrContent({ driverId }: { driverId: string }) {
       if (current()) setBusy(false);
     }
   };
-  const retry = () => { setQrFailed(false); void query.refetch(); };
+  const retry = () => { if (link) { setQrFailed(false); void query.refetch(); } };
   return <ScrollView contentContainerStyle={styles.content} refreshControl={
-    <RefreshControl refreshing={query.isFetching && !query.isLoading} onRefresh={retry} />
+    <RefreshControl enabled={Boolean(link)} refreshing={query.isFetching && !query.isLoading} onRefresh={retry} />
   }>
     {!ready ? <>
       {query.isFetching ? <ActivityIndicator color={Colors.primary} accessibilityLabel="Chargement de votre QR" /> : null}
-      <Text style={styles.hint}>{query.isFetching ? 'Chargement de votre fiche…' : 'Votre fiche conducteur est indisponible pour le moment.'}</Text>
-      {!query.isFetching && <TouchableOpacity style={styles.secondary} accessibilityRole="button" onPress={retry}><Text style={styles.link}>Réessayer</Text></TouchableOpacity>}
+      <Text style={styles.hint}>{!link
+        ? __DEV__
+          ? 'Le QR nécessite une adresse web de test valide (EXPO_PUBLIC_WEB_URL). Aucune adresse de production ne sera utilisée automatiquement.'
+          : 'Le lien public conducteur n’est pas configuré correctement. Contactez le support.'
+        : query.isFetching ? 'Chargement de votre fiche…' : 'Votre fiche conducteur est indisponible pour le moment.'}</Text>
+      {link && !query.isFetching && <TouchableOpacity style={styles.secondary} accessibilityRole="button" onPress={retry}><Text style={styles.link}>Réessayer</Text></TouchableOpacity>}
     </> : <>
       <Text style={styles.name}>{card!.firstName} {card!.lastName}</Text>
       <Text style={styles.hint}>Scannez pour voir mon profil conducteur.</Text>

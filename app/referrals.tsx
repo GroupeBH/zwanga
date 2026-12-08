@@ -3,6 +3,7 @@ import { useReferralActions } from '../hooks/referrals/useReferralActions';
 import { validateReferralWithdrawal } from '../features/referrals/referralWithdrawalValidation';
 import { ReferralQrAction } from '@/features/referrals/ReferralQrAction';
 import { useDialog } from '@/components/ui/DialogProvider';
+import { ICON_BUTTON_TARGET } from '@/constants/accessibility';
 import { Colors } from '@/constants/styles';
 import { styles } from '@/features/referrals/referralScreenStyles';
 import { ReferralPageControls } from '@/features/referrals/ReferralPageControls';
@@ -55,14 +56,14 @@ export default function ReferralsScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.headerButton}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" onPress={() => router.back()} style={[styles.headerButton, ICON_BUTTON_TARGET]}>
           <Ionicons name="arrow-back" size={22} color={Colors.gray[900]} />
         </TouchableOpacity>
         <View style={styles.headerText}>
           <Text style={styles.headerTitle}>Parrainage</Text>
           <Text style={styles.headerSubtitle}>Vos gains retirables</Text>
         </View>
-        <TouchableOpacity onPress={refreshAll} style={styles.headerButton}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Actualiser le parrainage" onPress={refreshAll} style={[styles.headerButton, ICON_BUTTON_TARGET]}>
           {refreshing ? (
             <ActivityIndicator size="small" color={Colors.primary} />
           ) : (
@@ -110,7 +111,7 @@ export default function ReferralsScreen() {
                   {isSharing ? 'Préparation...' : 'Partager mon lien'}
                 </Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.contactsButton} onPress={() => router.push('/invite')}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Inviter des contacts" style={[styles.contactsButton, ICON_BUTTON_TARGET]} onPress={() => router.push('/invite')}>
                 <Ionicons name="people-outline" size={18} color={Colors.primary} />
               </TouchableOpacity>
             </View>

@@ -16,13 +16,14 @@ export default function EditServiceScreen() {
   const item = result.currentData;
   const [snapshot, setSnapshot] = useState<ProCase>();
   useEffect(() => {
-    if (item?.id === id && item.canEdit && !result.isFetching && !result.isError)
+    // Without an id in the link both sides are undefined: never read the dossier in that case.
+    if (item && id && item.id === id && item.canEdit && !result.isFetching && !result.isError)
       setSnapshot(previous => previous?.id === id ? previous : item);
   }, [id, item, result.isFetching, result.isError]);
   const offering = catalogue.data?.find(entry => entry.code === snapshot?.serviceCode);
   // A refetch must not erase an in-progress draft or an uncertain mutation.
   // The backend checks the snapshot timestamp again under the dossier lock.
-  if (snapshot?.id === id && offering)
+  if (snapshot && snapshot.id === id && offering)
     return <ServiceRequestForm key={snapshot.id} existing={snapshot}
       offering={offering} initial={snapshot.application} active={active} />;
   return <ServiceLayout title="Modifier ma demande">

@@ -12,6 +12,9 @@ export function passengerOfferAlerts(request: TripRequest, userId: string, readS
   if (!Number.isFinite(serverNow)) return [];
   const offset = window ? readStartedAt - serverNow : 0;
   return pendingPriceOffers(request).flatMap(offer => {
+    // A REST refresh must not turn the quiet identity invitation back into a ride call.
+    // Explicit subsequent price negotiations retain their normal response alerts.
+    if (offer.requiresPassengerKyc && !['passenger_counter', 'driver_final'].includes(offer.negotiationStage ?? '')) return [];
     const toDriver = offer.negotiationStage === 'passenger_counter';
     if (userId !== (toDriver ? offer.driverId : request.passengerId)) return [];
     const created = Date.parse(offer.createdAt);

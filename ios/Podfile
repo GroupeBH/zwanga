@@ -22,6 +22,7 @@ prepare_react_native_project!
 
 target 'zwanga' do
   use_expo_modules!
+  pod 'ZwangaEnergy', :path => '../native/ios/energy'
 
   # @generated begin didit-sdk-react-native-pod - expo prebuild (DO NOT MODIFY) sync-5582f867fa212923163950a0e17b210a065a2fa6
   $DiditSdkIosVariant = podfile_properties.fetch('didit.iosVariant', 'autodetection')

@@ -1,6 +1,7 @@
 import { styles } from '../features/screen-styles/app/my-requests/index';
 import { useScreenIsActive } from '@/hooks/useAppIsActive';
 import { displayReadOptions, useDisplayReadData, useDisplayReadsEnabled, useDisplayRefetch } from '@/hooks/useDisplayReads';
+import { ICON_BUTTON_TARGET } from '@/constants/accessibility';
 import { Colors } from '@/constants/styles';
 import { useGetMyRequestPageQuery } from '@/store/api/tripRequestApi';
 import { useHistoryCursor } from '@/hooks/useHistoryCursor';
@@ -88,7 +89,7 @@ export default function MyTripRequestsScreen() {
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" onPress={() => router.back()} style={[styles.backButton, ICON_BUTTON_TARGET]}>
             <Ionicons name="arrow-back" size={24} color={Colors.gray[900]} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Mes commandes</Text>
@@ -105,7 +106,7 @@ export default function MyTripRequestsScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" onPress={() => router.back()} style={[styles.backButton, ICON_BUTTON_TARGET]}>
           <Ionicons name="arrow-back" size={24} color={Colors.gray[900]} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Mes commandes</Text>

@@ -15,16 +15,16 @@ export function RequestDecisionOptions({ model, disabled }: { model: Model; disa
       <Text style={styles.toggleText}>Autres options</Text>
       <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={Colors.gray[600]} />
     </Pressable>
-    {expanded && <View style={styles.fields}>
       <View style={styles.kyc}>
         <View style={styles.copy}>
           <Text style={styles.label}>Passager vérifié uniquement</Text>
-          <Text style={styles.hint}>Son identité devra être validée avant le trajet.</Text>
+          <Text style={styles.hint}>Une condition pour voyager avec vous. Le passager peut faire vérifier son identité ou choisir un autre conducteur.</Text>
         </View>
         <Switch accessibilityLabel="Exiger un passager avec une identité vérifiée" disabled={disabled}
           value={model.directAcceptRequiresPassengerKyc}
           onValueChange={value => { if (!disabled) model.setDirectAcceptRequiresPassengerKyc(value); }} />
       </View>
+    {expanded && <View style={styles.fields}>
       <Text style={styles.hint}>Changer les lieux seulement si nécessaire.</Text>
       <Pressable accessibilityRole="button" accessibilityLabel="Changer le point de départ" disabled={disabled}
         onPress={() => { if (!disabled) model.openDirectRouteOverridePicker('directDeparture', true); }} style={styles.location}>

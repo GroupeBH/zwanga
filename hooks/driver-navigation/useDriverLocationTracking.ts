@@ -22,6 +22,7 @@ import { subscribeBootstrappedRideLocation } from '@/services/rideLocationBootst
 import { useEffect, useState } from 'react';
 import { useAppIsActive } from '@/hooks/useAppIsActive';
 import { isAppActive } from '@/services/appActivity';
+import { useEnergyPolicy } from '@/hooks/useEnergyPolicy';
 import { requestLocationPermission } from '@/services/locationPermissionWait';
 
 interface Params {
@@ -42,6 +43,8 @@ export function useDriverLocationTracking({
   sendDriverLocationToTracking,
 }: Params) {
   const active = useAppIsActive();
+  // Own the shared thermal subscription only while this navigation is visible.
+  useEnergyPolicy(active && data.isFocused);
   const [backgroundFailureTrip, setBackgroundFailureTrip] = useState<string | null>(null);
   useEffect(() => {
     if (!data.isFocused || !data.tripId || !data.isTripOngoing) {

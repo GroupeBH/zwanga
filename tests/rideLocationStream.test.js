@@ -8,11 +8,12 @@ function fixture(t, pending = false) {
   let active = true, activityListener;
   const watches = [], subscriptions = [];
   const stream = loader({
-    'expo-location': { watchPositionAsync: (_options, callback) => {
-      const watch = { callback, removed: 0, resolve: null };
+    'expo-location': { watchPositionAsync: (options, callback) => {
+      const watch = { options, callback, removed: 0, resolve: null };
       watches.push(watch);
       const subscription = { remove: () => watch.removed++ };
-      return pending ? new Promise(resolve => { watch.resolve = () => resolve(subscription); }) : Promise.resolve(subscription);
+      if (pending === 'reject-first' && watches.length === 1) return Promise.reject(new Error('LOCATION_SETTINGS_UNSATISFIED'));
+      return pending === true ? new Promise(resolve => { watch.resolve = () => resolve(subscription); }) : Promise.resolve(subscription);
     } },
     './appActivity': {
       isAppActive: () => active,
@@ -20,14 +21,36 @@ function fixture(t, pending = false) {
     },
     '@/utils/throttledWarning': { warnThrottled() {} },
   })('services/rideLocationStream.ts');
-  const subscribe = (key, callback, silenceMs) => {
-    const subscription = stream.subscribeRideLocation(key, {}, callback, silenceMs);
+  const subscribe = (key, callback, silenceMs, options = {}) => {
+    const subscription = stream.subscribeRideLocation(key, options, callback, silenceMs);
     subscriptions.push(subscription);
     return subscription;
   };
   const fix = (timestamp = Date.now()) => ({ timestamp, coords: { latitude: -4.32, longitude: 15.3, accuracy: 10 } });
   t.after(() => subscriptions.forEach(subscription => subscription.remove()));
   return { ...stream, subscribe, fix, watches, active(value) { active = value; activityListener?.(); }, hasActivityListener: () => !!activityListener };
+}
+
+for (const key of ['driver:trip', 'passenger:booking']) {
+  test(`${key}: settings refusal never reopens a system dialog during automatic GPS retries`, async t => {
+    const env = fixture(t, 'reject-first');
+    const options = { accuracy: 4, timeInterval: 1000, distanceInterval: 5, mayShowUserSettingsDialog: true };
+    let updates = 0;
+    env.subscribe(key, () => updates++, undefined, options);
+    await flush();
+    assert.deepEqual(env.watches[0].options, { ...options, mayShowUserSettingsDialog: false });
+    assert.equal(options.mayShowUserSettingsDialog, true, 'caller options remain untouched');
+    t.mock.timers.tick(14_000); await flush();
+    assert.equal(env.watches.length, 1, 'refusal retains the existing retry backoff');
+    t.mock.timers.tick(2_000); await flush();
+    assert.equal(env.watches.length, 2);
+    assert.deepEqual(env.watches[1].options, { ...options, mayShowUserSettingsDialog: false });
+    env.watches[1].callback(env.fix());
+    assert.equal(updates, 1, 'a recovered foreground fix is still delivered');
+    env.publishNativeRideLocation(key, env.fix());
+    assert.equal(updates, 2, 'native tracking still takes over');
+    assert.equal(env.watches[1].removed, 1);
+  });
 }
 
 test('screens share a foreground fallback, then reuse native GPS without a second watcher', async t => {

@@ -135,6 +135,11 @@ test('a free trip without a payment mode has a closable receipt and never implie
   assert.equal(summary.mode, null); assert.equal(summary.amount, 0); assert.equal(summary.cashInstructions, false);
   const { ArrivalPaymentReceipt } = loader({ ...mocks, react: { ...React, memo: value => value } })('features/arrival-payment/ArrivalPaymentReceipt.tsx');
   assert.match(words(ArrivalPaymentReceipt({ summary })), /Aucun \(trajet gratuit\)/);
+  assert.match(summary.driverNotice, /rien à payer/);
+  assert.doesNotMatch(summary.driverNotice, /paiement est confirmé/);
+  const tokensPaid = buildPaymentCompletionSummary({ ...booking, paymentAmount: 0, mixedTokenAmount: 3000, mixedTokenQuantity: 3, paymentStatus: 'succeeded' }, undefined, [], {});
+  assert.equal(tokensPaid.amount, 3000);
+  assert.match(tokensPaid.driverNotice, /paiement est confirmé/, 'a zero cash remainder does not make a paid token trip free');
   assert.equal(buildPaymentCompletionSummary({ ...booking, paymentMode: null }, undefined, [], {}), null, 'unknown paid mode remains unknown');
 });
 

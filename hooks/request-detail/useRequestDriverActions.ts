@@ -26,6 +26,7 @@ import { acknowledgeRideAlerts } from '@/services/rideAlertSession';
 import { reportNearbyRequestRefusal } from '@/services/nearbyRequestRefusal';
 import { driverScheduleConflictDialog } from '@/features/request-detail/scheduleConflict';
 import { pendingDriverOffer } from '@/features/request-detail/counterOfferPolicy';
+import { useProposeCounterOfferMutation } from '@/store/api/counterOfferApi';
 
 interface Params {
   userId?: string;
@@ -80,6 +81,7 @@ export function useRequestDriverActions({
   isCurrentDriverAssigned,
   showDirectAcceptModal,
 }: Params) {
+  const [proposeConditionalOffer, conditionalOfferState] = useProposeCounterOfferMutation();
   const transition = useTripStartTransition(`${userId ?? ''}:${id ?? ''}`, router, showDirectAcceptModal);
   const accepted = React.useRef(false);
   const [isDecliningTripRequest, setIsDecliningTripRequest] = React.useState(false);
@@ -227,6 +229,23 @@ export function useRequestDriverActions({
 
     if (!transition.begin()) return;
     try {
+      if (directAcceptRequiresPassengerKyc) {
+        const price = Number(tripRequest.maxPricePerSeat);
+        if (!Number.isSafeInteger(price) || price <= 0 || price > 1000000) {
+          showDialog({ title: 'Prix à préciser', variant: 'info',
+            message: 'Utilisez « Proposer un autre prix » pour envoyer une proposition avec cette condition de vérification.' });
+          return;
+        }
+        await proposeConditionalOffer({ requestId: id, ...payload, pricePerSeat: price }).unwrap();
+        if (!transition.isCurrent()) return;
+        accepted.current = true;
+        setShowDirectAcceptModal(false);
+        acknowledgeRideAlerts(alert => alert.recipientId === userId &&
+          ((alert.kind === 'nearby' && alert.id === id) || (alert.kind === 'dispatch' && alert.data.tripRequestId === id)));
+        void refetch();
+        // This is not an assignment: never start a trip or navigate to a created booking.
+        return;
+      }
       const result = await acceptTripRequest({
         tripRequestId: id,
         payload,
@@ -342,6 +361,7 @@ export function useRequestDriverActions({
   };
 
   return {
+    isProposingConditionalOffer: conditionalOfferState.isLoading,
     handleGoPickup,
     handleDeclineTripRequest,
     isDecliningTripRequest,

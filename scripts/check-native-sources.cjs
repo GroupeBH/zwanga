@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { sourceFiles, sourceDirectory, outputDirectory, registration, androidSoundSource, androidSoundOutput, registerNativeDependencies } = require('../plugins/withDriverAlertSources');
 const { applyBridgeSettings } = require('../plugins/withIosBridgeSettings');
+const { applyEnergyPod } = require('../plugins/withIosEnergyMonitor');
 const normalize = text => text.replace(/\r\n/g, '\n');
 
 function checkNativeSources(root = path.resolve(__dirname, '..')) {
@@ -27,6 +28,11 @@ function checkNativeSources(root = path.resolve(__dirname, '..')) {
   }
   const podfile = read('ios/Podfile');
   if (podfile !== null) {
+    try { if (applyEnergyPod(podfile) !== podfile) errors.push('iOS energy monitor pod differs from the prebuild plugin.'); }
+    catch (error) { errors.push(error.message); }
+    for (const file of ['ZwangaEnergy.m', 'ZwangaEnergy.podspec']) {
+      if (!read(`native/ios/energy/${file}`)) errors.push(`Missing iOS energy source: ${file}`);
+    }
     try { if (applyBridgeSettings(podfile) !== podfile) errors.push('iOS bridge settings differ from the prebuild plugin.'); }
     catch (error) { errors.push(error.message); }
   }

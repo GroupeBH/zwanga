@@ -51,7 +51,7 @@ export const styles = StyleSheet.create({
     color: Colors.gray[900],
   },
   modalSpacer: {
-    width: 24,
+    width: 48,
   },
   modalScroll: {
     flex: 1,
@@ -86,6 +86,7 @@ export const styles = StyleSheet.create({
     marginBottom: Spacing.sm,
   },
   textInput: {
+    minHeight: 48,
     borderWidth: 1,
     borderColor: Colors.gray[200],
     borderRadius: BorderRadius.lg,
@@ -105,6 +106,10 @@ export const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   typeChip: {
+    minHeight: 48,
+    minWidth: 48,
+    justifyContent: 'center',
+    alignItems: 'center',
     borderRadius: BorderRadius.full,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
@@ -121,6 +126,7 @@ export const styles = StyleSheet.create({
     color: Colors.primaryDark,
   },
   submitButton: {
+    minHeight: 48,
     marginTop: Spacing.md,
     backgroundColor: Colors.primary,
     borderRadius: BorderRadius.lg,

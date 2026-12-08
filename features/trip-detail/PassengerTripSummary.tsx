@@ -75,7 +75,7 @@ export function PassengerTripSummary(props: TripSummaryProps) {
       {large && <TouchableOpacity style={s.contactLink} accessibilityRole="button" accessibilityLabel="Choisir comment contacter le conducteur"
         onPress={() => props.setContactModalVisible(true)}><Text style={s.contactText}>Contacter le conducteur</Text></TouchableOpacity>}
     </View>
-    {trip.requiresPassengerKyc && <View style={s.notice}><Ionicons name="shield-checkmark-outline" size={18} color={c.greenInk} /><Text style={s.noticeText}>Identité vérifiée requise pour réserver</Text></View>}
+    {trip.requiresPassengerKyc && <View style={s.notice}><Ionicons name="shield-checkmark-outline" size={18} color={c.greenInk} /><Text style={s.noticeText}>Identité vérifiée requise pour réserver avec ce conducteur. Vous pouvez aussi choisir un autre trajet.</Text></View>}
   </View>;
 }
 

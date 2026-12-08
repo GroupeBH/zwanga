@@ -1,4 +1,5 @@
 import { styles } from '../features/screen-styles/app/recurring-trips/index';
+import { ICON_BUTTON_TARGET } from '@/constants/accessibility';
 import { Colors } from '@/constants/styles';
 import { trackEvent } from '@/services/analytics';
 import {
@@ -140,7 +141,7 @@ export default function RecurringTripsScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backButton} onPress={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/trips')}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" style={[styles.backButton, ICON_BUTTON_TARGET]} onPress={() => router.canGoBack() ? router.back() : router.replace('/(tabs)/trips')}>
           <Ionicons name="arrow-back" size={22} color={Colors.gray[900]} />
         </TouchableOpacity>
         <View style={styles.headerContent}>

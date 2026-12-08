@@ -2,6 +2,7 @@ import { FormModal as Modal } from '@/components/forms/FormLayout';
 import { TICKET_CATEGORIES, TICKET_CATEGORY_LABELS } from '@/components/support/supportData';
 import { styles } from '@/components/support/supportStyles';
 import { Colors } from '@/constants/styles';
+import { ICON_BUTTON_TARGET } from '@/constants/accessibility';
 import type { SupportTicketCategory } from '@/types';
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
@@ -42,7 +43,7 @@ export function SupportTicketModal({
     >
       <SafeAreaView style={styles.modalContainer}>
         <View style={styles.modalHeader}>
-          <TouchableOpacity onPress={handleCloseTicketModal}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Fermer le formulaire de support" style={ICON_BUTTON_TARGET} onPress={handleCloseTicketModal}>
             <Ionicons name="close" size={24} color={Colors.gray[900]} />
           </TouchableOpacity>
           <Text style={styles.modalTitle}>Créer un ticket</Text>
@@ -60,6 +61,7 @@ export function SupportTicketModal({
               <Text style={styles.inputLabel}>Sujet</Text>
               <TextInput
                 style={styles.textInput}
+                accessibilityLabel="Sujet de la demande"
                 value={ticketSubject}
                 onChangeText={setTicketSubject}
                 placeholder="Ex : mon paiement n'apparaît pas"
@@ -76,6 +78,9 @@ export function SupportTicketModal({
                   return (
                     <TouchableOpacity
                       key={category}
+                      accessibilityRole="button"
+                      accessibilityLabel={TICKET_CATEGORY_LABELS[category]}
+                      accessibilityState={{ selected: isSelected }}
                       style={[styles.typeChip, isSelected && styles.typeChipActive]}
                       onPress={() => setTicketCategory(category)}
                     >
@@ -97,6 +102,7 @@ export function SupportTicketModal({
               <Text style={styles.inputLabel}>Votre message</Text>
               <TextInput
                 style={[styles.textInput, styles.textArea]}
+                accessibilityLabel="Message de la demande"
                 value={ticketMessage}
                 onChangeText={setTicketMessage}
                 placeholder="Décrivez ce qui se passe, quand cela arrive et ce que vous avez déjà essayé."
@@ -108,6 +114,9 @@ export function SupportTicketModal({
             </View>
 
             <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Envoyer ma demande"
+              accessibilityState={{ busy: isCreatingTicket, disabled: isCreatingTicket || !ticketSubject.trim() || !ticketMessage.trim() }}
               style={[
                 styles.submitButton,
                 (isCreatingTicket || !ticketSubject.trim() || !ticketMessage.trim()) &&

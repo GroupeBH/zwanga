@@ -88,6 +88,11 @@ function ProfileContent() {
           )}
 
           <View style={styles.mainActionsContainer}>
+            {profile.isDriver && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Consulter ma carte professionnelle" onPress={() => profile.router.push('/professional-card' as any)} style={{ backgroundColor: Colors.white, borderRadius: 16, padding: 18, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <Ionicons name="id-card-outline" size={26} color={Colors.primary} />
+              <View style={{ flex: 1 }}><Text style={{ fontSize: 16, fontWeight: '700', color: Colors.gray[900] }}>Ma carte professionnelle</Text><Text style={{ color: Colors.gray[600], marginTop: 4 }}>Chauffeur · préparée par Zwanga</Text></View>
+              <Ionicons name="chevron-forward" size={20} color={Colors.gray[600]} />
+            </TouchableOpacity>}
             <ProfileDashboard
               driverStatusItems={profile.driverStatusItems}
               profileState={profile.profileState}

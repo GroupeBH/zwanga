@@ -70,6 +70,9 @@ export function ProfileHeader({
     <View style={styles.userInfo}>
       <TouchableOpacity
         style={styles.avatarContainer}
+        accessibilityRole="button"
+        accessibilityLabel="Modifier la photo de profil"
+        accessibilityState={{ disabled: isUploading, busy: isUploading }}
         onPress={changeProfilePhoto}
         disabled={isUploading}
         activeOpacity={0.8}
@@ -98,9 +101,9 @@ export function ProfileHeader({
             <Ionicons name="checkmark-sharp" size={14} color={Colors.white} />
           </View>
         )}
-        <TouchableOpacity style={styles.cameraBadge} onPress={changeProfilePhoto} disabled={isUploading}>
+        <View style={styles.cameraBadge} accessible={false} pointerEvents="none">
           <Ionicons name="camera" size={14} color={Colors.white} />
-        </TouchableOpacity>
+        </View>
       </TouchableOpacity>
       <View style={styles.userIdentityBlock}>
         <Text numberOfLines={1} style={styles.userName}>

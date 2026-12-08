@@ -81,7 +81,7 @@ export function RequestDecisionActions({ model }: { model: Model }) {
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityState={{ disabled: !canAccept, busy }} disabled={!canAccept}
         style={[styles.button, styles.accept, !canAccept && styles.disabled]} onPress={() => { void model.handleDirectAcceptTripRequest(false, true); }}>
-        {busy ? <ActivityIndicator color={Colors.white} /> : <Text style={styles.acceptText}>Accepter</Text>}
+        {busy ? <ActivityIndicator color={Colors.white} /> : <Text style={styles.acceptText}>{model.directAcceptRequiresPassengerKyc ? 'Proposer avec vérification' : 'Accepter'}</Text>}
       </Pressable>
     </View>}
   </View>;

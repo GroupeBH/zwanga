@@ -3,6 +3,7 @@ import type { ManualGeocodeStatus } from '@/utils/manualAddressGeocode';
 import { styles } from '../screen-styles/app/publish/index';
 import { ManualAddressStatus } from '@/components/address/ManualAddressStatus';
 import { MapLocationSelection } from '@/components/LocationPickerModal';
+import { ICON_BUTTON_TARGET } from '@/constants/accessibility';
 import { Colors } from '@/constants/styles';
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
@@ -170,7 +171,7 @@ export function PublishRouteFields({
               <View style={styles.referenceHeader}>
                 <Text style={styles.referenceLabel}>Référence de départ{departureReferenceRequired ? ' · obligatoire' : ''}</Text>
                 {!departureReferenceRequired && !departureReference.trim() && (
-                  <TouchableOpacity onPress={() => setShowDepartureReference(false)}>
+                  <TouchableOpacity accessibilityRole="button" accessibilityLabel="Masquer le repère de départ" style={ICON_BUTTON_TARGET} onPress={() => setShowDepartureReference(false)}>
                     <Ionicons name="close" size={16} color={Colors.gray[500]} />
                   </TouchableOpacity>
                 )}
@@ -262,7 +263,7 @@ export function PublishRouteFields({
               <View style={styles.referenceHeader}>
                 <Text style={styles.referenceLabel}>Référence d’arrivée{arrivalReferenceRequired ? ' · obligatoire' : ''}</Text>
                 {!arrivalReferenceRequired && !arrivalReference.trim() && (
-                  <TouchableOpacity onPress={() => setShowArrivalReference(false)}>
+                  <TouchableOpacity accessibilityRole="button" accessibilityLabel="Masquer le repère d’arrivée" style={ICON_BUTTON_TARGET} onPress={() => setShowArrivalReference(false)}>
                     <Ionicons name="close" size={16} color={Colors.gray[500]} />
                   </TouchableOpacity>
                 )}
