@@ -19,6 +19,8 @@ import java.lang.ref.WeakReference;
 /** One opt-in-notification sound session. No boot restart, network, calls or volume override. */
 public final class RideAlertAudioService extends Service {
   static final String CHANNEL = "ride-audio-visible-v1";
+  private static final String IDLE_CHANNEL = "ride-audio-idle-v1";
+  private static final int IDLE_NOTIFICATION = 0x5a1d1e;
   private static WeakReference<RideAlertAudioService> active = new WeakReference<>(null);
   private final Handler main = new Handler(Looper.getMainLooper());
   private RideAlertAudioSession player;
@@ -135,12 +137,19 @@ public final class RideAlertAudioService extends Service {
   @Override public int onStartCommand(Intent intent, int flags, int startId) {
     if (intent == null) { stopSelfResult(startId); return START_NOT_STICKY; }
     String nextId = intent.getStringExtra("card");
-    Notification live = nextId == null ? null : RidePresentationExpiry.find(this, nextId);
-    Bundle data = data(live);
-    if (data == null || !identity(data).equals(intent.getStringExtra("identity")) ||
-        !NativeRideDelivery.owns(this, data.getString("driverId")) || NativeRideDelivery.foreground() ||
-        deadline(data, System.currentTimeMillis()) <= System.currentTimeMillis() || !allowed(this, originalChannel(live))) {
-      if (player == null) stopSelfResult(startId);
+    Notification found = null; Bundle read = null; boolean current = false;
+    try {
+      found = nextId == null ? null : RidePresentationExpiry.find(this, nextId);
+      read = data(found);
+      current = read != null && identity(read).equals(intent.getStringExtra("identity")) &&
+        NativeRideDelivery.owns(this, read.getString("driverId")) && !NativeRideDelivery.foreground() &&
+        deadline(read, System.currentTimeMillis()) > System.currentTimeMillis() && allowed(this, originalChannel(found));
+    } catch (Exception ignored) { /* An unreadable card is an obsolete alert. */ }
+    final Notification live = found; final Bundle data = read;
+    if (!current) {
+      // The alert became obsolete between startForegroundService() and this delivery
+      // (card removed, application opened, deadline passed, sound no longer allowed).
+      if (!foreground) { acknowledgeForegroundStart(); stopSelfResult(startId); }
       return START_NOT_STICKY;
     }
     if (nextId.equals(id) && identity(data).equals(identity)) return START_NOT_STICKY;
@@ -175,8 +184,33 @@ public final class RideAlertAudioService extends Service {
         () -> main.post(() -> { if (generation == attempt) finishAlert(); }),
         (stage, reason) -> audioObservation(this, data, stage, reason));
       main.post(tick); main.postDelayed(this::finishAlert, Math.max(0, deadline - System.currentTimeMillis()));
-    } catch (Exception error) { audioObservation(this, data, "audio_failed", "PLAYER_ERROR"); android.util.Log.w("ZwangaRideAudio", "BACKGROUND_PLAYER_UNAVAILABLE"); finishAlert(); }
+    } catch (Exception error) {
+      audioObservation(this, data, "audio_failed", "PLAYER_ERROR"); android.util.Log.w("ZwangaRideAudio", "BACKGROUND_PLAYER_UNAVAILABLE");
+      if (!foreground) acknowledgeForegroundStart();
+      finishAlert();
+    }
     return START_NOT_STICKY;
+  }
+  /**
+   * Context.startForegroundService() obliges the service to call startForeground() once, even when it has
+   * nothing left to play. Stopping without doing so makes Android kill the whole application
+   * (ForegroundServiceDidNotStartInTimeException). The placeholder is silent and removed in the same turn.
+   */
+  private void acknowledgeForegroundStart() {
+    try {
+      NotificationManager manager = (NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+      NotificationChannel quiet = new NotificationChannel(IDLE_CHANNEL, "Alerte de trajet (préparation)", NotificationManager.IMPORTANCE_MIN);
+      quiet.setSound(null, null); quiet.enableVibration(false); quiet.setShowBadge(false);
+      manager.createNotificationChannel(quiet);
+      int icon = getResources().getIdentifier("notification_icon", "drawable", getPackageName());
+      Notification.Builder builder = new Notification.Builder(this, IDLE_CHANNEL)
+        .setSmallIcon(icon == 0 ? android.R.drawable.ic_dialog_info : icon).setContentTitle("Zwanga")
+        .setOnlyAlertOnce(true).setLocalOnly(true);
+      if (Build.VERSION.SDK_INT >= 31) builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_DEFERRED);
+      if (Build.VERSION.SDK_INT >= 29) startForeground(IDLE_NOTIFICATION, builder.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+      else startForeground(IDLE_NOTIFICATION, builder.build());
+    } catch (Exception error) { android.util.Log.w("ZwangaRideAudio", "FOREGROUND_ACKNOWLEDGEMENT_UNAVAILABLE"); }
+    try { stopForeground(STOP_FOREGROUND_REMOVE); } catch (Exception ignored) { }
   }
   private boolean valid() {
     try {

@@ -22,7 +22,7 @@ export function PublishPassengerOptions({ requiresPassengerKyc, setRequiresPasse
     <View style={s.row}>
       <View style={s.copy}>
         <Text style={s.label}>Passagers vérifiés uniquement</Text>
-        {requiresPassengerKyc && <Text style={s.hint}>Identité vérifiée avant réservation ou embarquement.</Text>}
+        {requiresPassengerKyc && <Text style={s.hint}>Identité vérifiée avant réservation ou embarquement. Les passagers peuvent choisir un autre trajet ; leurs documents ne vous sont pas communiqués.</Text>}
       </View>
       <Switch accessibilityLabel="Passagers vérifiés uniquement" value={requiresPassengerKyc}
         onValueChange={setRequiresPassengerKyc} trackColor={{ false: Colors.gray[300], true: Colors.primary }} />

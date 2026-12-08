@@ -65,7 +65,7 @@ test('real admin form callbacks create the public product through admin API and 
   const hooks = hookHarness(); const notices = []; let closed = false;
   const config = await admin.call('commerceConfiguration'), categories = await admin.call('adminCommerceCategories');
   const mutation = name => [arg => ({ unwrap: () => admin.call(name, arg) })];
-  const Screen = loader({ react: hooks.react, '../../terrain-agents/Dialog': { default: 'Dialog' },
+  const Screen = loader({ react: hooks.react, '../../terrain-agents/Dialog': 'Dialog',
     '../../styles/page.module.css': {}, './catalogue.module.css': {},
     '@/lib/features/assetCredits/assetCreditModel': loader()('../zwanga-admin/lib/features/assetCredits/assetCreditModel.ts'),
     '@/lib/features/assetCredits/cataloguePricing': loader()('../zwanga-admin/lib/features/assetCredits/cataloguePricing.ts'),
@@ -77,6 +77,7 @@ test('real admin form callbacks create the public product through admin API and 
     },
   })('../zwanga-admin/app/(admin)/zwanga-pro/catalogue/ProductEditor.tsx').default;
   const render = () => nodes(hooks.render(() => Screen({ product: null, onClose: () => { closed = true; } })));
+  assert.ok(render().some(node => node.type === 'Dialog'), 'Default import must resolve to a valid dialog component, not a module object');
   const field = (label, value) => {
     const wrapper = render().find(n => label.test(n.props?.label ?? ''));
     assert.ok(wrapper, String(label));

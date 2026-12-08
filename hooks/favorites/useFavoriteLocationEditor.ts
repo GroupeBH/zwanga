@@ -35,6 +35,8 @@ export function useFavoriteLocationEditor({
   locationType,
 }: Params) {
   const handleAddLocation = () => {
+    setEditingLocation(null);
+    setShowEditModal(false);
     setSelectedLocation(null);
     setLocationName('');
     setLocationType('other');
@@ -49,9 +51,10 @@ export function useFavoriteLocationEditor({
         clearTimeout(locationPickerOpenTimerRef.current);
       }
     };
-  }, []);
+  }, [locationPickerOpenTimerRef]);
 
   const handleEditLocation = (location: FavoriteLocation) => {
+    setShowAddModal(false);
     setEditingLocation(location);
     setSelectedLocation({
       title: location.name,

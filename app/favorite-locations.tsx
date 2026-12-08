@@ -1,10 +1,12 @@
 import { useFavoriteLocationEditor } from '../hooks/favorites/useFavoriteLocationEditor';
 import { useFavoriteLocationActions } from '../hooks/favorites/useFavoriteLocationActions';
 import { FavoriteLocationType, TYPE_LABELS, TYPE_ICONS } from '../features/favorites/favoriteModel';
+import { FavoriteLocationCard } from '../features/favorites/FavoriteLocationCard';
 import { styles } from '../features/screen-styles/app/favorite-locations/index';
 import { FormModal as Modal } from '@/components/forms/FormLayout';
 import { useDialog } from '@/components/ui/DialogProvider';
 import LocationPickerModal, { MapLocationSelection } from '@/components/LocationPickerModal';
+import { ICON_BUTTON_TARGET } from '@/constants/accessibility';
 import { Colors } from '@/constants/styles';
 import {
   useGetFavoriteLocationsQuery,
@@ -128,13 +130,13 @@ export default function FavoriteLocationsScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" style={[styles.backButton, ICON_BUTTON_TARGET]} onPress={() => router.back()}>
           <Ionicons name="arrow-back" size={22} color={Colors.gray[900]} />
         </TouchableOpacity>
         <View style={styles.headerCenter}>
           <Text style={styles.headerTitle}>Lieux favoris</Text>
         </View>
-        <TouchableOpacity style={styles.addButton} onPress={handleAddLocation}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Ajouter un lieu favori" style={[styles.addButton, ICON_BUTTON_TARGET]} onPress={handleAddLocation}>
           <Ionicons name="add" size={24} color={Colors.primary} />
         </TouchableOpacity>
       </View>
@@ -187,42 +189,14 @@ export default function FavoriteLocationsScreen() {
                     <Text style={styles.sectionCount}>{locations.length}</Text>
                   </View>
                   {locations.map((location, index) => (
-                    <TouchableOpacity
+                    <FavoriteLocationCard
                       key={location.id}
-                      style={[
-                        styles.locationCard,
-                        index !== locations.length - 1 && styles.locationCardBorder,
-                      ]}
-                      onPress={() => handleEditLocation(location)}
-                    >
-                      <View style={styles.locationContent}>
-                        <View style={styles.locationHeader}>
-                          <Text style={styles.locationName}>
-                            {location.name}
-                            {location.isDefault && (
-                              <Text style={styles.defaultBadge}> • Par défaut</Text>
-                            )}
-                          </Text>
-                          <TouchableOpacity
-                            onPress={(e) => {
-                              e.stopPropagation();
-                              handleDeleteLocation(location);
-                            }}
-                            disabled={isDeleting}
-                          >
-                            <Ionicons name="trash-outline" size={18} color={Colors.danger} />
-                          </TouchableOpacity>
-                        </View>
-                        <Text style={styles.locationAddress} numberOfLines={2}>
-                          {location.address}
-                        </Text>
-                        {location.notes && (
-                          <Text style={styles.locationNotes} numberOfLines={1}>
-                            {location.notes}
-                          </Text>
-                        )}
-                      </View>
-                    </TouchableOpacity>
+                      location={location}
+                      hasBorder={index !== locations.length - 1}
+                      isDeleting={isDeleting}
+                      onEdit={handleEditLocation}
+                      onDelete={handleDeleteLocation}
+                    />
                   ))}
                 </Animated.View>
               );
@@ -246,6 +220,9 @@ export default function FavoriteLocationsScreen() {
         <SafeAreaView style={styles.modalContainer}>
           <View style={styles.modalHeader}>
             <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Fermer le formulaire de lieu"
+              style={ICON_BUTTON_TARGET}
               disabled={isCreating || isUpdating}
               onPress={() => {
                 setShowAddModal(false);

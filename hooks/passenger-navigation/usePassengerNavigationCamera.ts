@@ -3,8 +3,10 @@ import type MapView from 'react-native-maps';
 import type { Booking } from '@/types';
 import type { MapCoordinate } from '@/utils/tripCoordinates';
 import { fitNavigationCamera, getNavigationCameraRegion, type MapLayout } from '@/utils/navigation/mapCamera';
+import { useEnergyPolicy } from '@/hooks/useEnergyPolicy';
 
 interface Params {
+  isScreenActive?: boolean;
   passengerLocation: MapCoordinate | null;
   displayedDriverLocation: MapCoordinate | null;
   pickupCoordinate: MapCoordinate | null;
@@ -22,7 +24,9 @@ export function usePassengerNavigationCamera({
   passengerLocation, displayedDriverLocation, pickupCoordinate, dropoffCoordinate,
   runMapCommand, mapLayoutRef, booking, routeCoordinates,
   isNativeMapReady, hasFitInitialMapRef,
+  isScreenActive = true,
 }: Params) {
+  const { reduceMotion } = useEnergyPolicy(isScreenActive);
   const mapRegion = useMemo(() => getNavigationCameraRegion([
     passengerLocation, displayedDriverLocation, pickupCoordinate, dropoffCoordinate,
   ]), [passengerLocation, displayedDriverLocation, pickupCoordinate, dropoffCoordinate]);
@@ -33,11 +37,11 @@ export function usePassengerNavigationCamera({
       fitted = fitNavigationCamera(map, points, mapLayoutRef.current, {
         // Header and details are outside the map viewport, not overlays.
         edgePadding: { top: 48, right: 32, bottom: 64, left: 32 },
-        animated,
+        animated: animated && !reduceMotion,
       });
     });
     return accepted && fitted;
-  }, [runMapCommand, mapLayoutRef]);
+  }, [runMapCommand, mapLayoutRef, reduceMotion]);
 
   const centerOnDriver = useCallback(() => focusCoordinates([displayedDriverLocation]),
     [focusCoordinates, displayedDriverLocation]);

@@ -13,6 +13,7 @@ import {
 } from '../features/payment-history/paymentHistoryModel';
 import { styles } from '../features/screen-styles/app/payment-history/index';
 import { useDialog } from '@/components/ui/DialogProvider';
+import { ICON_BUTTON_TARGET } from '@/constants/accessibility';
 import { Colors, Spacing } from '@/constants/styles';
 import { useGetPaymentHistoryPageQuery, useGetPaymentHistorySummaryQuery, useLazyGetPaymentDetailsQuery } from '@/store/api/paymentApi';
 import { useHistoryCursor } from '@/hooks/useHistoryCursor';
@@ -144,7 +145,7 @@ export default function PaymentHistoryScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" onPress={() => router.back()} style={[styles.backButton, ICON_BUTTON_TARGET]}>
           <Ionicons name="arrow-back" size={24} color={Colors.gray[900]} />
         </TouchableOpacity>
         <View style={styles.headerText}>

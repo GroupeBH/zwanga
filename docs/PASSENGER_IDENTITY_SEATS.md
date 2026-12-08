@@ -22,6 +22,42 @@ l'envoi est bloqué, pas le choix. Le texte explique la condition dès 3 places 
 propose « Vérifier mon identité ». Les modals de réservation / modification se
 ferment avant cette navigation puis se rouvrent au retour sans effacer la saisie.
 
+## Condition demandée par le conducteur — 2026-12-07
+
+Cette condition concerne un conducteur ou un trajet, pas l'accès global à Zwanga.
+La vérification renforce la confiance ; elle ne garantit pas à elle seule la sécurité.
+Les pièces et motifs de décision KYC ne sont pas communiqués au conducteur.
+
+- Trajet publié : l'option existante `requiresPassengerKyc` est annoncée avant la réservation.
+  Le passager peut vérifier son identité ou choisir un autre trajet. Le serveur conserve
+  ses contrôles à la création, à l'acceptation et à l'embarquement, automatique compris.
+- Demande passager : l'option est visible dans les détails de la commande côté conducteur.
+  « Proposer avec vérification » crée une offre conditionnelle au budget affiché, avec
+  le véhicule, la date et les repères choisis. Cela n'accepte ni ne démarre une course.
+  Une contre-proposition de prix conserve également cette condition.
+- Le passager retrouve une explication, l'accès au parcours `/verification` avec la source
+  `driver_requirement`, le suivi d'un dossier en attente et le choix d'un autre conducteur.
+  Refuser l'offre ne supprime pas la demande. Aucun lancement KYC ni accord automatique.
+- Les délais existants restent applicables : en attribution séquentielle, la fenêtre de
+  décision est de 120 secondes, au plus tard à la limite de départ. Le conducteur n'est
+  pas réservé pendant toute une revue KYC. Une validation tardive ne ressuscite pas une offre.
+- L'invitation initiale est persistée dans l'outbox existante : push normal et changement
+  WebSocket silencieux, sans sonnerie de course ni relance KYC périodique. La récupération
+  REST ne recrée pas cette sonnerie. Les échanges de prix suivants, déclenchés par les
+  utilisateurs, conservent leurs alertes habituelles.
+
+Backend : `CounterOfferDto` accepte les mêmes champs validés de condition et de route
+que l'acceptation directe, puis réutilise `createDriverOffer` et ses verrous/contrôles.
+`passenger-identity-offer.ts` isole le message et la relecture d'approbation sur la transaction
+d'acceptation ; aucune donnée de pièce d'identité n'est chargée par ce nouveau contrôle.
+Aucune nouvelle table, migration, variable d'environnement ou tâche BullMQ : la notification
+utilise les traitements déjà présents. Les courses déjà engagées ne reçoivent pas de nouvelle
+condition par ce flux. Les restrictions déjà existantes pour trois places et plus restent inchangées.
+
+Déployer le backend avant le mobile pour reconnaître les nouveaux champs du DTO de
+contre-proposition. Aucun déploiement ni changement de configuration n'a été effectué ici.
+Les validations et leurs limites sont consignées dans `CHANGEMENTS_TECHNIQUES.md`.
+
 ## Profil
 
 « Devenir conducteur » est une action distincte de « Vérifier mon identité ».

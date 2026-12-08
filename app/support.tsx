@@ -12,6 +12,7 @@ import {
 } from '@/components/support/supportData';
 import { styles } from '@/components/support/supportStyles';
 import { useDialog } from '@/components/ui/DialogProvider';
+import { ICON_BUTTON_TARGET } from '@/constants/accessibility';
 import { Colors } from '@/constants/styles';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons } from '@expo/vector-icons';
@@ -24,7 +25,7 @@ import Animated, { FadeInDown } from '@/utils/reanimated';
 export default function SupportScreen() {
   const router = useRouter();
   const { showDialog } = useDialog();
-  const { setFavoriteContact, setRecentFaqs, setRecentSearches, expandedFaqId, setExpandedFaqId, supportConfig, setShowTicketModal, setTicketSubject, setTicketMessage, setTicketCategory, ticketSubject, ticketMessage, createSupportTicket, ticketCategory, refetchTickets, refetchSupportConfig, refetchFaq, canCreateTicket, searchQuery, setSearchQuery, isConfigFetching, isFaqFetching, isTicketsFetching, usesLocalFallback, quickActions, favoriteContact, isTicketsLoading, myTickets, recentFaqEntries, hasActiveSearch, recentSearches, filteredFaqEntries, groupedFaqEntries, showTicketModal, isCreatingTicket } = useSupportData();
+  const { setFavoriteContact, setRecentFaqs, setRecentSearches, expandedFaqId, setExpandedFaqId, supportConfig, setShowTicketModal, setTicketSubject, setTicketMessage, setTicketCategory, ticketSubject, ticketMessage, createSupportTicket, ticketCategory, refetchTickets, refetchSupportConfig, refetchFaq, canCreateTicket, searchQuery, setSearchQuery, isConfigFetching, isFaqFetching, isTicketsFetching, faqStatusNotice, quickActions, favoriteContact, isTicketsLoading, myTickets, recentFaqEntries, hasActiveSearch, recentSearches, filteredFaqEntries, groupedFaqEntries, showTicketModal, isCreatingTicket } = useSupportData();
 
   const persistFavoriteContact = async (key: SupportContactPreference) => {
     try {
@@ -100,12 +101,12 @@ export default function SupportScreen() {
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <View style={styles.headerRow}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.headerButton}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" onPress={() => router.back()} style={[styles.headerButton, ICON_BUTTON_TARGET]}>
             <Ionicons name="arrow-back" size={22} color={Colors.gray[900]} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Aide & Support</Text>
           {canCreateTicket ? (
-            <TouchableOpacity style={styles.headerButton} onPress={() => setShowTicketModal(true)}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Créer un ticket de support" style={[styles.headerButton, ICON_BUTTON_TARGET]} onPress={() => setShowTicketModal(true)}>
               <Ionicons name="add" size={20} color={Colors.primary} />
             </TouchableOpacity>
           ) : (
@@ -127,6 +128,7 @@ export default function SupportScreen() {
           <Ionicons name="search" size={20} color={Colors.gray[500]} />
           <TextInput
             style={styles.searchInput}
+            accessibilityLabel="Rechercher dans l'aide"
             placeholder="Rechercher dans l'aide"
             placeholderTextColor={Colors.gray[400]}
             value={searchQuery}
@@ -150,28 +152,26 @@ export default function SupportScreen() {
           />
         }
       >
-        {(usesLocalFallback || isFaqFetching) && (
+        {faqStatusNotice && (
           <View style={styles.section}>
             <View
               style={[
                 styles.infoBanner,
-                usesLocalFallback ? styles.infoBannerWarning : styles.infoBannerInfo,
+                faqStatusNotice.warning ? styles.infoBannerWarning : styles.infoBannerInfo,
               ]}
             >
               <Ionicons
-                name={usesLocalFallback ? 'cloud-offline' : 'sync'}
+                name={faqStatusNotice.warning ? 'alert-circle-outline' : isFaqFetching ? 'sync' : 'information-circle-outline'}
                 size={18}
-                color={usesLocalFallback ? Colors.warningDark : Colors.infoDark}
+                color={faqStatusNotice.warning ? Colors.warningDark : Colors.infoDark}
               />
               <Text
                 style={[
                   styles.infoBannerText,
-                  { color: usesLocalFallback ? Colors.warningDark : Colors.infoDark },
+                  { color: faqStatusNotice.warning ? Colors.warningDark : Colors.infoDark },
                 ]}
               >
-                {usesLocalFallback
-                  ? "Le centre d'aide en ligne est indisponible. Les réponses locales restent accessibles."
-                  : "Le centre d'aide se met à jour."}
+                {faqStatusNotice.message}
               </Text>
             </View>
           </View>
@@ -218,7 +218,7 @@ export default function SupportScreen() {
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
               <Text style={styles.sectionLabel}>MES DEMANDES</Text>
-              <TouchableOpacity onPress={() => setShowTicketModal(true)}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Nouveau ticket" style={ICON_BUTTON_TARGET} onPress={() => setShowTicketModal(true)}>
                 <Text style={styles.sectionLink}>Nouveau ticket</Text>
               </TouchableOpacity>
             </View>

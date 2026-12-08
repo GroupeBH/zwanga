@@ -77,10 +77,13 @@ export function useTripDetailActivity({
     ? parsedDriverReviewAverage
     : 0;
 
-  const refreshBookingLists = () => {
-    refetchMyBookings();
-    refetchTripBookings();
-  };
+  const refreshBookingLists = useCallback(() => {
+    if (!isScreenActive) return;
+    // Seat counts and reservations must describe the same server decision.
+    void Promise.resolve().then(() => Promise.all([
+      refetchTrip(), refetchMyBookings(), refetchTripBookings(),
+    ])).catch(() => { /* Read errors remain owned by their queries. */ });
+  }, [isScreenActive, refetchTrip, refetchMyBookings, refetchTripBookings]);
 
   useEffect(() => {
     presentedTripDetailAutoProgressKeysRef.current.clear();

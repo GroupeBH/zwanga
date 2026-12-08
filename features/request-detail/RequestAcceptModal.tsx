@@ -342,10 +342,10 @@ export function RequestAcceptModal({
                     styles.directAcceptButtonTextDisabled,
                 ]}
               >
-                Accepter
+                {directAcceptRequiresPassengerKyc ? 'Proposer avec vérification' : 'Accepter'}
               </Text>
             </TouchableOpacity>
-            <TouchableOpacity
+            {!directAcceptRequiresPassengerKyc && <TouchableOpacity
               style={[
                 styles.directAcceptPrimaryButton,
                 (!canAcceptRequest || !directAcceptVehicle || isAcceptingTripRequest || isStartingTrip) &&
@@ -362,7 +362,7 @@ export function RequestAcceptModal({
                   <Text style={styles.directAcceptPrimaryButtonText}>Accepter et démarrer</Text>
                 </>
               )}
-            </TouchableOpacity>
+            </TouchableOpacity>}
           </View>
         </View>
       </KeyboardAvoidingView>

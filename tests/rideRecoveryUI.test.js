@@ -18,7 +18,7 @@ function words(node) {
   if (node?.type === 'List') return words(node.props.ListHeaderComponent) + node.props.data.map((item, index) => words(node.props.renderItem({ item, index }))).join('');
   return node?.props ? words(node.props.children) : '';
 }
-function setup() {
+function setup(initialBooking = {}) {
   const hooks = hookHarness();
   const state = { auth: { user: { id: 'passenger' } }, zwangaApi: { config: { online: false } }, rideRecovery: { userId: 'passenger', entries: [], error: null } };
   let snapshots = [];
@@ -27,7 +27,7 @@ function setup() {
   const sent = [];
   const results = [];
   const io = { enqueue: async () => {} };
-  const booking = { id: 'booking', passengerId: 'passenger', tripId: 'trip', status: 'accepted', numberOfSeats: 1, passengerName: 'Test' };
+  const booking = { id: 'booking', passengerId: 'passenger', tripId: 'trip', status: 'accepted', numberOfSeats: 1, passengerName: 'Test', ...initialBooking };
   const native = { View: 'View', Text: 'Text', FlatList: 'List', TouchableOpacity: 'Button', ActivityIndicator: 'Spinner', StyleSheet: { create: value => value } };
   const { RideRecoveryControl } = loader({
     react: { ...React, ...hooks.react, memo: component => component },
@@ -64,6 +64,30 @@ function assertAction(h, actor, stage) {
   assert.equal(h.question().props.numberOfLines, undefined, 'the question can wrap, including large text');
 }
 
+for (const actor of ['passenger', 'driver']) {
+  test(`${actor}: a second tap after pickup refresh cannot confirm arrival`, async (t) => {
+    t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 10000 });
+    const h = setup();
+    h.state.auth.user.id = h.state.rideRecovery.userId = actor;
+    const props = () => ({ tripId: 'trip', actor,
+      ...(actor === 'passenger' ? { booking: { ...h.booking } } : { bookings: [{ ...h.booking }] }) });
+    h.props(props()); h.render();
+    h.trigger().props.onPress(); await new Promise(resolve => setImmediate(resolve));
+    h.booking.pickedUp = true;
+    h.props(props()); h.render(); h.render();
+    t.mock.timers.tick(1800); h.render();
+    assert.equal(h.trigger().props.disabled, true, 'arrival cannot inherit the boarding tap');
+    h.trigger().props.onPress(); h.confirm('dropoff').props.onPress();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(h.sent.map(x => x.stage), ['pickup']);
+    t.mock.timers.tick(1200); h.render();
+    assert.equal(h.trigger().props.disabled, false, 'explicit arrival remains available after the handover');
+    h.trigger().props.onPress(); await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(h.sent.map(x => x.stage), ['pickup', 'dropoff']);
+    h.hooks.unmount();
+  });
+}
+
 for (const origin of ['prop', 'booking', 'snapshot']) {
   test(`request-origin passenger is read-only via ${origin}, including offline`, async () => {
     const h = setup();
@@ -94,7 +118,7 @@ test('request driver confirms without a misleading passenger approval instructio
 });
 
 test('near-destination proposal asks the passenger, never sends consent automatically, then sends its server ID', async () => {
-  const h = setup(); h.booking.pickedUp = true; h.state.zwangaApi.config.online = true;
+  const h = setup({ pickedUp: true }); h.state.zwangaApi.config.online = true;
   h.props({ tripId: 'trip', tripRequestId: 'request', booking: h.booking, actor: 'passenger' });
   h.snapshots([{ bookingId: 'booking', confirmationMode: 'driver_only', pickup: { status: 'confirmed' }, dropoff: { status: 'none' },
     arrivalAssistance: { id: 'prompt', expiresAt: new Date(Date.now()+600000).toISOString(), canAccept: true } }]);
@@ -147,7 +171,7 @@ for (const actor of ['driver', 'passenger']) {
   for (const stage of ['pickup', 'dropoff']) {
     test(`${actor} ${stage}: action, saving and saved labels remain distinct and accessible`, async () => {
       for (const layout of [{}, { compact: true }, { condensed: true, driverNavigation: actor === 'driver' }]) {
-        const h = setup();
+        const h = setup({ pickedUp: stage === 'dropoff' });
         h.state.auth.user.id = actor; h.state.rideRecovery.userId = actor;
         const booking = { ...h.booking, pickedUp: stage === 'dropoff' };
         const props = { tripId: 'trip', actor, ...layout, ...(actor === 'driver' ? { bookings: [booking] } : { booking }) };
@@ -260,7 +284,7 @@ test('compact map uses one explicit confirmation button, preserves double-tap gu
 
 test('condensed passenger controls retain both confirmations and the offline receipt', async () => {
   for (const stage of ['pickup', 'dropoff']) {
-    const h = setup();
+    const h = setup({ pickedUp: stage === 'dropoff' });
     h.props({ tripId: 'trip', booking: { ...h.booking, pickedUp: stage === 'dropoff' }, actor: 'passenger', condensed: true });
     h.render();
     assert.match(words(h.tree()), stage === 'pickup' ? /Appuyez une fois dans le véhicule/ : /À destination, confirmez pour passer au paiement/);
@@ -275,7 +299,7 @@ test('condensed passenger controls retain both confirmations and the offline rec
 });
 
 test('far from the stop the confirmation is a quiet row: same question, same single tap, no loss of state', async () => {
-  const h = setup(); h.state.zwangaApi.config.online = true;
+  const h = setup({ pickedUp: true }); h.state.zwangaApi.config.online = true;
   const onboard = { ...h.booking, pickedUp: true, passengerDestinationCoordinates: { latitude: -4.4, longitude: 15.3 } };
   const quiet = () => all(h.tree()).find(node => node.props?.testID === 'ride-action-quiet');
   h.props({ tripId: 'trip', booking: onboard, actor: 'passenger', condensed: true, subdued: true });
@@ -484,7 +508,8 @@ test('manual driver dropoff shows this passenger revenue only after server confi
   h.hooks.unmount();
 });
 
-test('passenger arrival is saved in one tap with a result but no intermediate confirmation or invented payment', async () => {
+test('passenger arrival is saved in one tap with a result but no intermediate confirmation or invented payment', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 10000 });
   const h = setup();
   assertAction(h, 'passenger', 'pickup');
   assert.equal(all(h.trigger()).find(node => node.type === 'Icon').props.name, 'car-outline');
@@ -493,6 +518,8 @@ test('passenger arrival is saved in one tap with a result but no intermediate co
   assertAction(h, 'passenger', 'dropoff');
   assert.equal(h.trigger().props.accessibilityLabel, 'Vous êtes arrivé ? Oui, confirmer');
   assert.equal(all(h.trigger()).find(node => node.type === 'Icon').props.name, 'flag-outline');
+  assert.equal(h.trigger().props.disabled, true);
+  t.mock.timers.tick(3000); h.render();
   h.trigger().props.onPress(); h.render();
   assert.equal(all(h.tree()).find(node => node.type === 'Modal').props.visible, false);
   await new Promise(resolve => setImmediate(resolve)); h.render();
@@ -621,7 +648,7 @@ test('direct pickup stays busy during disk persistence, keeps the same action an
 
 test('failures on both stages report the selected operation once and suppress late inactive results', async () => {
   for (const stage of ['pickup', 'dropoff']) for (const actor of ['passenger', 'driver']) for (const inactive of [false, true]) {
-    const h = setup(); let reject;
+    const h = setup({ pickedUp: stage === 'dropoff' }); let reject;
     h.state.auth.user.id = actor; h.state.rideRecovery.userId = actor;
     const booking = { ...h.booking, pickedUp: stage === 'dropoff' };
     h.props({ tripId: 'trip', actor, ...(actor === 'driver' ? { bookings: [booking] } : { booking }) }); h.render(); h.render();
@@ -703,7 +730,7 @@ test('multiple groups confirm the selected reservation directly, including after
 
 test('dropoff keeps the synchronous double-tap guard and stale-action checks for the holder', async () => {
   for (const change of ['none', 'inactive', 'account', 'arrived', 'cancelled']) {
-    const h = setup();
+    const h = setup({ pickedUp: true });
     h.props({ tripId: 'trip', booking: { ...h.booking, numberOfSeats: 3, pickedUp: true }, actor: 'passenger' }); h.render();
     const press = h.trigger().props.onPress;
     if (change === 'inactive') h.active(false);

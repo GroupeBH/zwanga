@@ -35,6 +35,7 @@ function fixture(t, kind = 'request', platform = 'android') {
     '@/hooks/useAppIsActive': { useScreenIsActive: () => state.active },
     '@/store/hooks': { useAppDispatch: () => store.dispatch },
     '@/store/api/tripApi': { tripApi: api },
+    '@/store/api/counterOfferApi': { useProposeCounterOfferMutation: () => [() => { throw Error('Unexpected conditional offer'); }, {}] },
     '@/services/analytics': { trackEvent: async () => {} },
     '@/services/driverNotifications': { dismissDriverDecision: async (...args) => calls.push(['dismiss', ...args]) },
     '@/services/nearbyRequestRefusal': { reportNearbyRequestRefusal: async (...args) => {

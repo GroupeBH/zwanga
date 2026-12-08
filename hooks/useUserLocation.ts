@@ -20,6 +20,8 @@ type UserLocationOptions = {
   promptOnMount?: boolean;
   trackingProfile?: 'nearby' | 'navigation';
   rideLocationKey?: string | null;
+  /** A passenger browsing Home needs a fix, not a persistent GPS subscription. */
+  continuous?: boolean;
 };
 
 export function useUserLocation(options: UserLocationOptions = { autoRequest: true }) {
@@ -29,6 +31,8 @@ export function useUserLocation(options: UserLocationOptions = { autoRequest: tr
   const userId = useAppSelector(state => state.auth.user?.id);
   const watcherRef = useRef<Location.LocationSubscription | null>(null);
   const watcherGenerationRef = useRef(0);
+  const passiveRequestRef = useRef<AbortController | null>(null);
+  const passiveCompleteRef = useRef(false);
   const mountedRef = useRef(true);
   const permissionInFlightRef = useRef<Promise<Location.LocationPermissionResponse> | null>(null);
   const manualRequestRef = useRef<{ controller: AbortController; promise: Promise<Location.LocationObject | null> } | null>(null);
@@ -38,6 +42,9 @@ export function useUserLocation(options: UserLocationOptions = { autoRequest: tr
   const sharedLocationKey = rideLocationKey ?? (isNearbyTracking && userId ? `nearby:${userId}` : null);
 
   const stopWatching = useCallback(() => {
+    passiveRequestRef.current?.abort();
+    passiveRequestRef.current = null;
+    passiveCompleteRef.current = false;
     manualRequestRef.current?.controller.abort();
     manualRequestRef.current = null;
     watcherGenerationRef.current += 1;
@@ -86,6 +93,27 @@ export function useUserLocation(options: UserLocationOptions = { autoRequest: tr
         return;
       }
 
+      if (options.continuous === false && !rideLocationKey) {
+        if (passiveCompleteRef.current) return;
+        passiveRequestRef.current?.abort();
+        const controller = new AbortController();
+        passiveRequestRef.current = controller;
+        try {
+          const location = await requestCurrentLocation(isNearbyTracking, controller.signal);
+          if (!location || controller.signal.aborted || !mountedRef.current ||
+              generation !== watcherGenerationRef.current || AppState.currentState !== 'active') return;
+          const coordinate = normalizeTripMapCoordinate(location.coords.latitude, location.coords.longitude);
+          if (coordinate) {
+            passiveCompleteRef.current = true;
+            dispatch(setLastKnownLocation({ coords: coordinate,
+              timestamp: location.timestamp, accuracy: location.coords.accuracy }));
+          }
+        } finally {
+          if (passiveRequestRef.current === controller) passiveRequestRef.current = null;
+        }
+        return;
+      }
+
       const watchOptions: Location.LocationOptions = {
         accuracy: isNearbyTracking ? Location.Accuracy.Balanced : Location.Accuracy.High,
         timeInterval: isNearbyTracking ? 15000 : 5000,
@@ -122,7 +150,7 @@ export function useUserLocation(options: UserLocationOptions = { autoRequest: tr
     } catch (error) {
       console.warn('Impossible de suivre la position', error);
     }
-  }, [dispatch, isNearbyTracking, rideLocationKey, sharedLocationKey]);
+  }, [dispatch, isNearbyTracking, options.continuous, rideLocationKey, sharedLocationKey]);
 
   const requestPermission = useCallback(async (allowPrompt = true) => {
     const generation = watcherGenerationRef.current;

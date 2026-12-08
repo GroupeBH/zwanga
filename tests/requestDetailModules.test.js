@@ -40,12 +40,13 @@ function text(tree) {
   return React.isValidElement(tree) ? text(tree.props.children) : '';
 }
 
-function driverActionsHook() {
+function driverActionsHook(propose = () => { throw Error('Unexpected conditional offer'); }) {
   const hooks = hookHarness();
   const { useRequestDriverActions } = loader({
     ...mocks, react: { ...React, ...hooks.react },
     '@/hooks/useAppIsActive': { useScreenIsActive: () => true },
     '@/store/hooks': { useAppDispatch: () => noop },
+    '@/store/api/counterOfferApi': { useProposeCounterOfferMutation: () => [propose, {}] },
     '@/store/api/tripApi': { tripApi: { util: { upsertQueryEntries: value => value } } },
   })('hooks/request-detail/useRequestDriverActions.ts');
   return params => hooks.render(() => useRequestDriverActions(params));
@@ -60,7 +61,7 @@ test('request acceptance still uses the selected vehicle and confirmed price is 
     directAcceptDepartureDate: new Date(request.departureDateMin), canAcceptRequest: true,
     setShowDirectAcceptModal: noop, compatibleActiveVehicles: [vehicle('first'), vehicle('second')],
     requestedVehicleType: 'car', directAcceptVehicle: vehicle('second'),
-    directAcceptRequiresPassengerKyc: true, directAcceptDepartureLocation: null,
+    directAcceptRequiresPassengerKyc: false, directAcceptDepartureLocation: null,
     directAcceptArrivalLocation: null, directAcceptDepartureReference: '', directAcceptArrivalReference: '',
     acceptTripRequest: input => { calls.push(input); return { unwrap: async () => ({ trip: { id: 'created' } }) }; },
     startTrip: () => { throw new Error('Must not start without the driver choosing to start'); },
@@ -68,7 +69,7 @@ test('request acceptance still uses the selected vehicle and confirmed price is 
   };
   await useRequestDriverActions(params).handleDirectAcceptTripRequest(false);
   assert.deepEqual(calls, [{ tripRequestId: 'request', payload: {
-    vehicleId: 'second', departureDate: '2099-01-01T10:00:00.000Z', requiresPassengerKyc: true,
+    vehicleId: 'second', departureDate: '2099-01-01T10:00:00.000Z', requiresPassengerKyc: false,
   } }]);
   assert.deepEqual(dialogs, [], 'the shared contact invitation replaces the old success dialog');
   assert.deepEqual(routes, ['/trip/manage/created']);
@@ -77,6 +78,25 @@ test('request acceptance still uses the selected vehicle and confirmed price is 
   assert.equal(calls.length, 0);
   await useRequestDriverActions({ ...params, tripRequest: { ...request, departureDateMax: '2000-01-01' } }).handleDirectAcceptTripRequest(false);
   assert.equal(calls.length, 0);
+});
+
+test('KYC condition sends one pending offer with the chosen route, never accepts or starts the ride', async () => {
+  const calls = [], routes = []; let finish, refreshes = 0;
+  const render = driverActionsHook(input => { calls.push(input); return { unwrap: () => new Promise(resolve => { finish = resolve; }) }; });
+  const params = { tripRequest: { ...request, maxPricePerSeat: 3000 }, id: request.id, userId: 'driver',
+    showDialog() {}, router: { push: route => routes.push(route), replace: route => routes.push(route) },
+    refetch: () => { refreshes++; }, directAcceptDepartureDate: new Date(request.departureDateMin), canAcceptRequest: true,
+    setShowDirectAcceptModal() {}, compatibleActiveVehicles: [vehicle('vehicle')], directAcceptVehicle: vehicle('vehicle'),
+    directAcceptRequiresPassengerKyc: true, directAcceptDepartureReference: 'Repère test', directAcceptArrivalReference: '',
+    directAcceptDepartureLocation: { latitude: -4.3, longitude: 15.31 }, directAcceptArrivalLocation: null,
+    acceptTripRequest() { throw Error('Must not assign'); }, startTrip() { throw Error('Must not start'); } };
+  const actions = render(params), pending = actions.handleDirectAcceptTripRequest(true);
+  await actions.handleDirectAcceptTripRequest(true);
+  assert.equal(calls.length, 1); assert.equal(calls[0].requiresPassengerKyc, true);
+  assert.equal(calls[0].pricePerSeat, 3000); assert.equal(calls[0].departureReference, 'Repère test');
+  assert.deepEqual(calls[0].departureCoordinates, [15.31, -4.3]);
+  finish({ id: 'offer' }); await pending;
+  assert.deepEqual(routes, []); assert.equal(refreshes, 1);
 });
 
 test('a start failure after acceptance keeps access to the created trip without accepting a second time', async () => {

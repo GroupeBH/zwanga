@@ -35,6 +35,43 @@ test('reservation can be confirmed from the first panel; duplicate taps and clos
   props.bookingProposedPrice = '2000'; assert.match(words(render()), /Envoyer mon prix/);
 });
 
+test('booking confirmation retains its accessible name after validation rejects and permits a guarded retry', async t => {
+  const h = hookHarness(); t.after(() => h.unmount());
+  let reference = '', submitted = 0, release;
+  const pending = new Promise(resolve => { release = resolve; });
+  const Modal = loader({ ...baseMocks, react: { ...React, ...h.react }, './TripBookingSteps': { TripBookingSteps: 'Form' } })
+    ('features/trip-detail/TripBookingModal.tsx').TripBookingModal;
+  const props = { bookingModalVisible: true, insets: { bottom: 0 }, bookingSeats: '1', estimatedTotal: 0,
+    isBooking: false, isValidatingDestination: false,
+    handleConfirmBooking: async () => {
+      if (!reference) { props.bookingModalError = 'Ajoutez un repère au départ.'; return; }
+      props.bookingModalError = ''; submitted++; await pending;
+    }, closeBookingModal() {} };
+  const render = () => h.render(() => Modal(props));
+  const confirmation = tree => nodes(tree).find(node => node.type === 'Button' && node.props.accessibilityState);
+  let button = confirmation(render());
+  assert.equal(button.props.accessibilityLabel, 'Confirmer la réservation', 'name must not depend on spinner/text descendants');
+  button.props.onPress();
+  await new Promise(resolve => setImmediate(resolve));
+  let tree = render(); button = confirmation(tree);
+  assert.match(words(tree), /Ajoutez un repère/);
+  assert.equal(button.props.accessibilityLabel, 'Confirmer la réservation');
+  assert.deepEqual(button.props.accessibilityState, { disabled: false, busy: false });
+  assert.equal(submitted, 0);
+  reference = 'Portail de test';
+  button.props.onPress(); button.props.onPress();
+  button = confirmation(render());
+  assert.equal(submitted, 1, 'retry retains synchronous duplicate protection');
+  assert.equal(button.props.accessibilityLabel, 'Confirmer la réservation');
+  assert.deepEqual(button.props.accessibilityState, { disabled: true, busy: true });
+  release(); await new Promise(resolve => setImmediate(resolve));
+  button = confirmation(render());
+  assert.equal(button.props.disabled, false);
+  assert.equal(button.props.accessibilityLabel, 'Confirmer la réservation');
+  props.bookingProposedPrice = '2000';
+  assert.equal(confirmation(render()).props.accessibilityLabel, 'Envoyer mon prix');
+});
+
 test('single booking form keeps custom points and price editable; payment is no longer hidden in a disclosure', () => {
   const changes = [], query = { currentData: { availablePaymentModes: ['cash'] } };
   const Form = loader({ ...baseMocks, react: React,

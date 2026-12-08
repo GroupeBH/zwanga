@@ -61,7 +61,9 @@ function reconcile(key: string, channel: Channel) {
   const generation = ++channel.generation;
   let lateSubscription: Location.LocationSubscription | undefined;
   void mutateLocationNative(`watch:${key}`, async () => {
-    const subscription = await Location.watchPositionAsync(channel.options, (location) => {
+    // This recovery path runs automatically: never reopen Android settings after
+    // a refusal. Keep the requested accuracy/cadence and normal retry behavior.
+    const subscription = await Location.watchPositionAsync({ ...channel.options, mayShowUserSettingsDialog: false }, (location) => {
       if (channels.get(key) === channel && channel.generation === generation) deliver(channel, location);
     });
     lateSubscription = subscription;

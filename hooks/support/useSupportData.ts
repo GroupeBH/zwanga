@@ -1,3 +1,4 @@
+import { faqNotice } from '@/features/support/faqNotice';
 import {
   buildQuickActions,
   DEFAULT_SUPPORT_CONFIG,
@@ -141,6 +142,9 @@ export function useSupportData() {
   const myTickets = ticketsResponse?.data ?? [];
   const hasActiveSearch = Boolean(searchQuery.trim());
   const usesLocalFallback = isFaqError || !faqResponse?.data?.length;
+  const faqStatusNotice = faqNotice({
+    fetching: isFaqFetching, failed: isFaqError, hasRemoteEntries: Boolean(faqResponse?.data?.length),
+  });
 
   return {
     setFavoriteContact,
@@ -167,6 +171,7 @@ export function useSupportData() {
     isFaqFetching,
     isTicketsFetching,
     usesLocalFallback,
+    faqStatusNotice,
     quickActions,
     favoriteContact,
     isTicketsLoading,

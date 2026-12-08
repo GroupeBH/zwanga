@@ -23,6 +23,7 @@ const { DataSource, EntitySchema } = br('typeorm');
 const { IsolatedPostgres } = br('./test/isolated-postgres.ts');
 const { CanonicalPhoneIdentity1780000119000 } = br('./src/database/migrations/1780000119000-CanonicalPhoneIdentity.ts');
 const { ReserveDeletedAccountPhones1780000144000 } = br('./src/database/migrations/1780000144000-ReserveDeletedAccountPhones.ts');
+const { AccountDeletionPhonePolicy1780000150000 } = br('./src/database/migrations/1780000150000-AccountDeletionPhonePolicy.ts');
 const { AuthService } = br('./src/auth/auth.service.ts');
 const { AuthController } = br('./src/auth/auth.controller.ts');
 const { OAuthExchangeService } = br('./src/auth/oauth-exchange.service.ts');
@@ -66,6 +67,7 @@ async function run() {
   try {
     await new CanonicalPhoneIdentity1780000119000().up(identityRunner);
     await new ReserveDeletedAccountPhones1780000144000().up(identityRunner);
+    await new AccountDeletionPhonePolicy1780000150000().up(identityRunner);
   }
   finally { await identityRunner.release(); }
   await client.connect();

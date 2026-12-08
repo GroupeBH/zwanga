@@ -234,6 +234,7 @@ export function usePassengerNavigationController() {
 
   // Calculer la region de la carte
   const camera = usePassengerNavigationCamera({
+    isScreenActive: data.isScreenActive,
     passengerLocation: state.passengerLocation,
     displayedDriverLocation: driverCamera.displayedDriverLocation,
     pickupCoordinate: coordinates.pickupCoordinate,

@@ -29,6 +29,7 @@ const { CacheService } = load('src/common/services/cache.service.ts');
 const { RideDeclarationsService } = load('src/ride-declarations/ride-declarations.service.ts');
 const { TransactionalNotificationsSubscriber } = load('src/notifications/transactional-notifications.subscriber.ts');
 const { BookingPriceProposal1780000113000 } = load('src/database/migrations/1780000113000-BookingPriceProposal.ts');
+const { bookingDomainProviders } = require('./bookingDomainProviders.cjs');
 
 async function startBookingBackend() {
   if (!process.env.AUDIT_POSTGRES_BIN) throw Error('Explicit disposable PostgreSQL binaries required');
@@ -58,10 +59,6 @@ async function startBookingBackend() {
     await db.query('ALTER TABLE bookings DROP COLUMN "proposedPricePerSeat"');
     await db.transaction(manager => new BookingPriceProposal1780000113000().up(manager.queryRunner));
     subscriber = new TransactionalNotificationsSubscriber(db);
-    const noop = async () => undefined;
-    const forbidden = new Proxy({}, { get: (_target, key) => key === 'registerSettlement' ? noop : () => {
-      throw Error('External provider not permitted in booking test: ' + String(key));
-    } });
     // Real invalidation logic; serialized in-memory entries, no Redis or TTL clock.
     const entries = new Map();
     const cache = new CacheService({
@@ -69,11 +66,6 @@ async function startBookingBackend() {
       set: async (key, value) => { entries.set(key, JSON.stringify(value)); },
       del: async key => { entries.delete(key); },
     });
-    const service = new BookingsService(repo(Booking), repo(Trip), repo(User),
-      repo(PassengerTripInterruptionRequest), repo(DriverTripInterruptionRequest),
-      cache, forbidden, forbidden,
-      forbidden, forbidden, forbidden, new ConfigService({ FIRST_TRIP_SUBSIDY_ENABLED: true }),
-      forbidden, forbidden, forbidden, forbidden, forbidden, db);
     const secret = randomBytes(32).toString('hex');
     class TestJwtStrategy extends PassportStrategy(Strategy) {
       constructor() { super({ jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
@@ -83,10 +75,15 @@ async function startBookingBackend() {
     const module = await Test.createTestingModule({ imports: [PassportModule],
       controllers: [BookingsController], providers: [TestJwtStrategy,
         // Keep the real response interceptor and its fresh access-control query.
-        { provide: getRepositoryToken(Booking), useValue: repo(Booking) },
-        { provide: BookingsService, useValue: service },
+        ...[Booking, Trip, User, PassengerTripInterruptionRequest, DriverTripInterruptionRequest]
+          .map(entity => ({ provide: getRepositoryToken(entity), useValue: repo(entity) })),
+        { provide: backend('typeorm').DataSource, useValue: db },
+        { provide: CacheService, useValue: cache },
+        { provide: ConfigService, useValue: new ConfigService({ FIRST_TRIP_SUBSIDY_ENABLED: true }) },
+        ...bookingDomainProviders(load),
         { provide: RideDeclarationsService, useValue: {} }],
     }).compile();
+    const service = module.get(BookingsService);
     app = module.createNestApplication(); app.setGlobalPrefix('api/v1');
     app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true,
       forbidNonWhitelisted: true, transformOptions: { enableImplicitConversion: true } }));

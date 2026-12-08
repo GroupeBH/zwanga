@@ -1,4 +1,5 @@
 import { getTripRequestDetailHref } from '@/utils/requestNavigation';
+import { useAppIsForeground } from '@/hooks/useAppIsActive';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Platform
@@ -8,6 +9,7 @@ import type { useHomeContext } from '@/hooks/home/useHomeContext';
 type Props = Pick<ReturnType<typeof useHomeContext>, 'isFocused' | 'router'>
   & Partial<Pick<ReturnType<typeof useHomeContext>, 'isScreenActive'>>;
 export function useHomeMapNavigation({ isFocused, isScreenActive = isFocused, router }: Props) {
+  const foreground = useAppIsForeground();
   const canNavigate = isFocused && isScreenActive;
   const openingMapDetailRef = useRef(false);
 
@@ -17,7 +19,8 @@ export function useHomeMapNavigation({ isFocused, isScreenActive = isFocused, ro
 
   const [openingMapDetailKey, setOpeningMapDetailKey] = useState<string | null>(null);
 
-  const shouldRenderHomeMap = isFocused && !openingMapDetailKey;
+  // Release the native map while sleeping, not during a transient iOS permission dialog.
+  const shouldRenderHomeMap = isFocused && foreground && !openingMapDetailKey;
 
   const scheduleMapDetailNavigation = useCallback((key: string, navigate: () => void) => {
     if (!canNavigate || openingMapDetailRef.current) return;

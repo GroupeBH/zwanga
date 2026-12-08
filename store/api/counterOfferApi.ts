@@ -6,9 +6,10 @@ import { tripRequestApi } from './tripRequestApi';
 import { getTokenSessionVersion } from '@/services/tokenSession';
 import type { RootState } from '@/store';
 import { isRequestUnassigned } from '@/features/trip-request/requestExpiration';
+import type { AcceptTripRequestPayload } from './trip-request/contracts';
 
 export const counterOfferApi = baseApi.injectEndpoints({ endpoints: builder => ({
-  proposeCounterOffer: builder.mutation<DriverOffer, { requestId: string; vehicleId: string; pricePerSeat: number }>({
+  proposeCounterOffer: builder.mutation<DriverOffer, AcceptTripRequestPayload & { requestId: string; pricePerSeat: number }>({
     query: ({ requestId, ...body }) => ({ url: `/trip-requests/${requestId}/counter-offer`, method: 'POST', body: { ...body, negotiationVersion: 1 }, timeout: 15000 }),
     // Older servers omit the parent ID in a sanitized offer; the mutation URL is authoritative.
     transformResponse: (response: ServerDriverOffer, _meta, { requestId }) =>

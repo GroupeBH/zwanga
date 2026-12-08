@@ -2,7 +2,7 @@ import { useDriverNavigationRefs } from '../../hooks/driver-navigation/useDriver
 import { useDriverNavigationData } from '../../hooks/driver-navigation/useDriverNavigationData';
 import { useDriverNavigationMapState } from '../../hooks/driver-navigation/useDriverNavigationMapState';
 import { isFreshLocationObject, normalizeDriverLocationObject } from './navigationBooking';
-import { OFF_ROUTE_MAX_ACCURACY_METERS, OFF_ROUTE_MIN_ROUTE_POINTS } from './navigationMap';
+import { OFF_ROUTE_MAX_ACCURACY_METERS, OFF_ROUTE_MIN_ROUTE_POINTS, getSafeMapCoordinate } from './navigationMap';
 import {
   DRIVER_LOCATION_STATE_UPDATE_INTERVAL_MS,
   OFF_ROUTE_DISTANCE_KM,
@@ -18,6 +18,9 @@ import {
   isRouteDeviationConfirmed,
 } from '@/utils/navigation/routeProgress';
 import * as Location from 'expo-location';
+import { getDeviceEnergy } from '@/services/deviceEnergy';
+import { energyPolicy } from '@/services/energyPolicy';
+import { rideDisplayInterval } from './rideDisplayEnergy';
 
 interface Params {
     data: ReturnType<typeof useDriverNavigationData>;
@@ -36,6 +39,7 @@ export function createDriverLocationListener({ data, mapState, refs, sendDriverL
     let lastStepCheckTime = 0;
     let lastMapUpdateTime = -Infinity;
     let lastDisplayedCoordinate: { latitude: number; longitude: number } | null = null;
+    let lastRouteScope: string | null = null;
     const STATE_UPDATE_INTERVAL = DRIVER_LOCATION_STATE_UPDATE_INTERVAL_MS; // Mise à jour du state toutes les 5 secondes
     const BACKEND_UPDATE_INTERVAL = DRIVER_LOCATION_BACKEND_UPDATE_INTERVAL_MS; // Mise à jour WebSocket toutes les 5 secondes
     const STEP_CHECK_INTERVAL = 5000;
@@ -106,7 +110,21 @@ export function createDriverLocationListener({ data, mapState, refs, sendDriverL
         }
         // iOS ignores Expo's timeInterval: gate BEFORE traversing polylines/animating.
         if (now - lastMapUpdateTime > 10_000) lastDisplayedCoordinate = null;
-        if (now - lastMapUpdateTime < 2000) return;
+        const routeScope = refs.routeAnalysisScopeRef.current;
+        if (routeScope === lastRouteScope && now - lastMapUpdateTime < 2000) return;
+        const energy = getDeviceEnergy();
+        const stops = (refs.waypointsRef?.current ?? []).map(waypoint =>
+            getSafeMapCoordinate({ latitude: waypoint.location.lat, longitude: waypoint.location.lng }));
+        const destination = getSafeMapCoordinate(data.tripArrivalCoordinate);
+        if (destination) stops.push(destination);
+        const distanceToStop = destination && Array.isArray(refs.bookingsRef?.current) && Array.isArray(refs.waypointsRef?.current) && stops.every(Boolean)
+            ? Math.min(...stops.map(stop => calculateDistanceMeters(rawCoordinate, stop!))) : null;
+        const interval = rideDisplayInterval({ energy, speed: normalizedLocation.coords.speed,
+            accuracy: normalizedLocation.coords.accuracy, distanceToStop,
+            movedMeters: lastDisplayedCoordinate ? calculateDistanceMeters(lastDisplayedCoordinate, rawCoordinate) : null });
+        // A changed destination/leg bypasses the display delay immediately.
+        if (routeScope === lastRouteScope && now - lastMapUpdateTime < interval) return;
+        lastRouteScope = routeScope;
         lastMapUpdateTime = now;
         if (!refs.hasFetchedInitialDriverRouteRef.current) {
             refs.hasFetchedInitialDriverRouteRef.current = true;
@@ -161,7 +179,7 @@ export function createDriverLocationListener({ data, mapState, refs, sendDriverL
             }
         }
         const displayedCoordinate = rawCoordinate;
-        const shouldAnimateMarker = lastDisplayedCoordinate !== null && mapState.isMapReadyRef.current;
+        const shouldAnimateMarker = lastDisplayedCoordinate !== null && mapState.isMapReadyRef.current && !energyPolicy(energy).reduceMotion;
         const markerMoved = !lastDisplayedCoordinate || calculateDistanceMeters(lastDisplayedCoordinate, displayedCoordinate) >= 2;
         if (markerMoved) mapState.stopDriverMarkerAnimation();
         if (markerMoved && shouldAnimateMarker) {

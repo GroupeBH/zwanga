@@ -4,6 +4,7 @@ import { HistoryPaginationFooter } from '@/components/ui/HistoryPaginationFooter
 import { BookingTab } from '../features/bookings/bookingsModel';
 import { styles } from '../features/screen-styles/app/bookings/index';
 import { useDialog } from '@/components/ui/DialogProvider';
+import { ICON_BUTTON_TARGET } from '@/constants/accessibility';
 import { Colors } from '@/constants/styles';
 import { trackEvent } from '@/services/analytics';
 import { useCancelBookingMutation } from '@/store/api/bookingApi';
@@ -101,7 +102,7 @@ export default function BookingsScreen() {
             <Text style={styles.headerSubtitle}>Suivez vos réservations en temps réel</Text>
           </View>
         </View>
-        <TouchableOpacity style={styles.headerIcon} onPress={() => refetch()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Actualiser les réservations" style={[styles.headerIcon, ICON_BUTTON_TARGET]} onPress={() => refetch()}>
           <Ionicons name="refresh" size={20} color={Colors.primary} />
         </TouchableOpacity>
       </View>

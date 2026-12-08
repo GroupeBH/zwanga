@@ -27,7 +27,8 @@ export function RequestCounterOffer({ model, disabled }: { model: ReturnType<typ
     busy.current = true; setError('');
     const version = getTokenSessionVersion();
     try {
-      await send({ requestId: request.id, vehicleId: model.directAcceptVehicle.id, pricePerSeat: amount }).unwrap();
+      await send({ requestId: request.id, vehicleId: model.directAcceptVehicle.id, pricePerSeat: amount,
+        ...(model.directAcceptRequiresPassengerKyc ? { requiresPassengerKyc: true } : {}) }).unwrap();
       if (!mounted.current || version !== getTokenSessionVersion()) return;
       acknowledgeRideAlerts(alert => alert.recipientId === model.userId &&
         ((alert.kind === 'nearby' && alert.id === request.id) || (alert.kind === 'dispatch' && alert.data.tripRequestId === request.id)));
@@ -50,6 +51,7 @@ export function RequestCounterOffer({ model, disabled }: { model: ReturnType<typ
       <ScrollView keyboardShouldPersistTaps="handled" style={s.scroll} contentContainerStyle={s.panel}>
         <Text style={s.title}>Votre prix pour le trajet</Text>
         <Text style={s.hint}>Le passager recevra une alerte. Il devra accepter votre prix avant la prise en charge.</Text>
+        {model.directAcceptRequiresPassengerKyc && <Text style={s.hint}>Votre proposition exige aussi une identité vérifiée. Le passager reste libre de choisir un autre conducteur.</Text>}
         <TextInput accessibilityLabel="Prix total proposé en francs congolais" keyboardType="number-pad" value={price}
           onChangeText={setPrice} maxLength={9} editable={!sending.isLoading} style={s.input} placeholder="Prix total en FC" />
         {amount !== null && <Text style={s.hint}>Total du trajet : {formatCdfPrice(amount * request.numberOfSeats)} pour {request.numberOfSeats} passager(s)</Text>}

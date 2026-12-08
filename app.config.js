@@ -201,6 +201,7 @@ module.exports = {
     },
 
     plugins: [
+      './plugins/withIosEnergyMonitor',
       ['./plugins/withIncomingRideAlerts', {
         enabled: [undefined, 'true'].includes(process.env.ZWANGA_DRIVER_FULL_SCREEN_ENABLED),
       }],

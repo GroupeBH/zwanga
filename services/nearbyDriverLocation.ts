@@ -14,6 +14,7 @@ import { getNearbyDriverLocationHealth, needsNearbyDriverNativeRecovery, recordN
 import { readLocationNative, mutateLocationNative } from './locationNativeDeadline';
 
 export const NEARBY_DRIVER_LOCATION_TASK = 'zwanga-nearby-driver-location-v1';
+const discoveryDistance = Platform.OS === 'ios' ? 50 : 0;
 // Keep the former key for native callbacks from an already registered installation.
 const OWNER_KEY = 'zwanga.nearbyDriverLocationConsent.v1';
 const disabledKey = (userId: string) => `zwanga.nearbyDriverLocationDisabled.v1:${userId}`;
@@ -24,6 +25,9 @@ let owner: string | null | undefined;
 let preference: { userId: string; disabled: boolean } | undefined;
 let permissionCheck: { revision: number; version: number; until: number; promise: Promise<boolean> } | undefined;
 const listeners = new Set<() => void>();
+// iOS delivers foreground fixes without applying deferredUpdatesInterval.
+// Limit discovery processing only; ride tracking has its own unthrottled pipeline.
+let lastProcessed: { revision: number; version: number; at: number } | undefined;
 const serial = <T>(operation: () => Promise<T>): Promise<T> => {
   const next = work.then(operation); work = next.catch(() => undefined); return next;
 };
@@ -56,6 +60,7 @@ export async function hasActiveRideLocationSession() {
   return Boolean(await readLocationNative(getActiveDriverBackgroundTripSession()) || await readLocationNative(getActiveTrackingSession()));
 }
 async function stopNative() {
+  lastProcessed = undefined;
   permissionCheck = undefined;
   if (owner) recordNearbyDriverHealth(owner, { nativeStartedAt: null });
   if (owner) invalidateNativeRideLocation(`nearby:${owner}`);
@@ -164,6 +169,7 @@ export function ensureNearbyDriverLocation(userId: string, allowed: () => boolea
       const options = await readLocationNative(TaskManager.getTaskOptionsAsync<Location.LocationTaskOptions | null>(NEARBY_DRIVER_LOCATION_TASK));
       if (options?.timeInterval !== NEARBY_DRIVER_INTERVAL_MS ||
           options?.deferredUpdatesInterval !== NEARBY_DRIVER_INTERVAL_MS ||
+          (Platform.OS === 'ios' && options?.distanceInterval !== discoveryDistance) ||
           (Platform.OS === 'android' && options?.foregroundService?.killServiceOnDestroy !== false) ||
           needsNearbyDriverNativeRecovery(userId)) {
         if (!current() || AppState.currentState !== 'active') return false;
@@ -176,7 +182,9 @@ export function ensureNearbyDriverLocation(userId: string, allowed: () => boolea
         accuracy: Location.Accuracy.Balanced,
         timeInterval: NEARBY_DRIVER_INTERVAL_MS,
         deferredUpdatesInterval: NEARBY_DRIVER_INTERVAL_MS,
-        distanceInterval: 0, // Update last-known discovery even while stationary.
+        // Foreground presence keeps a fresh stationary fix every three minutes.
+        // Do not use an iOS background auto-pause: availability must recover on movement.
+        distanceInterval: discoveryDistance,
         pausesUpdatesAutomatically: false,
         activityType: Location.ActivityType.Other,
         showsBackgroundLocationIndicator: true,
@@ -203,26 +211,37 @@ export async function handleNearbyDriverLocations(locations: Location.LocationOb
   }
   if (!latest || !isUsableNearbyDriverPosition(latest)) return;
   const version = getTokenSessionVersion(), generation = revision;
-  const userId = await serial(readOwner);
-  const current = () => version === getTokenSessionVersion() && generation === revision && owner === userId;
-  if (!current()) return;
-  if (!userId || !(await serial(() => readEnabled(userId))) || await hasActiveRideLocationSession()) {
-    if (current()) await pauseNearbyDriverLocation();
-    return;
-  }
-  if (!(await callbackPermission(version, generation))) {
-    if (current()) await pauseNearbyDriverLocation();
-    return;
-  }
-  if (!current()) return;
-  recordNearbyDriverHealth(userId, {
-    lastFixAt: Math.max(latest.timestamp, getNearbyDriverLocationHealth(userId).lastFixAt ?? 0),
-  }, version);
-  // Feed the map before any network wait; its independent freshness check still
-  // rejects old fixes. Discovery can send them without presenting them as live GPS.
-  publishNativeRideLocation(`nearby:${userId}`, latest);
-  if (await sendNearbyDriverPosition(userId, latest, current) === 'stop' && current()) {
-    await pauseNearbyDriverLocation();
+  const now = Date.now();
+  if (Platform.OS === 'ios' && lastProcessed?.revision === generation && lastProcessed.version === version &&
+      now >= lastProcessed.at && now - lastProcessed.at < 15_000) return;
+  const processing = { revision: generation, version, at: now };
+  lastProcessed = processing;
+  try {
+    const userId = await serial(readOwner);
+    const current = () => version === getTokenSessionVersion() && generation === revision && owner === userId;
+    if (!current()) return;
+    if (!userId || !(await serial(() => readEnabled(userId))) || await hasActiveRideLocationSession()) {
+      if (current()) await pauseNearbyDriverLocation();
+      return;
+    }
+    if (!(await callbackPermission(version, generation))) {
+      if (current()) await pauseNearbyDriverLocation();
+      return;
+    }
+    if (!current()) return;
+    recordNearbyDriverHealth(userId, {
+      lastFixAt: Math.max(latest.timestamp, getNearbyDriverLocationHealth(userId).lastFixAt ?? 0),
+    }, version);
+    // Feed the map before any network wait; its independent freshness check still
+    // rejects old fixes. Discovery can send them without presenting them as live GPS.
+    publishNativeRideLocation(`nearby:${userId}`, latest);
+    if (await sendNearbyDriverPosition(userId, latest, current) === 'stop' && current()) {
+      await pauseNearbyDriverLocation();
+    }
+  } catch (error) {
+    // A failed read must not consume the next retry window.
+    if (lastProcessed === processing) lastProcessed = undefined;
+    throw error;
   }
 }
 

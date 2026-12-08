@@ -11,7 +11,7 @@ const words = tree => typeof tree === 'string' || typeof tree === 'number' ? Str
 const press = (tree, label) => nodes(tree).find(node => node.type === 'Pressable' && words(node) === label);
 const request = { id: 'request', passengerId: 'owner', status: 'offers_received', numberOfSeats: 2, maxPricePerSeat: 1000,
   offers: [{ id: 'offer', driverId: 'driver', driverName: 'Conducteur de test', status: 'pending', pricePerSeat: 1500 }] };
-function fixture(t) {
+function fixture(t, identity = { checkIdentity: () => true }) {
   const hooks = hookHarness(), calls = [], acknowledged = [], routes = [];
   let resolve, reject, version = 0, refreshes = 0;
   const mutation = kind => args => { calls.push({ kind, args }); return { unwrap: () => new Promise((yes, no) => { resolve = yes; reject = no; }) }; };
@@ -20,12 +20,14 @@ function fixture(t) {
       Pressable: 'Pressable', ActivityIndicator: 'Spinner', Platform: { OS: 'ios' }, StyleSheet: { create: s => s } },
     'expo-router': { useRouter: () => ({ push: route => routes.push(route) }) },
     '@/features/navigation/RideModal': { RideModal: 'Modal' },
+    '@/hooks/useIdentityCheck': { useIdentityCheck: () => identity },
     '@/store/api/counterOfferApi': { useProposeCounterOfferMutation: () => [mutation('propose'), {}], useDeclineCounterOfferMutation: () => [mutation('decline'), {}] },
     '@/store/api/tripRequestApi': { useAcceptDriverOfferMutation: () => [mutation('accept'), {}] },
     '@/store/api/priceNegotiationApi': { useGetPriceAlternativesQuery: () => ({}), useNegotiateRequestPriceMutation: () => [mutation('negotiate'), {}], useAcceptPassengerPriceMutation: () => [mutation('accept-passenger'), {}] },
     '@/services/tokenSession': { getTokenSessionVersion: () => version },
     '@/services/rideAlertSession': { acknowledgeRideAlerts: filter => acknowledged.push(filter), dismissRideResponseNotice() {}, pendingRideResponseNotices: () => [] },
-    '@/utils/errorHelpers': { getApiErrorMessage: (_cause, fallback) => fallback },
+    '@/utils/errorHelpers': { getApiErrorMessage: (_cause, fallback) => fallback,
+      isPassengerKycRequiredError: error => error?.data?.code === 'PASSENGER_KYC_REQUIRED' },
     './requestDetailModel': { formatCdfPrice: price => `${price} FC` },
   });
   t.after(() => hooks.unmount());
@@ -50,10 +52,38 @@ test('driver sends the selected vehicle and price once; server success stops onl
   assert.equal(match({ recipientId: 'other-driver', kind: 'nearby', id: 'request' }), false);
 });
 
-function passengerPanel(f, Component) {
-  const child = nodes(Component({ request, enabled: true, refresh: f.refresh })).find(node => typeof node.type === 'function');
+function passengerPanel(f, Component, tripRequest = request) {
+  const child = nodes(Component({ request: tripRequest, enabled: true, refresh: f.refresh })).find(node => typeof node.type === 'function');
   return f.hooks.render(() => child.type(child.props));
 }
+
+test('KYC condition blocks acceptance while unverified, permits refusal, and resumes after approval', async t => {
+  let verified = false; const checks = [];
+  const f = fixture(t, { checkIdentity: action => { checks.push(action); return verified; } });
+  const { PassengerPriceOffers } = f.load('features/request-detail/PassengerPriceOffers.tsx');
+  const conditional = { ...request, offers: [{ ...request.offers[0], requiresPassengerKyc: true }] };
+  const render = () => passengerPanel(f, PassengerPriceOffers, conditional);
+  press(render(), 'Accepter ce prix').props.onPress(); await flush();
+  assert.deepEqual(checks, ['driver_requirement']); assert.deepEqual(f.calls, []);
+  press(render(), 'Chercher un autre conducteur').props.onPress();
+  press(render(), 'Refuser et chercher un autre').props.onPress();
+  assert.equal(f.calls[0].kind, 'decline'); f.reject(); await flush();
+  verified = true;
+  press(render(), 'Accepter ce prix').props.onPress();
+  assert.equal(f.calls[1].kind, 'accept'); f.resolve(conditional); await flush();
+});
+
+test('negotiating a price never silently removes the driver KYC requirement', async t => {
+  const f = fixture(t), { RequestCounterOffer } = f.load('features/request-detail/RequestCounterOffer.tsx');
+  const model = { tripRequest: request, userId: 'driver', isScreenActive: true, isIdentityVerified: true,
+    canAcceptDirectly: true, directAcceptRequiresPassengerKyc: true, directAcceptVehicle: { id: 'vehicle' }, refetch: f.refresh };
+  const render = () => f.hooks.render(() => RequestCounterOffer({ model, disabled: false }));
+  press(render(), 'Proposer un autre prix').props.onPress();
+  nodes(render()).find(node => node.type === 'TextInput').props.onChangeText('6000');
+  press(render(), 'Envoyer mon prix au passager').props.onPress();
+  assert.equal(f.calls[0].args.requiresPassengerKyc, true);
+  f.resolve({ id: 'offer' }); await flush();
+});
 for (const accept of [true, false]) test(`passenger ${accept ? 'acceptance' : 'refusal'} is explicit and serializes double taps`, async t => {
   const f = fixture(t), { PassengerPriceOffers } = f.load('features/request-detail/PassengerPriceOffers.tsx');
   let tree = passengerPanel(f, PassengerPriceOffers);

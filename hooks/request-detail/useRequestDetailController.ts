@@ -216,7 +216,7 @@ export function useRequestDetailController() {
     onDirectAcceptModalDismiss: driverActions.onDirectAcceptModalDismiss,
     isStartingTripFromRequest: data.isStartingTripFromRequest,
     handleOpenDirectAcceptModal: driverActions.handleOpenDirectAcceptModal,
-    isAcceptingTripRequest: data.isAcceptingTripRequest,
+    isAcceptingTripRequest: data.isAcceptingTripRequest || driverActions.isProposingConditionalOffer,
     isStartingTrip: data.isStartingTrip,
     openDriverOnboarding: data.openDriverOnboarding,
     checkIdentity: data.checkIdentity,

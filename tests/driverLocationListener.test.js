@@ -2,13 +2,14 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { loader } = require('./helpers/loadTypeScript.cjs');
 
-function tracking(t) {
+function tracking(t, energy = { thermal: 'nominal', lowPower: false }) {
   t.mock.timers.enable({ apis: ['Date'], now: 100_000 });
   let alignments = 0;
   const { createRouteAnalysisCache } = loader()('utils/navigation/routeAnalysis.ts');
   const analysis = createRouteAnalysisCache();
   const { createDriverLocationListener, normalizeHeading } = loader({
     'react-native': { Platform: { OS: 'android' } },
+    '@/services/deviceEnergy': { getDeviceEnergy: () => energy },
   })('features/driver-navigation/driverLocationListener.ts');
   const ref = current => ({ current });
   const calls = { send: 0, state: 0, step: 0, route: 0, animate: 0, stop: 0, position: 0 };
@@ -39,8 +40,9 @@ function tracking(t) {
     evaluatePickupBypassRef: ref(null), updateCurrentStepRef: ref(() => calls.step++),
   };
   let cancelled = false;
+  const data = { tripId: 'trip-1' };
   const create = () => createDriverLocationListener({
-    data: { tripId: 'trip-1' }, mapState, refs,
+    data, mapState, refs,
     isCancelled: () => cancelled, sendDriverLocationToTracking: () => calls.send++,
   });
   const listener = create();
@@ -49,8 +51,40 @@ function tracking(t) {
     coords: { latitude: -4.32, longitude: 15.3, accuracy: 10, heading: 90, speed: 2 },
     ...extra,
   });
-  return { calls, animations, mapState, refs, create, listener, fix, normalizeHeading, alignments: () => alignments, cancel: () => { cancelled = true; } };
+  return { calls, animations, mapState, refs, data, create, listener, fix, normalizeHeading, alignments: () => alignments, cancel: () => { cancelled = true; } };
 }
+
+test('stationary GPS far from known stops reduces map analysis but retains every safety sample and delivery cadence', t => {
+  const env = tracking(t);
+  env.refs.bookingsRef = { current: [] }; env.data.tripArrivalCoordinate = { latitude: -4.4, longitude: 15.4 };
+  env.refs.waypointsRef = { current: [] };
+  let safetyChecks = 0; env.refs.evaluatePickupBypassRef.current = () => safetyChecks++;
+  for (let i = 0; i <= 20; i++) {
+    env.listener(env.fix({ coords: { ...env.fix().coords, speed: 0 } }));
+    if (i < 20) t.mock.timers.tick(1000);
+  }
+  assert.equal(env.alignments(), 5);
+  assert.equal(safetyChecks, 21);
+  assert.equal(env.calls.send, 4); assert.equal(env.calls.state, 4); assert.equal(env.calls.step, 4);
+  assert.equal(env.calls.animate, 0);
+});
+
+test('hot moving GPS omits animation, restores fast display near any stop and does not delay a changed route', t => {
+  const env = tracking(t, { thermal: 'serious', lowPower: false });
+  env.refs.bookingsRef = { current: [] }; env.data.tripArrivalCoordinate = { latitude: -4.4, longitude: 15.4 };
+  env.refs.waypointsRef = { current: [] };
+  env.listener(env.fix());
+  t.mock.timers.tick(2000);
+  env.listener(env.fix({ coords: { ...env.fix().coords, longitude: 15.3001 } }));
+  assert.equal(env.alignments(), 1);
+  t.mock.timers.tick(2000);
+  env.listener(env.fix({ coords: { ...env.fix().coords, longitude: 15.3002 } }));
+  assert.equal(env.alignments(), 2); assert.equal(env.calls.animate, 0); assert.equal(env.calls.position, 2);
+  env.refs.waypointsRef.current = [{ location: { lat: -4.32, lng: 15.301 } }];
+  t.mock.timers.tick(2000); env.listener(env.fix()); assert.equal(env.alignments(), 3);
+  env.refs.routeAnalysisScopeRef.current = 'new-passenger-destination';
+  t.mock.timers.tick(1); env.listener(env.fix()); assert.equal(env.alignments(), 4);
+});
 
 test('GPS callback preserves independent state, backend and step throttles during repeated native updates', t => {
   const env = tracking(t);

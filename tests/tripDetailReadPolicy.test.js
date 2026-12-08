@@ -29,7 +29,7 @@ test('trip detail reads active passenger bookings, history only when needed, and
       useGetMyBookingsForTripQuery: (tripId, options) => { assert.equal(tripId, 'trip'); return query('history')(tripId, options); },
       useGetTripBookingsQuery: query('driver'),
     },
-    '@/store/api/tripApi': { useGetTripByIdQuery: (_, options) => {
+    '@/store/api/tripApi': { tripApi: { endpoints: { getTripById: { select: () => () => ({ data: trip }) } } }, useGetTripByIdQuery: (_, options) => {
       calls.trip.push(options);
       return { data: trip, refetch: () => Promise.resolve() };
     } },

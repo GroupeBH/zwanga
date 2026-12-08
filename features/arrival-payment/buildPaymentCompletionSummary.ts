@@ -13,6 +13,7 @@ export function buildPaymentCompletionSummary(booking: Booking, wallet: WalletSu
   if (!mode && normalizeAmount(booking.paymentAmount) !== 0) return null;
   const cashReceived = mode === 'cash' && Boolean(booking.cashReceivedAt);
   const cashInstructions = mode === 'cash' && !cashReceived && booking.paymentStatus !== 'succeeded' && normalizeAmount(booking.paymentAmount) !== 0;
+  const noPaymentRequired = normalizeAmount(booking.paymentAmount) === 0 && Number(booking.mixedTokenAmount ?? 0) === 0;
   return {
     mixedTokenAmount: Number(booking.mixedTokenAmount ?? 0),
     mixedTokenQuantity: Number(booking.mixedTokenQuantity ?? 0),
@@ -30,7 +31,8 @@ export function buildPaymentCompletionSummary(booking: Booking, wallet: WalletSu
     invoiceUrl: payment?.id ? '/payment-history?paymentId=' + payment.id : null,
     paymentReference: booking.paymentReference ?? payment?.reference ?? options.paymentReference ?? null,
     cashInstructions,
-    driverNotice: booking.mixedPaymentAt && cashInstructions
+    driverNotice: noPaymentRequired ? 'Vous n’avez rien à payer pour ce trajet.'
+      : booking.mixedPaymentAt && cashInstructions
       ? 'Les jetons sont réglés. Remettez uniquement le complément en cash au conducteur ; il confirmera sa réception.'
       : booking.tokenCashFallbackAt && cashInstructions
       ? 'Remettez ce montant au conducteur. Vos jetons restent dans votre portefeuille. Si Mobile Money est confirmé plus tard, la recharge y restera aussi.'

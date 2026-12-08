@@ -3,6 +3,7 @@ import { styles } from '../features/screen-styles/app/settings/index';
 import { UpdateAnnouncementsChoice } from '@/components/UpdateAnnouncementsChoice';
 import { TutorialOverlay } from '@/components/TutorialOverlay';
 import { useDialog } from '@/components/ui/DialogProvider';
+import { ICON_BUTTON_TARGET } from '@/constants/accessibility';
 import { Colors, Spacing } from '@/constants/styles';
 import { useTutorialGuide } from '@/contexts/TutorialContext';
 import { useProfilePhoto } from '@/hooks/useProfilePhoto';
@@ -64,7 +65,7 @@ export default function SettingsScreen() {
       {/* Header */}
       <View style={styles.header}>
         <View style={styles.headerTop}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" onPress={() => router.back()} style={[styles.backButton, ICON_BUTTON_TARGET]}>
             <Ionicons name="arrow-back" size={24} color={Colors.gray[900]} />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Paramètres</Text>

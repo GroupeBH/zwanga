@@ -4,9 +4,19 @@ const React = require('react');
 const { loader } = require('./helpers/loadTypeScript.cjs');
 const { hookHarness } = require('./helpers/hookHarness.cjs');
 
+test('Home releases its map during background sleep and restores it on return without losing route focus', () => {
+  const app = controllerFixture();
+  assert.equal(app.render().shouldRenderHomeMap, true);
+  app.state.active = false; app.state.foreground = false;
+  assert.equal(app.render().shouldRenderHomeMap, false);
+  app.state.foreground = true; app.state.active = true;
+  assert.equal(app.render().shouldRenderHomeMap, true);
+  app.hooks.unmount();
+});
+
 function controllerFixture() {
   const hooks = hookHarness(), received = {}, routes = [], empty = [];
-  const state = { focused: true, active: true };
+  const state = { focused: true, active: true, foreground: true };
   const user = { id: 'driver', role: 'driver' };
   const router = { push: route => routes.push(route), replace: route => routes.push(route) };
   const trackedTripInfo = { tripId: 'ongoing', role: 'driver' };
@@ -28,12 +38,16 @@ function controllerFixture() {
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 20 }) },
     '@react-navigation/native': { useIsFocused: () => state.focused },
     '@/hooks/useAppIsActive': {
+      useAppIsForeground: () => state.foreground,
       useAppIsActive: () => state.active, useScreenIsActive: () => state.focused && state.active,
     },
     'expo-router': { useRouter: () => router, usePathname: () => '/' },
     '@/components/ui/DialogProvider': { useDialog: () => ({ showDialog }) },
     '@/services/ongoingTripNotification': { getCurrentTripInfo: () => trackedTripInfo },
-    '@/store/api/userApi': { useGetCurrentUserQuery: () => ({ data: user }) },
+    '@/store/api/userApi': { useGetCurrentUserQuery: (_arg, options) => {
+      received.profileOptions = options;
+      return { data: user };
+    } },
     '@/store/hooks': { useAppDispatch: () => dispatch, useAppSelector: selector => selector({ auth: { user } }) },
     '@/store/selectors': { selectAvailableTrips: () => empty, selectLocationRadius: () => 10 },
     '@/hooks/useUserLocation': { useUserLocation: options => {
@@ -69,13 +83,17 @@ test('Home keeps the map and GPS lifecycle during brief AppState transitions whi
 
 test('leaving the Home route still removes its map and releases the location lifecycle', () => {
   const app = controllerFixture(); app.render();
+  assert.equal(app.received.profileOptions.skip, false);
+  assert.equal(app.received.profileOptions.refetchOnMountOrArgChange, 60);
   app.state.focused = false;
   const result = app.render();
   assert.equal(result.shouldRenderHomeMap, false);
   assert.equal(result.isScreenActive, false);
   assert.equal(app.received.locationOptions.autoRequest, false);
+  assert.equal(app.received.profileOptions.skip, true);
   app.state.focused = true;
   assert.equal(app.render().shouldRenderHomeMap, true);
+  assert.equal(app.received.profileOptions.skip, false);
   app.hooks.unmount();
 });
 

@@ -9,6 +9,7 @@ import { getHomeTripSuggestionTier, HOME_SUGGESTION_RADIUS_KM } from '@/features
 import { normalizeTripMapCoordinate } from '@/utils/tripCoordinates';
 import { useCallback, useEffect, useMemo } from 'react';
 import { displayReadOptions, useDisplayReadsEnabled, useDisplayRefetch } from '@/hooks/useDisplayReads';
+import { useEnergyPolicy } from '@/hooks/useEnergyPolicy';
 
 import type { useHomeContext } from '@/hooks/home/useHomeContext';
 import type { useHomeLocation } from '@/hooks/home/useHomeLocation';
@@ -36,6 +37,8 @@ export function useHomeTripFeed({
   completedBookingTripIds = EMPTY_TRIP_IDS,
 }: Props) {
   const enabled = useDisplayReadsEnabled(isFocused && !isDriver);
+  const { discoveryPollMultiplier } = useEnergyPolicy(enabled);
+  const pollingInterval = HOME_PASSIVE_LIST_POLL_MS * discoveryPollMultiplier;
   const latitude = lastKnownLocation?.coords?.latitude;
   const longitude = lastKnownLocation?.coords?.longitude;
   const roundedLatitude = typeof latitude === 'number' && Number.isFinite(latitude) ? roundCoordinate(latitude) : null;
@@ -62,7 +65,7 @@ export function useHomeTripFeed({
 
   const nearby = useGetTripsByCoordinatesQuery(
     nearbyTripsPayload ?? { departureCoordinates: [0, 0], minSeats: HOME_MIN_AVAILABLE_SEATS },
-    displayReadOptions(enabled && Boolean(nearbyTripsPayload), HOME_PASSIVE_LIST_POLL_MS),
+    { ...displayReadOptions(enabled && Boolean(nearbyTripsPayload), pollingInterval), refetchOnMountOrArgChange: 30 },
   );
   const hasNearbySuggestion = useMemo(() => {
     const point = nearbyTripsPayload?.departureCoordinates;
@@ -78,7 +81,7 @@ export function useHomeTripFeed({
   // is unavailable. Local tiers still prefer nearby departures among its candidates.
   const useGeneral = !nearbyTripsPayload || nearby.isError || (nearby.currentData !== undefined && !hasNearbySuggestion);
   const general = useGetTripsQuery({ minSeats: HOME_MIN_AVAILABLE_SEATS, limit: 50, sort: 'date' }, {
-    ...displayReadOptions(enabled && useGeneral, HOME_PASSIVE_LIST_POLL_MS),
+    ...displayReadOptions(enabled && useGeneral, pollingInterval), refetchOnMountOrArgChange: 30,
   });
   // Only fall back after the nearby response; never download both full feeds on mount.
   const remoteTrips = useMemo(() => {

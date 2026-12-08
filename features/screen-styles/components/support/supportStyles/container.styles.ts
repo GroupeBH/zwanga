@@ -76,6 +76,7 @@ export const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
+    minHeight: 48,
     color: Colors.gray[900],
     fontSize: FontSizes.base,
   },

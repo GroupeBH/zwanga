@@ -32,7 +32,7 @@ function environment() {
     '@/components/ui/DialogProvider': { useDialog: () => ({ showDialog() {} }) },
     '@/store/hooks': { useAppSelector: selector => selector({ zwangaApi: { config: { online: true } } }) },
     '@/store/selectors': { selectUser: () => env.user, selectConversations: () => [], selectTripById: () => () => undefined },
-    '@/store/api/tripApi': { useGetTripByIdQuery: () => ({ data: env.trip }),
+    '@/store/api/tripApi': { tripApi: { endpoints: { getTripById: { select: () => () => ({ data: env.trip }) } } }, useGetTripByIdQuery: () => ({ data: env.trip }),
       useGetMyActivityTripsQuery: () => ({ data: env.listedTrips }) },
     '@/store/api/bookingApi': {
       useGetMyActivityBookingsQuery: () => ({ data: env.ownBookings, refetch: () => env.refreshes.push('passenger') }),

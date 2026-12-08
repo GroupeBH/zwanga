@@ -1,4 +1,5 @@
 import { useDialog } from '@/components/ui/DialogProvider';
+import { ICON_BUTTON_TARGET } from '@/constants/accessibility';
 import { BorderRadius, Colors, FontSizes, FontWeights, Spacing } from '@/constants/styles';
 import { useCreateUserReportMutation } from '@/store/api/safetyApi';
 import type { ReportReason } from '@/types';
@@ -98,7 +99,7 @@ export default function ReportScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retour" style={[styles.backButton, ICON_BUTTON_TARGET]} onPress={() => router.back()}>
           <Ionicons name="chevron-back" size={24} color={Colors.gray[900]} />
         </TouchableOpacity>
         <Text style={styles.headerTitle}>Signaler un problème</Text>
