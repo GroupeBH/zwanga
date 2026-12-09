@@ -35,6 +35,55 @@ function setup() {
   return { hooks, props, render, requests, routes, infos, success };
 }
 
+test('a changed destination drops the old route and ETA even when Directions fails; GPS retries respect 30 seconds', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1_800_000_000_000 });
+  const f = setup(); let pending = f.render().fetchRoute();
+  f.requests[0].reply.resolve(f.success()); await pending;
+  f.props.routeCoordinates = road;
+  f.props.passengerRouteSignature = 'booking:trip:ongoing:dropoff';
+  f.props.activePassengerDestination = { latitude: -4.33, longitude: 15.36 };
+  f.props.routeFetchedRef.current = false;
+  // On an actual signature change the next destination is fetched immediately.
+  pending = f.render().fetchRoute();
+  assert.equal(f.requests.length, 2);
+  assert.deepEqual(f.routes.at(-1), [origin, f.props.activePassengerDestination]);
+  assert.equal(f.infos.at(-1).durationSeconds, 0);
+  f.requests[1].reply.resolve(Promise.reject(new Error('Directions unavailable')));
+  await pending;
+  f.props.driverLocation = f.props.routeOriginCoordinate = { ...origin, longitude: 15.3001 };
+  f.props.routeFetchedRef.current = false; // Also covers blur/resume in the same route.
+  await f.render().fetchRoute(); assert.equal(f.requests.length, 2);
+  t.mock.timers.tick(30000); pending = f.render().fetchRoute();
+  assert.equal(f.requests.length, 3);
+  f.requests[2].reply.resolve(f.success()); await pending; f.hooks.unmount();
+});
+
+test('a throttled resume schedules one retry even without GPS motion, and blur cancels it', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1_800_000_000_000 });
+  const f = setup(); const pending = f.render().fetchRoute();
+  f.requests[0].reply.resolve(f.success()); await pending;
+  f.props.routeFetchedRef.current = false;
+  for (let i = 0; i < 20; i++) await f.render().fetchRoute();
+  assert.equal(f.requests.length, 1);
+  t.mock.timers.tick(30000); assert.equal(f.requests.length, 2);
+  f.requests[1].reply.resolve(f.success());
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+  await f.render().fetchRoute(); f.props.isScreenActive = false; f.render();
+  t.mock.timers.tick(30000); assert.equal(f.requests.length, 2);
+  f.hooks.unmount();
+});
+
+test('a transient error for the same destination preserves a usable road route and ETA', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_800_000_000_000 });
+  const f = setup(); let pending = f.render().fetchRoute();
+  f.requests[0].reply.resolve(f.success()); await pending;
+  f.props.routeCoordinates = road; const writes = f.infos.length;
+  t.mock.timers.tick(30000); pending = f.render().fetchRoute();
+  f.requests[1].reply.resolve(Promise.reject(new Error('Temporary failure'))); await pending;
+  assert.equal(f.infos.length, writes); assert.equal(f.infos.at(-1).durationSeconds, 600);
+  f.hooks.unmount();
+});
+
 test('directions target the agreed pickup from the driver, carry their scope and share the single-flight/30s limit', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: 1_800_000_000_000 });
   const f = setup(); const route = f.render();

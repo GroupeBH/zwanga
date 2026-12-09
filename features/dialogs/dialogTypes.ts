@@ -12,6 +12,8 @@ export interface DialogAction {
 }
 
 export interface DialogOptions {
+  /** Stable ride event identity, used only by informational ride banners. */
+  dedupeKey?: string;
   /** Optional owner key for targeted dismissal; never closes a newer dialog. */
   ownerKey?: string;
   title: string;

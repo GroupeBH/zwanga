@@ -87,7 +87,7 @@ export function useDriverVoiceGuidance({
       return `Vous \u00eates arriv\u00e9 au point de r\u00e9cup\u00e9ration de ${passengerName}.${address}`;
     }
 
-    return `Nous sommes arriv\u00e9s au point de destination de ${passengerName}. La d\u00e9pose se confirme automatiquement.${address}`;
+    return `Nous sommes arriv\u00e9s au point de destination de ${passengerName}. Confirmez la d\u00e9pose dans l'application, une fois \u00e0 l'arr\u00eat.${address}`;
   }, []);
 
   // Arrival is announced by the GPS progress observer. Opening the stop manually

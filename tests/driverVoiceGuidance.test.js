@@ -24,4 +24,6 @@ test('opening a passenger stop manually cannot announce arrival; GPS announcemen
   assert.deepEqual(spoken, []); assert.equal(keys.size, 0);
   await voice.speakNavigationMessage(voice.buildWaypointSpeech(waypoint), { force: true });
   assert.equal(spoken.length, 1); assert.match(spoken[0], /destination de Passager fictif/);
+  assert.match(spoken[0], /Confirmez la dépose/);
+  assert.doesNotMatch(spoken[0], /automatiquement/);
 });

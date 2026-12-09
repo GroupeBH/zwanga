@@ -43,7 +43,7 @@ export function rideStageMessage(stage: ReturnType<typeof rideBookingStages>[num
     return 'Le véhicule est arrêté près de votre destination. Confirmez uniquement si vous êtes bien arrivé. Sans réponse, cette proposition ne termine pas la course.';
   }
   if (stage.readOnly && !['confirmed', 'disputed'].includes(status ?? '')) {
-    return 'Le conducteur confirme votre embarquement et votre arrivée. La détection automatique reste active.';
+    return stage.stage === 'pickup' ? 'En attente de votre embarquement.' : 'En attente de votre arrivée.';
   }
   if (stage.driverOnly && status !== 'confirmed' && status !== 'disputed' &&
       (entry?.state === 'received' || (!entry && own === 'confirm'))) {

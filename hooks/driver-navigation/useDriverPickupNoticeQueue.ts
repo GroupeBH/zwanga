@@ -24,6 +24,8 @@ export function useDriverPickupNoticeQueue(params: Params) {
   const publish = useCallback((notice: PickupNotice) => {
     const p = latest.current;
     if (!p.isScreenActive || !p.isMountedRef.current) return;
+    // A newer stage must also retire an older queued stage for this passenger.
+    pending.current.delete(notice.waypoint.booking.id);
     p.pickupNoticeRef.current = notice;
     p.setPickupNoticeCountdown(null);
     p.setPickupNotice(notice);
@@ -57,11 +59,20 @@ export function useDriverPickupNoticeQueue(params: Params) {
     const current = p.pickupNoticeRef.current;
     if (!p.pickupBypassConfirmationRef.current && (!current ||
       (current.waypoint.booking.id === event.bookingId && priority > PICKUP_NOTICE_PRIORITY[current.type]))) publish(notice);
-    else pending.current.set(event.bookingId!, notice);
+    else {
+      const queued = pending.current.get(event.bookingId!);
+      if (!queued || priority > PICKUP_NOTICE_PRIORITY[queued.type]) pending.current.set(event.bookingId!, notice);
+    }
   }, [eligible, publish]);
   useEffect(() => {
     const p = latest.current;
     for (const [id, notice] of pending.current) if (!eligible(notice)) pending.current.delete(id);
+    if (p.visibleBookings && p.pickupNotice && !eligible(p.pickupNotice)) {
+      p.pickupNoticeRef.current = null;
+      p.setPickupNotice(null);
+      p.setPickupNoticeCountdown(null);
+      return;
+    }
     if (!p.isScreenActive || p.pickupNotice || p.pickupBypassConfirmation) return;
     const next = pending.current.entries().next().value;
     if (next) { pending.current.delete(next[0]); publish(next[1]); }

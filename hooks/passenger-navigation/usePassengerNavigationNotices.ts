@@ -201,6 +201,7 @@ export function usePassengerNavigationNotices({
     // Keep the voice notice, but do not stack an informational modal over the payment sheet.
     if (!usesEarlyPayment) {
       showNotice({
+        dedupeKey: `passenger_near_destination:${event.bookingId}`,
         variant: 'info',
         icon: 'flag',
         title: 'Votre arrivée approche',

@@ -134,6 +134,7 @@ export function PassengerNavigationMap({
         coordinates={presentation.displayedRouteCoordinates}
         strokeColor={state.activeRouteSegment === 'route' ? Colors.primaryDark : 'rgba(255, 107, 53, 0.28)'}
         strokeWidth={state.activeRouteSegment === 'route' ? 6 : 3}
+        lineDashPattern={presentation.isRoadRouteAvailable ? undefined : [6, 6]}
         lineCap="round"
         lineJoin="round"
         tappable

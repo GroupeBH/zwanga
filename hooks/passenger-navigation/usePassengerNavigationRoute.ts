@@ -6,7 +6,7 @@ import {
 } from '../../features/passenger-navigation/navigationModel';
 import { TravelMode, useGetDirectionsMutation } from '@/store/api/googleMapsApi';
 import { calculatePolylineDistanceMeters, trimPolylineFromCurrentPosition } from '@/utils/navigation/routeProgress';
-import React, { useCallback, useRef } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import type { MapCoordinate } from '@/utils/tripCoordinates';
 
 interface Params {
@@ -49,7 +49,15 @@ export function usePassengerNavigationRoute({
   routeCoordinates,
 }: Params) {
   const currentScope = useRef({ passengerRouteSignature, isOnline, isScreenActive });
+  const displayedSignature = useRef<string | null>(null);
+  const lastAttempt = useRef<{ signature: string; at: number } | null>(null);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latestFetch = useRef<(() => Promise<void>) | null>(null);
   currentScope.current = { passengerRouteSignature, isOnline, isScreenActive };
+  useEffect(() => () => {
+    if (retryTimer.current !== null) clearTimeout(retryTimer.current);
+    retryTimer.current = null;
+  }, [passengerRouteSignature, isOnline, isScreenActive]);
   const fetchRoute = useCallback(async () => {
     if (!isOnline || !isScreenActive) return;
     if (currentScope.current.passengerRouteSignature !== passengerRouteSignature ||
@@ -58,6 +66,7 @@ export function usePassengerNavigationRoute({
     if (!hasPassengerPickedUp && (!isTripOngoing || !driverLocation)) return;
 
     const applyFallbackRoute = () => {
+      displayedSignature.current = passengerRouteSignature;
       const fallbackRoute = [routeOriginCoordinate, activePassengerDestination];
       const fallbackDistanceMeters = calculatePolylineDistanceMeters(fallbackRoute);
       setRouteCoordinates(fallbackRoute);
@@ -74,13 +83,26 @@ export function usePassengerNavigationRoute({
     
     // Éviter les appels trop fréquents (minimum 30 s entre les appels)
     const now = Date.now();
-    if (now - lastRouteFetchRef.current < 30000 && routeFetchedRef.current) return;
+    if (lastAttempt.current?.signature === passengerRouteSignature && now - lastAttempt.current.at < 30000) {
+      // A stationary driver may emit no new coordinate after resume. Coalesce a
+      // single deferred read rather than waiting forever or polling on each fix.
+      if (retryTimer.current === null) retryTimer.current = setTimeout(() => {
+        retryTimer.current = null;
+        void latestFetch.current?.();
+      }, Math.max(1, 30000 - (now - lastAttempt.current.at)));
+      return;
+    }
+    if (retryTimer.current !== null) clearTimeout(retryTimer.current);
+    retryTimer.current = null;
     const requestGuard = beginRouteRequest(passengerRouteSignature);
     if (!requestGuard) return;
     const isCurrent = () => isMountedRef.current && requestGuard.isCurrent() &&
       currentScope.current.passengerRouteSignature === passengerRouteSignature &&
       currentScope.current.isOnline && currentScope.current.isScreenActive;
     lastRouteFetchRef.current = now;
+    lastAttempt.current = { signature: passengerRouteSignature, at: now };
+    // A previous leg is never a valid fallback for a newly selected destination.
+    if (routeCoordinates.length >= 2 && displayedSignature.current !== passengerRouteSignature) applyFallbackRoute();
     
     setIsLoadingRoute(true);
     
@@ -148,6 +170,7 @@ export function usePassengerNavigationRoute({
           return;
         }
         
+        displayedSignature.current = passengerRouteSignature;
         routeFetchedRef.current = true;
       } else {
         applyFallbackRoute();
@@ -158,7 +181,7 @@ export function usePassengerNavigationRoute({
         '[PassengerNavigation] Route detaillee indisponible, utilisation du trace direct:',
         error?.data?.message || error?.message || 'Erreur inconnue',
       );
-      if (routeCoordinates.length < 2) {
+      if (routeCoordinates.length < 2 || displayedSignature.current !== passengerRouteSignature) {
         applyFallbackRoute();
       }
     } finally {
@@ -186,6 +209,7 @@ export function usePassengerNavigationRoute({
     setRouteCoordinates,
     setRouteInfo,
   ]);
+  latestFetch.current = fetchRoute;
 
   return {
     fetchRoute,

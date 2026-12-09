@@ -101,8 +101,9 @@ export function PassengerNavigationInfoCard({
       accessibilityLabel={`${duration ? `Environ ${duration}. ` : ''}${distance ? `${distance} restants.` : ''}`}>
       <Text style={compact.progressValue}>{duration ? `Environ ${duration}` : distance}</Text>
       {duration && distance && <Text style={compact.progressDetail}>· {distance} restants</Text>}
-      {!duration && <Text style={compact.progressDetail}>restants</Text>}
+      {!duration && <Text style={compact.progressDetail}>{presentation.isRoadRouteAvailable ? 'restants' : 'à vol d’oiseau'}</Text>}
     </View>}
+    {hasProgress && !presentation.isRoadRouteAvailable && <Text style={compact.caption}>Itinéraire indisponible · durée non estimée</Text>}
     <TouchableOpacity style={compact.summary} accessibilityRole="button" accessibilityLabel="Détails du trajet"
       accessibilityState={{ expanded }} onPress={() => setExpanded(value => !value)} activeOpacity={0.7}>
       <Ionicons name="flag-outline" size={18} color={Colors.primaryDark} />

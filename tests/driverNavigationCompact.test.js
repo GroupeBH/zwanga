@@ -270,5 +270,22 @@ test('the dock reads top-down: what is waiting, who is next, the action, then re
   assert.deepEqual(sequence(tree), ['DestinationChanges', 'RideWaiting', 'PaymentReminder', 'Recovery', 'PaymentNotice', 'GpsWarning']);
   assert.match(words(tree), /Passager test/, 'without the passenger row the payment reminder says whose it is');
   assert.equal(all(tree).find(node => node.type === 'Recovery').props.hideWhenCruising, true);
+  // After dropoff, the payment form gets the safe expanded budget; no instruction to drive on.
+  hidden = false;
+  foundation.data.driverId = 'driver';
+  foundation.data.trip = { id: 'trip', driverId: 'driver', tripRequestId: 'request', status: 'ongoing' };
+  foundation.exitActions = { navigateHomeSafely() {} };
+  foundation.data.bookings = [{ id: 'active', tripId: 'trip', status: 'completed', droppedOff: true,
+    paymentMode: 'cash', paymentAmount: 4000 }];
+  foundation.mapState.waypoints[0].completed = true;
+  tree = render();
+  assert.ok(all(tree).some(node => node.type === 'CashReceipt'));
+  assert.ok(!all(tree).some(node => node.type === 'Passengers'));
+  assert.ok(all(tree).some(node => node.type === 'Recovery'), 'confirmation history and contact stay accessible');
+  assert.match(words(tree), /Arrivée confirmée · règlement en attente/);
+  const { getDriverNavigationLayout } = loader()('features/driver-navigation/driverNavigationLayout.ts');
+  const screen = base['react-native'].useWindowDimensions();
+  const layout = getDriverNavigationLayout(screen.height, 24, 24, screen.fontScale);
+  assert.equal(flat(tree.props.style).maxHeight, layout.priorityPanelMaxHeight);
   hooks.unmount();
 });
