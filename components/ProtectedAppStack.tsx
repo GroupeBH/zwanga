@@ -36,6 +36,7 @@ export function ProtectedAppStack() {
         <Stack.Screen name="incoming-driver" options={{ presentation: 'card', animation: 'none' }} />
         <Stack.Screen name="driver-availability" />
         <Stack.Screen name="driver-demand-zones" />
+        <Stack.Screen name="booking/change-driver/[id]" />
         <Stack.Screen name="booking/navigate/[id]" />
         <Stack.Screen name="booking/payment" />
         <Stack.Screen name="bookings" />

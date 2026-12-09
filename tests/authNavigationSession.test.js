@@ -49,6 +49,7 @@ for (const platform of ['android', 'ios']) test(`every non-public app route is i
   assert.ok(protectedScreens.has('(tabs)'));
   assert.ok(protectedScreens.has('publish'));
   assert.ok(protectedScreens.has('request-create'));
+  assert.ok(protectedScreens.has('booking/change-driver/[id]'));
 
   const publicRoutes = new Set(['index', 'splash', 'onboarding', 'background-location-disclosure', 'auth-entry', 'auth', 'app-update']);
   assert.ok(children.some(child => child.type === Stack.Screen && child.props.name === 'app-update'));
