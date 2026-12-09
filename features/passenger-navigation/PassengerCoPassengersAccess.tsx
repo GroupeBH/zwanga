@@ -56,7 +56,7 @@ export function PassengerCoPassengersAccess({ trip, booking, active, blocked = f
 const s = StyleSheet.create({
   access: { alignItems: 'center', justifyContent: 'center', gap: 2, minHeight: 44, maxWidth: '38%', paddingHorizontal: 8, paddingVertical: 4 },
   accessText: { color: c.ink, fontSize: 12, fontWeight: '600', textAlign: 'center' },
-  tile: { flexBasis: '47%', flexGrow: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8,
+  tile: { width: '48%', flexBasis: 'auto', flexGrow: 0, flexShrink: 0, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8,
     borderRadius: 14, borderWidth: 1, borderColor: '#E9ECEF', backgroundColor: '#F8F9FA' },
   tileText: { flex: 1, minWidth: 0, color: c.text, fontSize: 13, lineHeight: 17, fontWeight: '700' },
   overlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(15,23,42,0.35)' },

@@ -9,6 +9,7 @@ const native = { View: 'View', Text: 'Text', ScrollView: 'Scroll', TextInput: 'I
   ActivityIndicator: 'Spinner', KeyboardAvoidingView: 'Keyboard', Platform: { OS: 'ios' },
   Keyboard: { dismiss() {} }, StyleSheet: { create: value => value, hairlineWidth: 1 } };
 const mocks = { 'react-native': native, '@expo/vector-icons': { Ionicons: 'Icon' }, 'expo-linking': { createURL: () => 'zwanga://payment' } };
+mocks['@/hooks/destination-change/useDestinationContinuation'] = { useDestinationContinuation: () => null };
 mocks['@/store/api/driverFinanceApi'] = { useBookingPaymentOptionsQuery: () => ({ currentData: {
   acceptedPaymentModes: ['cash', 'electronic', 'points'], availablePaymentModes: ['cash', 'electronic', 'points'], cashUnavailableReason: null,
 } }) };
@@ -27,8 +28,13 @@ test('one payment modal keeps the same content component from selection through 
   let canSwitch = false;
   let verification = { phase: 'idle', message: '' };
   let announcement;
+  let continuation = null, continuationRead, navigationParams;
+  const continueJourney = () => {};
   const done = () => {};
   const { PassengerArrivalPaymentCoordinator } = loader({ ...mocks, react: { ...React, ...hooks.react },
+    '@/hooks/destination-change/useDestinationContinuation': { useDestinationContinuation: (id, enabled) => {
+      continuationRead = { id, enabled }; return enabled ? continuation : null;
+    } },
     '@/components/PaymentModalAnnouncement': { PaymentModalAnnouncement: 'Announcement' },
     '@/hooks/arrival-payment/usePassengerCashDeclaration': { usePassengerCashDeclaration: () => ({ declare: noop, busy: false }) },
     'expo-web-browser': { maybeCompleteAuthSession: noop }, '@/components/forms/FormLayout': { FormModal: 'Modal' },
@@ -42,7 +48,9 @@ test('one payment modal keeps the same content component from selection through 
     '../hooks/arrival-payment/useTokenCashFallback': { useTokenCashFallback: () => ({ canSwitch, isWorking: false, run: noop }) },
     '../features/arrival-payment/ArrivalPaymentRecovery': { ArrivalPaymentRecovery: 'Recovery' },
     '../hooks/arrival-payment/useArrivalPaymentSubmission': { useArrivalPaymentSubmission: () => ({ handlePayment: noop, isSubmitting: submitting }) },
-    '../hooks/arrival-payment/useArrivalPaymentNavigation': { useArrivalPaymentNavigation: () => ({ handleDismissSummary: done }) },
+    '../hooks/arrival-payment/useArrivalPaymentNavigation': { useArrivalPaymentNavigation: params => {
+      navigationParams = params; return { handleDismissSummary: done, handleContinueJourney: continueJourney };
+    } },
     '../features/arrival-payment/ArrivalPaymentFields': { ArrivalPaymentFields: 'Fields' },
     '../features/arrival-payment/ArrivalPaymentActions': { ArrivalPaymentActions: 'Actions' },
     '@/components/trip/PassengerInterruptionChoice': { PassengerInterruptionChoice: 'Interruption' },
@@ -92,12 +100,18 @@ test('one payment modal keeps the same content component from selection through 
   assert.equal(find(tree, 'Fields').props.completionSummary.paymentReference, 'REF-TEST');
   assert.match(announcement.message.text, /Paiement de 3\s000 francs congolais confirmé/);
   assert.equal(find(tree, 'Actions').props.onDone, done); assert.equal(find(tree, 'Modal').props.onRequestClose, done);
+  continuation = { bookingId: 'booking', status: 'rejected' }; tree = render();
+  assert.deepEqual(continuationRead, { id: 'booking', enabled: true });
+  assert.equal(navigationParams.continuationBookingId, 'booking');
+  assert.equal(find(tree, 'Actions').props.onContinueJourney, continueJourney);
   state.completionSummary = { bookingId: 'booking', mode: 'cash', amount: 3000, currency: 'CDF', cashInstructions: true };
   state.arrivalBooking = { ...booking, paymentMode: 'cash', paymentStatus: 'not_required' };
   state.paymentAlreadySucceeded = false;
   assert.equal(find(render(), 'Modal').props.onRequestClose, state.deferPayment, 'back/close never declares cash paid');
+  assert.equal(continuationRead.enabled, false); assert.equal(navigationParams.continuationBookingId, undefined);
   state.completionSummary = null;
   state.isPaymentDeferred = true; assert.equal(find(render(), 'Modal').props.visible, false);
+  assert.equal(continuationRead.enabled, false);
   assert.equal(announcement.visible, false);
   state.isPaymentDeferred = false; state.isBeforeArrival = true; state.paymentAlreadySucceeded = false;
   tree = render(); assert.equal(find(tree, 'Actions').props.closeLabel, 'Payer à l’arrivée');

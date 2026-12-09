@@ -49,7 +49,7 @@ export function HomeRequestScreen({ form, navigation }: Props) {
         accessibilityRole="button" accessibilityLabel="Retour à l’accueil" accessibilityState={{ disabled: flow.locked }}>
         <Ionicons name="chevron-back" size={24} color={ACTION_COLORS.blue} />
       </TouchableOpacity>
-      <Text style={s.title}>Votre commande</Text>
+      <Text style={s.title}>{form.isDestinationRecovery ? 'Votre nouvelle course' : 'Votre commande'}</Text>
     </View>
     <KeyboardAvoidingView style={s.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView ref={navigation.scrollRef} style={s.flex} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
@@ -61,13 +61,15 @@ export function HomeRequestScreen({ form, navigation }: Props) {
             const title = target === 'departure' ? 'Départ' : 'Arrivée';
             const required = requiresRequestReference(address, target === 'departure' ? form.departureLocation : form.arrivalLocation);
             return <View key={target}><TouchableOpacity style={s.location} onPress={() => flow.openPicker(target)}
-              disabled={flow.locked} accessibilityRole="button" accessibilityLabel={`${title} : ${address || 'Votre position'}. Modifier`}>
+              disabled={flow.locked || (form.isDestinationRecovery && target === 'arrival')} accessibilityRole="button"
+              accessibilityState={{ disabled: flow.locked || (form.isDestinationRecovery && target === 'arrival') }}
+              accessibilityLabel={`${title} : ${address || 'Votre position'}${form.isDestinationRecovery && target === 'arrival' ? '' : '. Modifier'}`}>
               <Ionicons name={target === 'departure' ? 'locate-outline' : 'location-outline'} size={20}
                 color={target === 'departure' ? ACTION_COLORS.blue : ACTION_COLORS.orange} />
               <View style={s.locationCopy}><Text style={s.label}>{title}</Text>
                 <Text style={s.locationText} numberOfLines={2}>{address || 'Recherche de votre position…'}</Text>
               </View>
-              <Ionicons name="pencil-outline" size={16} color={Colors.gray[600]} />
+              {!(form.isDestinationRecovery && target === 'arrival') && <Ionicons name="pencil-outline" size={16} color={Colors.gray[600]} />}
             </TouchableOpacity>
               {required && <RequestReferenceField target={target} required disabled={flow.locked}
                 value={target === 'departure' ? form.departureReference : form.arrivalReference}
@@ -91,6 +93,7 @@ export function HomeRequestScreen({ form, navigation }: Props) {
             enabled={form.isScreenActive} height={Math.max(120, Math.min(180, height * (fontScale > 1.2 ? 0.18 : 0.21)))} />}
         </View>}
         <View style={s.content}>
+          {form.isDestinationRecovery && <Text style={s.summary}>Départ maintenant, depuis votre position. Nouveau prix, ancien conducteur exclu. Tout solde de la première course reste dû.</Text>}
           <DirectDriverNotice prefill={form.directDriverPrefill} driver={form.targetDriver} disabled={flow.locked} />
           <HomeRequestChoices form={form} />
           {ready ? <RequestBudgetFields {...form} compact section="price" />

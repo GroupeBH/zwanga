@@ -74,8 +74,8 @@ export function RideActionTile({ icon, label, onPress, disabled, busy, danger, a
 
 /** Shared by the actions that keep their own component (sharing, other passengers). */
 export const rideTileStyles = StyleSheet.create({
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  tile: { flexBasis: '47%', flexGrow: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8,
+  grid: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start', alignContent: 'flex-start', gap: 8 },
+  tile: { width: '48%', flexBasis: 'auto', flexGrow: 0, flexShrink: 0, minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8,
     borderRadius: 14, borderWidth: 1, borderColor: Colors.gray[200], backgroundColor: Colors.gray[50] },
   label: { flex: 1, minWidth: 0, color: Colors.gray[900], fontSize: 13, lineHeight: 17, fontWeight: '700' },
 });

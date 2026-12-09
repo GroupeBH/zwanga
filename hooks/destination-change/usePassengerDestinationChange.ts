@@ -33,7 +33,7 @@ interface Params {
 export function usePassengerDestinationChange({ booking, trip, active, refetchBooking, refetchTrip }: Params) {
   const bookingId = booking?.id ?? '';
   const eligible = canRequestDestinationChange(booking, trip);
-  const watching = trip?.status === 'ongoing' && isOnboardBooking(booking);
+  const watching = (trip?.status === 'ongoing' && isOnboardBooking(booking)) || booking?.status === 'completed';
   const enabled = useDisplayReadsEnabled(active && Boolean(bookingId) && watching);
   const [pollMs, setPollMs] = useState(0);
   const status = useGetBookingDestinationChangeQuery(bookingId, displayReadOptions(enabled, pollMs));
@@ -163,6 +163,7 @@ export function usePassengerDestinationChange({ booking, trip, active, refetchBo
     statusUnavailable: eligible && enabled && status.isError,
     retryStatus: refetchStatus,
     view, now, busy,
+    rejectedChange: change?.status === 'rejected' ? change : null,
     pickerVisible, openPicker, closePicker, selectDestination,
     draft, requote, closeDraft, confirm,
     cancelRequest, cancelError, dismissResult,

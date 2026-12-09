@@ -57,8 +57,8 @@ export const BookingListCard = React.memo(function BookingListCard({
         avatarName={trip ? driverName : undefined}
         avatarUri={trip?.driverAvatar?.trim() || trip?.driver?.profilePicture}
         secondary={trip ? driverName : undefined}
-        accessibilityLabel="Voir le trajet réservé"
-        onPress={() => router.push(`/trip/${booking.tripId}`)}
+        accessibilityLabel={booking.status === 'completed' ? 'Voir ma course terminée' : 'Voir le trajet réservé'}
+        onPress={() => router.push(booking.status === 'completed' ? `/booking/navigate/${booking.id}` : `/trip/${booking.tripId}`)}
       />
       {accepted && pickupSync && <Text style={styles.notice}>Prise en charge détectée. Synchronisation en cours.</Text>}
       {accepted && arrivalSync && <Text style={styles.notice}>Arrivée détectée. Finalisation en cours.</Text>}

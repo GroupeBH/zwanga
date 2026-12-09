@@ -113,6 +113,7 @@ export const {
   useConfirmDropoffByPassengerMutation,
   useRequestPassengerTripInterruptionMutation,
   useGetPassengerInterruptionFarePreviewQuery,
+  useLazyGetPassengerInterruptionFarePreviewQuery,
   useCancelPassengerTripInterruptionMutation,
   useConfirmPassengerTripInterruptionMutation,
   useRejectPassengerTripInterruptionMutation,
