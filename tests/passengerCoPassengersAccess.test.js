@@ -141,7 +141,8 @@ test('as a tile of the ride panel the access keeps its name, guards and on-deman
   const access = props => nodes(m.render({ tile: true, ...props })).find(n => n.props.accessibilityLabel === 'Autres passagers');
   const flat = style => Object.assign({}, ...[style].flat(Infinity).filter(Boolean));
   assert.equal(words(access()).trim(), 'Autres passagers', 'the tile says what it opens in full');
-  assert.equal(flat(access().props.style).flexBasis, '47%'); assert.ok(flat(access().props.style).minHeight >= 48);
+  assert.equal(flat(access().props.style).width, '48%'); assert.equal(flat(access().props.style).flexBasis, 'auto');
+  assert.equal(flat(access().props.style).flexGrow, 0); assert.ok(flat(access().props.style).minHeight >= 48);
   assert.equal(m.calls.at(-1).options.skip, true, 'nothing is read before the passenger asks');
   assert.equal(access({ blocked: true }).props.disabled, true);
   assert.equal(access({ active: false }).props.disabled, true);

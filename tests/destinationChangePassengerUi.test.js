@@ -29,6 +29,7 @@ function fixture() {
     cancelError: null, ...Object.fromEntries(['retryStatus', 'openPicker', 'closePicker', 'selectDestination', 'requote', 'closeDraft', 'confirm',
       'cancelRequest', 'dismissResult'].map(name => [name, (...args) => { calls.push([name, ...args]); }])) };
   const { PassengerDestinationChange } = loader({ 'react-native': native, '@expo/vector-icons': { Ionicons: 'Icon' },
+    'expo-router': { useRouter: () => ({ push: (...args) => calls.push(['navigate', ...args]) }) },
     '@/components/LocationPickerModal': { __esModule: true, default: 'Picker' },
     '@/features/navigation/RideModal': { RideModal: 'Modal' },
   })('features/destination-change/PassengerDestinationChange.tsx');
@@ -149,7 +150,7 @@ test('waiting for the driver shows what was asked, a countdown and a cancellatio
   assert.deepEqual(f.calls.at(-1), ['dismissResult']);
 });
 
-test('the passenger ride screen mounts the feature only while the trip is ongoing, with live data', () => {
+test('the passenger ride screen preserves the recovery entry after dropoff, with live data', () => {
   const hooks = hookHarness();
   const destination = { canRequest: true, openPicker() {} };
   const { PassengerNavigationInfoCard } = loader({ ...passengerPanelMocks(destination), react: { ...React, ...hooks.react },
@@ -180,6 +181,7 @@ test('the passenger ride screen mounts the feature only while the trip is ongoin
     assert.equal(mounted(patch).props.model.params.active, false);
   }
   assert.equal(mounted({ trip: { id: 't', status: 'upcoming' } }), undefined, 'only while the trip is ongoing');
+  assert.ok(mounted({ trip: { id: 't', status: 'completed' }, booking: { ...data.booking, status: 'completed' } }), 'can resume the recovery after settling the previous ride');
   assert.equal(tile({ trip: { id: 't', status: 'upcoming' } }), undefined);
   destination.canRequest = false;
   assert.equal(tile({}), undefined, 'hidden when the server would refuse it');

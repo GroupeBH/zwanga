@@ -10,6 +10,7 @@ import type { Booking } from '@/types';
 import type { Router } from 'expo-router';
 
 interface Params {
+  continuationBookingId?: string;
   declareCashPayment: (bookingId: string, amount: number, currency: string) => Promise<Booking>;
   completionSummary: PaymentCompletionSummary | null;
   acknowledgeBooking: (bookingId: string, beforeArrival?: boolean, cashReceivedAt?: string) => void;
@@ -25,6 +26,7 @@ interface Params {
 }
 
 export function useArrivalPaymentNavigation({
+  continuationBookingId,
   declareCashPayment,
   completionSummary,
   acknowledgeBooking,
@@ -38,7 +40,7 @@ export function useArrivalPaymentNavigation({
   setPaymentError,
   openCardPaymentUrl,
 }: Params) {
-  const pendingNavigation = useRef<{ kind: 'invoice'; id: string | null } | { kind: 'rating'; id: string } | null>(null);
+  const pendingNavigation = useRef<{ kind: 'invoice'; id: string | null } | { kind: 'rating' | 'destination_recovery'; id: string } | null>(null);
   const declaring = useRef(false);
   useEffect(() => () => { pendingNavigation.current = null; }, []);
   const handleDismissSummary = useCallback(async () => {
@@ -79,6 +81,7 @@ export function useArrivalPaymentNavigation({
     try {
       if (!isSessionCurrent()) return;
       if (target.kind === 'rating') router.push({ pathname: '/rate/[id]', params: { id: target.id } });
+      else if (target.kind === 'destination_recovery') router.push({ pathname: '/booking/change-driver/[id]', params: { id: target.id } });
       else navigateToInvoice(target.id);
     } finally { setIsClosingForNavigation(false); }
   }, [isSessionCurrent, navigateToInvoice, router, setIsClosingForNavigation]);
@@ -102,6 +105,15 @@ export function useArrivalPaymentNavigation({
     acknowledgeBooking(completionSummary.bookingId, false, completionSummary.cashReceivedAt);
     setCompletionSummary(null);
   }, [acknowledgeBooking, completionSummary, isSessionCurrent, setCompletionSummary, setIsClosingForNavigation]);
+
+  const handleContinueJourney = useCallback(() => {
+    if (!completionSummary || continuationBookingId !== completionSummary.bookingId || completionSummary.beforeArrival ||
+        completionSummary.cashInstructions || isBusy || declaring.current || pendingNavigation.current || !isSessionCurrent()) return;
+    pendingNavigation.current = { kind: 'destination_recovery', id: completionSummary.bookingId };
+    setIsClosingForNavigation(true);
+    acknowledgeBooking(completionSummary.bookingId, false, completionSummary.cashReceivedAt);
+    setCompletionSummary(null);
+  }, [acknowledgeBooking, completionSummary, continuationBookingId, isBusy, isSessionCurrent, setCompletionSummary, setIsClosingForNavigation]);
 
   const handleResumeCardPayment = useCallback(async () => {
     if (
@@ -136,6 +148,7 @@ export function useArrivalPaymentNavigation({
     handleDismissSummary,
     handleOpenInvoice,
     handleRateDriver,
+    handleContinueJourney,
     handleResumeCardPayment,
   };
 }

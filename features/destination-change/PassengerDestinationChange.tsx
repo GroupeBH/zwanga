@@ -4,6 +4,7 @@ import type { usePassengerDestinationChange } from '@/hooks/destination-change/u
 import type { Booking, Trip } from '@/types';
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
+import { useRouter, type Href } from 'expo-router';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { DestinationChangeQuoteSheet } from './DestinationChangeQuoteSheet';
 import { formatCountdown, formatFare } from './destinationChangeModel';
@@ -22,6 +23,7 @@ interface Props {
  * and the price confirmation. Nothing is laid out while there is nothing to say.
  */
 export function PassengerDestinationChange({ model, booking, trip, active, bottomInset }: Props) {
+  const router = useRouter();
   const { view } = model;
   const destination = booking.passengerDestinationCoordinates ? {
     ...booking.passengerDestinationCoordinates,
@@ -30,6 +32,13 @@ export function PassengerDestinationChange({ model, booking, trip, active, botto
   } : null;
   const cancelling = model.busy === 'cancel';
   return <>
+    {model.rejectedChange && <TouchableOpacity accessibilityRole="button" disabled={!active}
+      style={styles.recovery} onPress={() => router.push({ pathname: '/booking/change-driver/[id]', params: { id: booking.id } } as Href)}>
+      <Ionicons name="swap-horizontal-outline" size={22} color={Colors.primaryDark} />
+      <View style={styles.copy}><Text style={styles.linkText}>{booking.status === 'completed' ? 'Reprendre vers ma destination' : 'Changer de conducteur'}</Text>
+        <Text style={styles.text}>Continuer vers {model.rejectedChange.proposedDestination}</Text></View>
+      <Ionicons name="chevron-forward" size={18} color={Colors.primaryDark} />
+    </TouchableOpacity>}
   {(view.kind !== 'none' || model.statusUnavailable) && <View testID="passenger-destination-change" style={styles.container}>
     {view.kind === 'result' && <View style={[styles.card, view.tone === 'success' ? styles.success : styles.warning]} accessibilityLiveRegion="polite">
       <Ionicons name={view.tone === 'success' ? 'checkmark-circle-outline' : 'alert-circle-outline'} size={22}
@@ -81,6 +90,7 @@ export function PassengerDestinationChange({ model, booking, trip, active, botto
 }
 
 const styles = StyleSheet.create({
+  recovery: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, marginBottom: 8, borderRadius: 14, backgroundColor: Colors.primary + '12', minHeight: 50 },
   container: { gap: 8 },
   card: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, padding: 10, borderRadius: 14, borderWidth: 1 },
   pending: { borderColor: Colors.warning + '44', backgroundColor: Colors.warning + '12' },

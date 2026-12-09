@@ -35,7 +35,7 @@ const styles = StyleSheet.create({
   compact: { paddingVertical: 10, minHeight: 44 },
   inline: { paddingHorizontal: 10, gap: 6, flexShrink: 0 },
   inlineCopy: { flex: undefined, flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
-  tile: { flexBasis: '47%', flexGrow: 1, flexShrink: 1, minHeight: 48, gap: 8, paddingHorizontal: 12, paddingVertical: 8,
+  tile: { width: '48%', flexBasis: 'auto', flexGrow: 0, flexShrink: 0, minHeight: 48, gap: 8, paddingHorizontal: 12, paddingVertical: 8,
     borderWidth: 1, borderColor: Colors.gray[200], backgroundColor: Colors.gray[50] },
   tileTitle: { color: Colors.gray[900], fontSize: 13, lineHeight: 17 },
   copy: { flex: 1, minWidth: 0 }, title: { color: Colors.primary, fontSize: 15, fontWeight: '700' },

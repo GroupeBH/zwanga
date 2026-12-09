@@ -75,7 +75,7 @@ export function PassengerNavigationInfoCard({
   if (!booking) return null;
   const awaitingPickup = isAwaitingPassengerPickup(booking, trip);
   const ongoing = trip.status === 'ongoing';
-  const arrived = Boolean(booking.droppedOff || booking.droppedOffConfirmedByPassenger);
+  const arrived = Boolean(booking.status === 'completed' || booking.droppedOff || booking.droppedOffConfirmedByPassenger);
   const { displayedRouteDistance: distance, displayedRouteDuration: duration } = presentation;
   const hasProgress = !awaitingPickup && !arrived && Boolean(distance || duration);
   const farFromDestination = Boolean(booking.pickedUp && typeof presentation.remainingDistanceMeters === 'number' &&
@@ -94,7 +94,7 @@ export function PassengerNavigationInfoCard({
   // Where the ride stands: time and distance left first, then the destination and, on demand, the route details.
   const summary = <View key="summary">
     {booking.pickedUp && <Text style={compact.caption} accessibilityLiveRegion="polite">
-      {booking.droppedOff ? 'Vous êtes arrivé' : booking.droppedOffConfirmedByPassenger
+      {arrived && booking.interruptionFareLocked ? 'Votre arrêt est confirmé' : booking.droppedOff ? 'Vous êtes arrivé' : booking.droppedOffConfirmedByPassenger || booking.status === 'completed'
         ? 'Votre arrivée est enregistrée' : 'En route vers votre destination'}
     </Text>}
     {hasProgress && <View style={compact.progress} accessible
@@ -150,8 +150,8 @@ export function PassengerNavigationInfoCard({
 
   // What costs money or awaits an answer comes before the ordinary actions, never below the fold.
   const urgent = <View key="urgent" style={compact.block}>
-    {ongoing && <PassengerRideWaitingStatus model={waiting} />}
-    {ongoing && <PassengerDestinationChange model={destination} booking={booking} trip={trip} bottomInset={data.insets.bottom} active={live} />}
+    {ongoing && !arrived && <PassengerRideWaitingStatus model={waiting} />}
+    {(ongoing || booking.status === 'completed') && <PassengerDestinationChange model={destination} booking={booking} trip={trip} bottomInset={data.insets.bottom} active={live} />}
     {/* This choice must remain reachable after the server pauses the trip. */}
     <PausedPassengerRideNotice booking={booking} />
     {ongoing && pendingDriverInterruption && (
@@ -229,15 +229,15 @@ export function PassengerNavigationInfoCard({
 
   // Secondary actions: equal tiles with a full label, never a stack of buttons competing with the confirmation.
   const actions = <View key="actions" style={compact.actions} onLayout={event => { actionsTop.current = event.nativeEvent.layout.y; }}>
-    {ongoing && <PassengerRideWaitingActions model={waiting} />}
+    {ongoing && !arrived && <PassengerRideWaitingActions model={waiting} />}
     <View style={rideTileStyles.grid}>
-      {ongoing && waiting.canRequest && !formOpen && <RideActionTile icon="pause-circle-outline" label="Faire un arrêt"
+      {ongoing && !arrived && waiting.canRequest && !formOpen && <RideActionTile icon="pause-circle-outline" label="Faire un arrêt"
         accessibilityLabel="Demander un arrêt temporaire" onPress={waiting.openRequest}
         accessibilityHint="Le véhicule s’arrête et vous attend. Les conditions sont affichées avant l’envoi." />}
-      {ongoing && destination.canRequest && <RideActionTile icon="swap-horizontal-outline" label="Changer de destination"
+      {ongoing && !arrived && destination.canRequest && <RideActionTile icon="swap-horizontal-outline" label="Changer de destination"
         accessibilityLabel="Modifier ma destination" onPress={destination.openPicker}
         accessibilityHint="Choisir un nouveau lieu et voir le nouveau prix avant de confirmer." />}
-      {ongoing && interruption.canRequestPassengerInterruption && <RideActionTile danger icon="walk-outline"
+      {ongoing && !arrived && interruption.canRequestPassengerInterruption && <RideActionTile danger icon="walk-outline"
         label={data.isRequestingPassengerInterruption ? 'Envoi…' : 'Descendre ici'} accessibilityLabel="Je veux descendre ici"
         accessibilityHint="Demande au conducteur d’arrêter votre course ici. Une confirmation est demandée avant l’envoi."
         busy={data.isRequestingPassengerInterruption} disabled={data.isRequestingPassengerInterruption}
@@ -273,7 +273,7 @@ export function PassengerNavigationInfoCard({
       {awaitingPickup ? [headline, urgent, driverCard, confirmation, actions, summary, payment]
         : [summary, urgent, confirmation, actions, payment]}
 
-      {trip.status !== 'ongoing' && !headline && (
+      {trip.status !== 'ongoing' && !arrived && !headline && (
         <View style={styles.notStartedBadge}>
           <Ionicons name="time" size={20} color={Colors.secondary} />
           <Text style={styles.notStartedText}>

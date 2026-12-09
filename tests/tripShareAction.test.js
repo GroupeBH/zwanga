@@ -33,7 +33,8 @@ test('as a tile of the ride panel, share keeps its guard and accessible name wit
   const style = node => Object.assign({}, ...node.props.style.flat(Infinity).filter(Boolean));
   let tree = render();
   assert.equal(text(tree), 'Partager le trajet'); assert.equal(tree.props.accessibilityLabel, 'Partager mon trajet');
-  assert.equal(style(tree).flexBasis, '47%'); assert.ok(style(tree).minHeight >= 48);
+  assert.equal(style(tree).width, '48%'); assert.equal(style(tree).flexBasis, 'auto');
+  assert.equal(style(tree).flexGrow, 0); assert.ok(style(tree).minHeight >= 48);
   assert.equal(tree.props.children.filter(Boolean).length, 2, 'an icon and a label: no hint, no chevron');
   tree.props.onPress(); tree.props.onPress(); tree = render();
   assert.equal(calls, 1); assert.equal(tree.props.disabled, true); assert.equal(text(tree), 'En cours…');

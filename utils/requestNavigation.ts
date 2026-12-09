@@ -3,6 +3,7 @@ import type { TripRequestVehicleType } from '@/types';
 import { getPickerCoordinate, type MapLocationSelection } from '@/features/location-picker/locationPickerModel';
 
 type TripRequestCreateParams = {
+  destinationRecoveryId?: string;
   entry?: 'home';
   arrival?: string;
   departure?: string;
@@ -22,6 +23,7 @@ export function getTripRequestCreateHref(params?: TripRequestCreateParams): Href
   const destination = params?.arrivalLocation;
   const destinationPoint = destination && getPickerCoordinate(destination.latitude, destination.longitude);
   const cleanParams = {
+    ...(params?.destinationRecoveryId ? { destinationRecoveryId: params.destinationRecoveryId } : {}),
     ...(params?.entry === 'home' ? { entry: 'home' } : {}),
     ...(params?.chooseSchedule ? { chooseSchedule: '1' } : {}),
     ...(params?.departure?.trim() ? { departure: params.departure.trim() } : {}),

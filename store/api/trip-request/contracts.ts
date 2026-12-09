@@ -8,6 +8,8 @@ export interface TripRequestPassengerContact {
 }
 
 export type CreateTripRequestPayload = {
+  destinationRecoveryId?: string;
+  pickupObservedAt?: string;
   targetDriverId?: string;
   immediateDispatch?: boolean;
   departureLocation: string;

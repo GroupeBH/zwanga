@@ -11,7 +11,7 @@ import { useGeocodeMutation } from '@/store/api/googleMapsApi';
 import { useGetFavoriteLocationsQuery } from '@/store/api/userApi';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { startTransition, useRef, useState } from 'react';
+import { startTransition, useEffect, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRequestDraft } from './useRequestDraft';
 import { useRequestSchedule } from './useRequestSchedule';
@@ -30,6 +30,7 @@ export function useRequestTripController() {
   const router = useRouter();
 
   const requestParams = useLocalSearchParams<{
+    destinationRecoveryId?: string;
     entry?: string;
     chooseSchedule?: string;
     arrival?: string;
@@ -47,6 +48,13 @@ export function useRequestTripController() {
     departureReference?: string;
     arrivalReference?: string;
   }>();
+  const recoveryPrefilled = useRef('');
+  const { setTimePreset, setHasChosenDepartureTime, setTargetDriver } = draft;
+  useEffect(() => {
+    if (!requestParams.destinationRecoveryId || recoveryPrefilled.current === requestParams.destinationRecoveryId) return;
+    recoveryPrefilled.current = requestParams.destinationRecoveryId;
+    setTimePreset('now'); setHasChosenDepartureTime(true); setTargetDriver(null);
+  }, [requestParams.destinationRecoveryId, setTimePreset, setHasChosenDepartureTime, setTargetDriver]);
   const directDriverPrefill = useDirectDriverPrefill(requestParams.targetDriverId, requestParams.targetVehicleType, isScreenActive, draft);
 
   const insets = useSafeAreaInsets();
@@ -217,6 +225,8 @@ export function useRequestTripController() {
     goToRequestSuccessDetail,
     goHomeAfterRequestSuccess
   } = useRequestSubmission({
+    destinationRecoveryId: requestParams.destinationRecoveryId,
+    getCurrentLocation,
     targetDriver: draft.targetDriver,
     setTargetDriver: draft.setTargetDriver,
     arrivalLocation: draft.arrivalLocation,
@@ -277,6 +287,7 @@ export function useRequestTripController() {
       : 'send';
 
   return {
+    isDestinationRecovery: Boolean(requestParams.destinationRecoveryId),
     getCurrentLocation,
     isHomeEntry: requestParams.entry === 'home',
     isScreenActive,

@@ -51,7 +51,7 @@ test('status notice labels the last server snapshot and provides retry without f
   assert.equal(nodes(loading).find(node => node.type === 'Button').props.disabled, true);
 });
 
-test('without a matching server profile the screen renders neither badges nor onboarding actions', () => {
+function profileScreenFixture() {
   const profile = { isProfileDataLoading: false, isProfileStatusKnown: false, insets: {},
     vehicleModalCopy: {}, vehicleModalVisible: false, hasVehicle: false };
   const childNames = ['ProfileHeader', 'ProfileStatusNotice', 'ProfileDashboard', 'ProfileDocumentsCard',
@@ -71,6 +71,11 @@ test('without a matching server profile the screen renders neither badges nor on
     assert.equal(scope.type, 'Scope'); assert.equal(scope.props.active, true);
     return scope.props.children.type(scope.props.children.props);
   };
+  return { profile, render };
+}
+
+test('without a matching server profile the screen renders neither badges nor onboarding actions', () => {
+  const { profile, render } = profileScreenFixture();
   const tree = nodes(render());
   assert.ok(tree.some(node => node.type === 'ProfileStatusNotice' && node.props.hasSnapshot === false));
   assert.ok(!tree.some(node => ['ProfileHeader', 'ProfileDashboard', 'ProfileProCard'].includes(node.type)));
@@ -78,6 +83,21 @@ test('without a matching server profile the screen renders neither badges nor on
   const loading = nodes(render());
   assert.ok(loading.some(node => node.type === 'Spinner'));
   assert.ok(!loading.some(node => node.type === 'ProfileHeader'));
+});
+
+test('loaded profiles keep the dashboard and menu without promoting the professional card', () => {
+  const { profile, render } = profileScreenFixture();
+  profile.isProfileStatusKnown = true;
+  profile.isProfileStatusAvailable = true;
+  for (const isDriver of [true, false]) {
+    profile.isDriver = isDriver;
+    const screen = render(), tree = nodes(screen);
+    assert.doesNotMatch(text(screen), /Ma carte professionnelle|Chauffeur · préparée par Zwanga/);
+    assert.ok(!tree.some(node => node.props.accessibilityLabel === 'Consulter ma carte professionnelle'));
+    for (const type of ['ProfileHeader', 'ProfileDashboard', 'ProfileMenu', 'ProfileDocumentsCard']) {
+      assert.ok(tree.some(node => node.type === type), `${type} remains available`);
+    }
+  }
 });
 
 test('controller never labels an existing driver as becoming a driver and retry does not mutate the account', async () => {

@@ -20,8 +20,12 @@ import { useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import { useRequestDraft } from './useRequestDraft';
 import type { useRequestSchedule } from './useRequestSchedule';
+import type { LocationObject } from 'expo-location';
+import { freshRecoveryPosition } from '@/features/destination-change/destinationRecoveryModel';
 
 type Props = Pick<ReturnType<typeof useRequestDraft>, 'arrivalLocation' | 'departureLocation' | 'timePreset' | 'hasChosenDepartureTime' | 'setDepartureDateMin' | 'setFlexibilityMinutes' | 'description' | 'departureReference' | 'arrivalReference' | 'hasSpecifiedNumberOfSeats' | 'numberOfSeats' | 'selectedVehicleType' | 'selectedVehicleTypes' | 'requestPaymentMode'> & {
+  destinationRecoveryId?: string;
+  getCurrentLocation?: () => Promise<LocationObject | null>;
   departureAddress: string; arrivalAddress: string; hasDepartureAddress: boolean; hasArrivalAddress: boolean;
   canSubmitRequestDetails: boolean; budgetValue: number; selectedVehicleOptionUnavailable: boolean;
   targetDriver?: ReturnType<typeof useRequestDraft>['targetDriver'];
@@ -32,6 +36,7 @@ type Props = Pick<ReturnType<typeof useRequestDraft>, 'arrivalLocation' | 'depar
 };
 
 export function useRequestSubmission({
+  destinationRecoveryId, getCurrentLocation,
   targetDriver,
   setTargetDriver,
   arrivalLocation,
@@ -73,7 +78,7 @@ export function useRequestSubmission({
     return () => { scope.mounted = false; };
   }, []);
   const current = () => lifetime.current.mounted && !leaving.current && lifetime.current.version === getTokenSessionVersion();
-  const choiceFingerprint = JSON.stringify([targetDriver?.id, departureLocation, arrivalLocation,
+  const choiceFingerprint = JSON.stringify([destinationRecoveryId, targetDriver?.id, departureLocation, arrivalLocation,
     departureAddress, arrivalAddress, departureReference, arrivalReference, timePreset,
     timePreset === 'custom' ? getCurrentDepartureWindow() : null, selectedVehicleTypes,
     numberOfSeats, hasSpecifiedNumberOfSeats, budgetValue, requestPaymentMode, description]);
@@ -192,7 +197,7 @@ export function useRequestSubmission({
     setSubmissionRecoveryMessage(null);
     setRequestSentWithoutDetail(false);
 
-    const departureWindow = getCurrentDepartureWindow();
+    let departureWindow = getCurrentDepartureWindow();
     if (timePreset !== 'custom') {
       setDepartureDateMin(departureWindow.min);
       setFlexibilityMinutes(departureWindow.flex);
@@ -262,8 +267,26 @@ export function useRequestSubmission({
       pendingAttempt.current!.arrival = shared.arrivalAddress.trim().toLowerCase();
       const departureCoordinates = getLocationCoordinates(departureLocation);
       const arrivalCoordinates = getLocationCoordinates(arrivalLocation);
+      let pickupObservedAt: string | undefined;
+      if (destinationRecoveryId) {
+        if (timePreset !== 'now' || requestedDriver) throw new Error('Pour cette reprise, choisissez Maintenant et recherchez un autre conducteur sans le cibler.');
+        const position = freshRecoveryPosition(await getCurrentLocation?.() ?? null);
+        if (!current()) return;
+        // A stale manual pickup must not silently replace where the passenger is now.
+        if (!departureCoordinates || Math.hypot(
+          (departureCoordinates[0] - position.coordinates.longitude) * Math.cos(position.coordinates.latitude * Math.PI / 180),
+          departureCoordinates[1] - position.coordinates.latitude) * 111_195 > 100)
+          throw new Error('Vous avez changé de position. Actualisez le départ avec Ma position avant de commander.');
+        departureCoordinates[0] = position.coordinates.longitude;
+        departureCoordinates[1] = position.coordinates.latitude;
+        pickupObservedAt = position.observedAt;
+        departureWindow = getCurrentDepartureWindow();
+        pendingAttempt.current!.departureDateMin = departureWindow.min.toISOString();
+        pendingAttempt.current!.departureDateMax = departureWindow.max.toISOString();
+      }
       const requestNotes = description.trim();
       const createdRequest = await createTripRequest({
+        ...(destinationRecoveryId ? { destinationRecoveryId, pickupObservedAt } : {}),
         ...(requestedDriver ? { targetDriverId: requestedDriver.id } : {}),
         departureLocation: shared.departureAddress,
         departureReference: departureReference.trim() || undefined,

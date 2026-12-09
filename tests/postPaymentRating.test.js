@@ -59,6 +59,33 @@ function navigation(receiptValue = build({})) {
     setIsClosingForNavigation: value => events.push(['closing', value]), router: { push: route => events.push(['route', route]) } };
   return { hooks, params, events, invalidate: () => { current = false; }, render: () => hooks.render(() => useArrivalPaymentNavigation(params)) };
 }
+
+test('continuation waits for receipt removal and targets its booking exactly once without payment', () => {
+  const f = navigation(build({ paymentMode: 'cash', paymentStatus: 'not_required', cashReceivedAt: '2026-12-09T11:00:00Z' }));
+  f.params.continuationBookingId = 'booking';
+  f.params.declareCashPayment = () => assert.fail('already collected');
+  const model = f.render(); model.handleContinueJourney(); model.handleContinueJourney(); model.handleRateDriver();
+  assert.equal(f.events.filter(e => e[0] === 'ack').length, 1);
+  assert.equal(f.events.some(e => e[0] === 'route'), false);
+  f.render().handleModalDismiss(); f.render().handleModalDismiss();
+  assert.deepEqual(f.events.filter(e => e[0] === 'route'), [['route', { pathname: '/booking/change-driver/[id]', params: { id: 'booking' } }]]);
+  f.hooks.unmount();
+});
+
+for (const situation of ['early', 'unconfirmed_cash', 'other_booking', 'busy', 'logout']) test(`no receipt continuation on ${situation}`, () => {
+  const value = situation === 'early' ? build({ status: 'accepted' }) : situation === 'unconfirmed_cash'
+    ? build({ paymentMode: 'cash', paymentStatus: 'not_required' }) : build({});
+  const f = navigation(value); f.params.continuationBookingId = situation === 'other_booking' ? 'other' : 'booking';
+  if (situation === 'busy') f.params.isBusy = true;
+  if (situation === 'logout') f.invalidate();
+  f.render().handleContinueJourney(); f.render().handleModalDismiss(); assert.equal(f.events.length, 0); f.hooks.unmount();
+});
+
+test('logout after pressing continuation prevents delayed navigation', () => {
+  const f = navigation(); f.params.continuationBookingId = 'booking';
+  f.render().handleContinueJourney(); f.invalidate(); f.render().handleModalDismiss();
+  assert.equal(f.events.some(e => e[0] === 'route'), false); f.hooks.unmount();
+});
 test('rating waits for modal removal, keeps the paid trip identity and ignores double taps', () => {
   const f = navigation(); const api = f.render();
   api.handleRateDriver(); api.handleRateDriver(); api.handleOpenInvoice(); api.handleDismissSummary();
@@ -115,6 +142,13 @@ test('paid footer offers rating, optional dismissal and invoice without initiati
   const buttons = all(tree).filter(n => n.type === 'Button');
   assert.deepEqual(buttons.map(words), ['Noter le conducteur', 'Pas maintenant', 'Voir la facture']);
   buttons[0].props.onPress(); buttons[1].props.onPress(); assert.equal(rated, 1); assert.equal(closed, 1);
+  let continued = 0; props.onContinueJourney = () => continued++;
+  const next = all(ArrivalPaymentActions(props)).filter(n => n.type === 'Button');
+  assert.deepEqual(next.map(words), ['Continuer vers ma destination', 'Noter le conducteur', 'Pas maintenant', 'Voir la facture']);
+  next[0].props.onPress(); assert.equal(continued, 1);
+  props.completionSummary = build({ paymentMode: 'cash', paymentStatus: 'not_required' });
+  assert.doesNotMatch(words(ArrivalPaymentActions(props)), /Continuer vers ma destination/);
   props.completionSummary = build({ status: 'accepted' });
   assert.doesNotMatch(words(ArrivalPaymentActions(props)), /Noter le conducteur/);
+  assert.doesNotMatch(words(ArrivalPaymentActions(props)), /Continuer vers ma destination/);
 });

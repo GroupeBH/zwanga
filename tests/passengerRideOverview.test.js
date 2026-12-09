@@ -69,7 +69,9 @@ test('action tiles share one size and weight; a busy or disabled tile says so', 
   assert.equal(tile.type, 'Button'); assert.equal(tile.props.accessibilityRole, 'button');
   assert.equal(tile.props.accessibilityLabel, 'Demander un arrêt temporaire'); assert.equal(tile.props.accessibilityHint, 'Indication');
   assert.equal(words(tile).trim(), 'Faire un arrêt');
-  assert.ok(flat(tile.props.style).minHeight >= 48); assert.equal(flat(tile.props.style).flexBasis, '47%');
+  assert.ok(flat(tile.props.style).minHeight >= 48); assert.equal(flat(tile.props.style).width, '48%');
+  assert.equal(flat(tile.props.style).flexBasis, 'auto'); assert.equal(flat(tile.props.style).flexGrow, 0);
+  assert.equal(flat(tile.props.style).height, undefined); assert.equal(flat(tile.props.style).maxHeight, undefined);
   assert.equal(rideTileStyles.grid.flexWrap, 'wrap');
   const label = all(tile).find(node => node.type === 'Text');
   assert.equal(label.props.numberOfLines, undefined, 'a long label wraps inside its tile');

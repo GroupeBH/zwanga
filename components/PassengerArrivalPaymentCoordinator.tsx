@@ -35,6 +35,7 @@ import { openInterruptionChoice } from '@/store/slices/tripsSlice';
 import { PaymentModalAnnouncement } from '@/components/PaymentModalAnnouncement';
 import { passengerPaymentAnnouncement } from '@/features/arrival-payment/paymentAnnouncement';
 import { usePassengerCashDeclaration } from '@/hooks/arrival-payment/usePassengerCashDeclaration';
+import { useDestinationContinuation } from '@/hooks/destination-change/useDestinationContinuation';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -52,6 +53,8 @@ function ArrivalPaymentSession() {
   const receipt = useMemo(() => resolvePaymentReceipt(state.completionSummary, state.arrivalBooking,
     state.paymentAlreadySucceeded, state.wallet, state.paymentHistory),
   [state.completionSummary, state.arrivalBooking, state.paymentAlreadySucceeded, state.wallet, state.paymentHistory]);
+  const continuation = useDestinationContinuation(receipt?.bookingId, Boolean(state.isAppActive && state.isResumeReady &&
+    !state.isClosingForNavigation && !state.isPaymentDeferred && !interruptionChoice && receipt && !receipt.beforeArrival && !receipt.cashInstructions));
 
   const completion = useArrivalPaymentCompletion({
     isSessionCurrent: state.isSessionCurrent,
@@ -125,6 +128,7 @@ function ArrivalPaymentSession() {
   });
 
   const navigation = useArrivalPaymentNavigation({
+    continuationBookingId: continuation?.bookingId,
     declareCashPayment: cashDeclaration.declare,
     completionSummary: receipt,
     acknowledgeBooking: state.acknowledgeBooking,
@@ -282,6 +286,7 @@ function ArrivalPaymentSession() {
                 />
 
                 <ArrivalPaymentActions
+                  onContinueJourney={continuation ? navigation.handleContinueJourney : undefined}
                   isBusy={state.isBusy || submission.isSubmitting || mixed.isLoading || cashDeclaration.busy || state.isStorageLoading}
                   completionSummary={receipt}
                   onDone={navigation.handleDismissSummary}

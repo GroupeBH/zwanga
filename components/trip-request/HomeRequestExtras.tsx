@@ -42,10 +42,10 @@ export function HomeRequestExtras({ form }: { form: RequestTripController }) {
         <TextInput style={s.input} accessibilityLabel={label} value={value} onChangeText={onChangeText}
           placeholder={placeholder} placeholderTextColor={Colors.gray[500]} maxLength={200} returnKeyType="done" />
       </View>)}
-      <RequestDriverPicker departure={form.departureLocation} vehicleType={form.selectedVehicleType}
+      {!form.isDestinationRecovery && <RequestDriverPicker departure={form.departureLocation} vehicleType={form.selectedVehicleType}
         vehicleTypes={form.selectedVehicleTypes} seats={form.hasSpecifiedNumberOfSeats ? form.numberOfSeats : 1}
         getDepartureWindow={form.hasChosenDepartureTime ? form.getCurrentDepartureWindow : undefined}
-        selected={form.targetDriver} onSelect={form.setTargetDriver} disabled={form.isCreating} />
+        selected={form.targetDriver} onSelect={form.setTargetDriver} disabled={form.isCreating} />}
     </View>}
   </>;
 }

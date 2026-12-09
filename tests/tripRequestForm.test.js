@@ -634,3 +634,29 @@ test('confirmed request offers background permission after success, never while 
   assert.deepEqual(app.routes, ['/request/confirmed-request']);
   app.hooks.unmount();
 });
+
+test('destination recovery refreshes pickup and immediate schedule just before submission', async () => {
+  let payload, generation = 0;
+  const app = submissionHarness({ create: async value => { payload = value; return { id: 'recovery-request' }; } });
+  app.props.destinationRecoveryId = 'recovery';
+  app.props.timePreset = 'now';
+  app.props.departureLocation = { title: 'Gombe', address: 'Gombe', latitude: -4.32, longitude: 15.3 };
+  app.props.getCurrentLocation = async () => { generation = 1; return { timestamp: Date.now(), coords: { latitude: -4.32001, longitude: 15.3, accuracy: 10 } }; };
+  const windows = [0, 1].map(n => ({ min: new Date(Date.now() + 60000 + n * 60000), max: new Date(Date.now() + 600000 + n * 60000), flex: 10 }));
+  app.props.getCurrentDepartureWindow = () => windows[generation];
+  await app.render().handleCreateRequest();
+  assert.equal(payload.destinationRecoveryId, 'recovery'); assert.equal(payload.immediateDispatch, true);
+  assert.equal(payload.targetDriverId, undefined); assert.equal(payload.departureDateMin, windows[1].min.toISOString());
+  assert.deepEqual(payload.departureCoordinates, [15.3, -4.32001]); assert.ok(payload.pickupObservedAt);
+  app.hooks.unmount();
+});
+
+test('destination recovery refuses a pickup different from the current position', async () => {
+  let calls = 0;
+  const app = submissionHarness({ create: async () => { calls++; return { id: 'wrong' }; } });
+  app.props.destinationRecoveryId = 'recovery'; app.props.timePreset = 'now';
+  app.props.departureLocation = { title: 'Gombe', address: 'Gombe', latitude: -4.32, longitude: 15.3 };
+  app.props.getCurrentLocation = async () => ({ timestamp: Date.now(), coords: { latitude: -4.4, longitude: 15.4, accuracy: 10 } });
+  await app.render().handleCreateRequest(); assert.equal(calls, 0); assert.ok(app.render().submissionError);
+  app.hooks.unmount();
+});

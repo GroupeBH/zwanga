@@ -29,6 +29,21 @@ function fixture(waiting = {}, destination = {}) {
   return { props, hooks, calls, render: () => hooks.render(() => Component(props)) };
 }
 
+test('completed passenger no longer sees ongoing actions or a not-started badge, even if shared trip continues', () => {
+  const f = fixture({ canRequest: true }, { canRequest: true });
+  Object.assign(f.props.data.booking, { status: 'completed', pickedUp: true, interruptionFareLocked: true });
+  f.props.interruption.canRequestPassengerInterruption = true;
+  for (const status of ['ongoing', 'completed']) {
+    f.props.data.trip.status = status; const tree = f.render();
+    assert.equal(all(tree).find(n => n.type === 'RideSteps').props.step, 2);
+    assert.ok(all(tree).find(n => n.type === 'DestinationChange'));
+    assert.match(words(tree), /Votre arrêt est confirmé/);
+    assert.doesNotMatch(words(tree), /En route vers|pas encore démarré/);
+    assert.equal(all(tree).some(n => n.type === 'RideWaitingActions' || n.type === 'RideWaitingStatus' || n.type === 'Tile'), false);
+  }
+  f.hooks.unmount();
+});
+
 test('panel is bounded in normal flow; details reveal the route and cancellation without hiding confirmation', () => {
   const f = fixture(); let tree = f.render();
   assert.equal(flat(tree.props.style).position, 'relative');

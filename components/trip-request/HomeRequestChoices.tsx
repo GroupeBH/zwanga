@@ -18,14 +18,14 @@ export function HomeRequestChoices({ form }: { form: RequestTripController }) {
         accessibilityState={{ checked: form.timePreset === 'now' }} accessibilityLabel="Partir maintenant">
         <Ionicons name="flash-outline" size={17} color={ACTION_COLORS.orange} /><Text style={s.choiceText}>Maintenant</Text>
       </TouchableOpacity>
-      <TouchableOpacity style={[s.timing, form.timePreset === 'custom' && s.selected]}
+      {!form.isDestinationRecovery && <TouchableOpacity style={[s.timing, form.timePreset === 'custom' && s.selected]}
         onPress={() => {
           if (form.timePreset === 'custom') return;
           form.applyPreset('custom');
           form.setHasChosenDepartureTime(false);
         }} accessibilityRole="radio" accessibilityState={{ checked: form.timePreset === 'custom' }} accessibilityLabel="Choisir un autre jour ou une autre heure">
         <Ionicons name="calendar-outline" size={17} color={ACTION_COLORS.orange} /><Text style={s.choiceText}>Plus tard</Text>
-      </TouchableOpacity>
+      </TouchableOpacity>}
     </View>
     {form.timePreset === 'custom' && <RequestScheduleFields {...form} />}
     <View>
