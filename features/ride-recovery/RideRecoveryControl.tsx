@@ -239,7 +239,7 @@ export const RideRecoveryControl = memo(function RideRecoveryControl({ tripId, t
       <View style={styles.overlay}>
         <SafeAreaView edges={['bottom']} style={styles.sheet}>
           <View style={styles.header}>
-            <View style={styles.heading}><Text style={styles.title}>{actor === 'driver' ? 'Mes passagers' : 'Mon trajet'}</Text><Text style={styles.subtitle}>{actor === 'driver' ? 'Confirmez uniquement à l’arrêt.' : 'Même lorsque la connexion est faible.'}</Text></View>
+            <View style={styles.heading}><Text style={styles.title}>{actor === 'driver' ? 'Mes passagers' : 'Mon trajet'}</Text>{actor === 'driver' && <Text style={styles.subtitle}>Confirmez uniquement à l’arrêt.</Text>}</View>
             <TouchableOpacity onPress={close} disabled={saving} style={styles.close} accessibilityRole="button" accessibilityLabel="Fermer les confirmations"><Ionicons name="close" size={25} color={Colors.gray[800]} /></TouchableOpacity>
           </View>
           <FlatList data={bookingRows} keyExtractor={row => row.item.id} extraData={[selected?.id, choice, saving, active, visible, savedStageKey, handoverBlocked]}

@@ -63,6 +63,7 @@ export function DriverNavigationMap({
       {presentation.routeSectionCoordinates.nextCoordinates.length > 1 && (
         <Polyline
           key="next-route"
+          lineDashPattern={foundation.mapState.routeDurationSeconds ? undefined : [6, 6]}
           coordinates={presentation.routeSectionCoordinates.nextCoordinates}
           strokeWidth={foundation.mapState.routeSectionFocus === 'next' ? 6 : 3}
           strokeColor={foundation.mapState.routeSectionFocus === 'next' ? Colors.primaryDark : 'rgba(255, 107, 53, 0.26)'}
@@ -80,7 +81,7 @@ export function DriverNavigationMap({
           coordinates={presentation.routeSectionCoordinates.remainingCoordinates}
           strokeWidth={foundation.mapState.routeSectionFocus === 'remaining' ? 6 : 3}
           strokeColor={foundation.mapState.routeSectionFocus === 'remaining' ? Colors.infoDark : 'rgba(52, 152, 219, 0.24)'}
-          lineDashPattern={foundation.mapState.routeSectionFocus === 'remaining' ? undefined : [8, 6]}
+          lineDashPattern={foundation.mapState.routeDurationSeconds && foundation.mapState.routeSectionFocus === 'remaining' ? undefined : [8, 6]}
           lineCap="round"
           lineJoin="round"
           tappable

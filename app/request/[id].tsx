@@ -25,7 +25,7 @@ import { displayReadOptions, useDisplayReadsEnabled } from '@/hooks/useDisplayRe
 import { acknowledgeRideAlerts } from '@/services/rideAlertSession';
 import { RequestSearchScreen } from '@/features/request-detail/RequestSearchScreen';
 import { showRequestSearchMap } from '@/features/request-detail/requestSearchModel';
-import { canUseCachedRequestLink } from '@/features/trip-request/assignedTripNavigation';
+import { canUseCachedRequestLink, hasOngoingAssignedPassengerTrip } from '@/features/trip-request/assignedTripNavigation';
 import { pendingDriverOffer } from '@/features/request-detail/counterOfferPolicy';
 import { RequestPendingOfferActions } from '@/features/request-detail/RequestPendingOfferActions';
 import { RequestConfirmedScreen } from '@/features/request-detail/RequestConfirmedScreen';
@@ -136,7 +136,8 @@ export default function TripRequestDetailsScreen() {
   if (showRequestSearchMap(model.tripRequest, model.userId)) return <RequestSearchScreen key={`${model.userId}:${model.tripRequest.id}`}
     model={model} presentation={presentation} onLayout={reportLayout} />;
 
-  if (model.isOwner && model.tripRequest.status === 'driver_selected') return <RequestConfirmedScreen
+  if (model.isOwner && (model.tripRequest.status === 'driver_selected' ||
+    hasOngoingAssignedPassengerTrip(model.tripRequest, model.assignedTrip, model.passengerBooking, model.userId))) return <RequestConfirmedScreen
     key={`${model.userId}:${model.tripRequest.id}`} model={model} presentation={presentation} onLayout={reportLayout} />;
 
   return (

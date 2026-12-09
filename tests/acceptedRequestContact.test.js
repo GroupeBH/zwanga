@@ -88,11 +88,14 @@ test('direct acceptance queues contact only after confirmation, not after failur
 
 function coordinator(t, overrides = {}) {
   const hooks = hookHarness(), calls = [], queries = [];
+  const parentHooks = hookHarness('coordinator');
+  let currentHooks = parentHooks;
   const intent = { userId: 'driver', requestId: 'request', createdAt: 100 };
   const env = { active: true, path: '/', userId: 'driver', authenticated: true, intent,
     request: { currentData: request, isFetching: false, isError: false, fulfilledTimeStamp: 101, refetch: () => calls.push('retry') },
     trip: { currentData: { id: 'trip', driverId: 'driver', status: 'upcoming' }, isFetching: false, isError: false, fulfilledTimeStamp: 101 }, ...overrides };
-  const { AcceptedRequestContactCoordinator } = loader({ react: hooks.react,
+  const { AcceptedRequestContactCoordinator } = loader({ react: { ...hooks.react,
+    useEffect: (...args) => currentHooks.react.useEffect(...args) },
     'expo-router': { usePathname: () => env.path }, '@/hooks/useAppIsActive': { useAppIsActive: () => env.active },
     '@/store/hooks': { useAppDispatch: () => action => calls.push(action), useAppSelector: select => select({
       auth: { user: { id: env.userId }, isAuthenticated: env.authenticated }, rideEntry: { pending: [intent] } }) },
@@ -102,9 +105,11 @@ function coordinator(t, overrides = {}) {
     '@/features/navigation/NavigationContactModal': { ContactModalContent: 'Contacts' },
     '@/features/request-detail/RequestPickupSummaryCard': { RequestPickupSummaryCard: 'PickupSummary' },
   })('components/AcceptedRequestContactCoordinator.tsx');
-  t.after(() => hooks.unmount());
+  t.after(() => { hooks.unmount(); parentHooks.unmount(); });
   const render = () => {
-    const child = AcceptedRequestContactCoordinator();
+    currentHooks = parentHooks;
+    const child = parentHooks.render(() => AcceptedRequestContactCoordinator());
+    currentHooks = hooks;
     return child ? hooks.render(() => child.type(child.props)) : null;
   };
   return { env, calls, queries, render };
@@ -119,6 +124,17 @@ test('confirmed acceptance opens existing contact choices with an explicit Plus 
   assert.deepEqual(view.props.summary.props, { requestId: 'request', active: true, contactPreview: true });
   assert.deepEqual(app.calls, []); assert.equal(app.queries[1][2].skip, true, 'dispatch can be accepted before a trip is created');
   view.props.onClose(); assert.equal(app.calls[0].type, 'rideEntry/dismissAcceptedRequestContact');
+});
+
+test('entering guidance consumes the automatic contact prompt without opening it over pickup or payment', t => {
+  for (const path of ['/trip/navigate/trip', '/booking/navigate/booking']) {
+    const app = coordinator(t, { path });
+    assert.equal(app.render(), null);
+    assert.deepEqual(app.queries, []);
+    assert.equal(app.calls.length, 1);
+    assert.equal(app.calls[0].type, 'rideEntry/dismissAcceptedRequestContact');
+    assert.equal(app.calls[0].payload.requestId, 'request');
+  }
 });
 
 test('stale cache and failed contact reads never expose phone details; network failures are retryable', t => {

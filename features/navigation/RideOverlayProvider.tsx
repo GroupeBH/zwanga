@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { BackHandler, Keyboard, Platform, StyleSheet, View } from 'react-native';
 import { useAppIsActive } from '@/hooks/useAppIsActive';
 import { createRideOverlayStore } from './rideOverlayStore';
@@ -25,11 +25,11 @@ export function useHasRideOverlay() {
   return useSyncExternalStore(store?.subscribe ?? subscribeNothing, store?.hasActive ?? noActiveOverlay, noActiveOverlay);
 }
 
-function RideOverlayHost({ scope }: { scope: string }) {
+function RideOverlayHost({ scope, enabled = true }: { scope: string; enabled?: boolean }) {
   const { active, store } = useRideOverlay();
   const entries = useSyncExternalStore(store?.subscribe ?? subscribeNothing, store?.getEntries ?? noEntries, noEntries);
   const foreground = useAppIsActive();
-  const shown = foreground && active?.scope === scope ? active : null;
+  const shown = enabled && foreground && active?.scope === scope ? active : null;
   const shownRef = useRef(shown);
   shownRef.current = shown;
   // Preserve Modal.onShow for lazy native content (especially the location picker).
@@ -48,7 +48,7 @@ function RideOverlayHost({ scope }: { scope: string }) {
   }, [shown?.id]);
   // Keep suspended panels mounted: nested forms must not reset or repeatedly
   // register/unregister when a higher-priority panel takes their place.
-  return <>{entries.filter(entry => entry.scope === scope).map(entry => {
+  return <>{entries.filter(entry => enabled && entry.scope === scope).map(entry => {
     const visible = entry.id === shown?.id;
     return <View key={entry.id} style={[styles.overlay, !visible && styles.hidden]}
       pointerEvents={visible ? 'auto' : 'none'} accessibilityViewIsModal={visible}
@@ -72,11 +72,12 @@ export function RideOverlayScope({ scopeKey, active, children }: {
   scopeKey: string; active: boolean; children: React.ReactNode;
 }) {
   const { store, active: overlay } = useRideOverlay();
+  const owner = useId();
   const value = useMemo(() => ({ key: scopeKey, active }), [scopeKey, active]);
   useLayoutEffect(() => {
-    store?.setScope(scopeKey, active);
-    return () => store?.setScope(scopeKey, false);
-  }, [store, scopeKey, active]);
+    store?.setScope(scopeKey, active, owner);
+    return () => store?.setScope(scopeKey, false, owner);
+  }, [store, scopeKey, active, owner]);
   return <RideOverlayScopeContext.Provider value={value}>
     {/* Keep both native parents stable when the input shield changes. Fabric
         flattening on dismissal can reparent children still held by an Android
@@ -86,8 +87,8 @@ export function RideOverlayScope({ scopeKey, active, children }: {
         accessibilityElementsHidden={Boolean(overlay)} importantForAccessibility={overlay ? 'no-hide-descendants' : 'auto'}>
         {children}
       </View>
-      <RideNoticeBanner scope={scopeKey} />
-      <RideOverlayHost scope={scopeKey} />
+      {active && <RideNoticeBanner scope={scopeKey} />}
+      <RideOverlayHost scope={scopeKey} enabled={active} />
     </View>
   </RideOverlayScopeContext.Provider>;
 }

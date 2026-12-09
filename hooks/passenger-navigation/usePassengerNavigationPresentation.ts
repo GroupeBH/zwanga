@@ -14,6 +14,7 @@ import React, { useEffect, useMemo } from 'react';
 import type { Trip, Booking } from '@/types';
 import type { MapCoordinate } from '@/utils/tripCoordinates';
 import { passengerNavigationStatus } from '@/features/passenger-navigation/passengerRideProgress';
+import { routeMetricLabel } from '@/features/navigation/routeMetricLabel';
 
 interface Params {
   routeAnalysis: ReturnType<typeof createPassengerRouteAnalysis>;
@@ -151,8 +152,9 @@ export function usePassengerNavigationPresentation({
     routeInfo?.duration,
     routeInfo?.durationSeconds,
   ]);
-  const displayedRouteDistance = remainingDistanceLabel ?? routeInfo?.distance ?? null;
-  const displayedRouteDuration = remainingDurationLabel ?? routeInfo?.duration ?? null;
+  const displayedRouteDistance = routeMetricLabel(remainingDistanceLabel ?? routeInfo?.distance);
+  const isRoadRouteAvailable = Boolean(routeInfo && Number.isFinite(routeInfo.durationSeconds) && routeInfo.durationSeconds > 0);
+  const displayedRouteDuration = isRoadRouteAvailable ? routeMetricLabel(remainingDurationLabel ?? routeInfo?.duration) : null;
 
   useEffect(() => {
     if (!hasPickupConnectorSegment && activeRouteSegment === 'pickup') {
@@ -161,6 +163,7 @@ export function usePassengerNavigationPresentation({
   }, [activeRouteSegment, hasPickupConnectorSegment, setActiveRouteSegment]);
 
   return {
+    isRoadRouteAvailable,
     remainingDistanceMeters,
     isRemainingRouteUsable: remainingPassengerRoute.isRouteUsable,
     displayedRouteCoordinates,

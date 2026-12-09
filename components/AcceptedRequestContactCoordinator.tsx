@@ -12,15 +12,20 @@ import { getAcceptedRequestContact } from '@/features/request-detail/acceptedReq
 import { ownsTrip } from '@/features/activity/tripParticipation';
 import { canResumeRideFromPath, isRideNavigationPath } from '@/features/navigation/activeRideResume';
 
-/** Global overlay survives the acceptance -> guidance transition, without another UIKit modal. */
+/** Offer contact before guidance; never interrupt the navigation with an automatic prompt. */
 export function AcceptedRequestContactCoordinator() {
   const authenticated = useAppSelector(selectIsAuthenticated);
   const userId = useAppSelector(state => state.auth.user?.id);
   const intent = useAppSelector(state => state.rideEntry.pending.find(item => item.userId === userId));
   const active = useAppIsActive();
   const pathname = usePathname();
+  const dispatch = useAppDispatch();
+  const navigating = isRideNavigationPath(pathname);
+  useEffect(() => {
+    if (authenticated && active && navigating && intent) dispatch(dismissAcceptedRequestContact(intent));
+  }, [authenticated, active, navigating, intent, dispatch]);
   // Preserve external/payment flows and allow the incoming native route to close first.
-  const allowed = canResumeRideFromPath(pathname) || isRideNavigationPath(pathname);
+  const allowed = !navigating && canResumeRideFromPath(pathname);
   return authenticated && active && allowed && intent
     ? <AcceptedContactPrompt key={`${intent.userId}:${intent.requestId}`} intent={intent} /> : null;
 }

@@ -11,6 +11,7 @@ type NavigationSpeechOptions = Parameters<typeof ExpoSpeech.speak>[1];
 // buffers. Keep speech enabled on real devices and TestFlight builds.
 const isNavigationSpeechEnabled = Device.isDevice;
 const activeVoices = new Set<() => void>();
+let pendingStatus: Promise<boolean> | undefined;
 
 export const NavigationSpeech = {
   async stop(): Promise<void> {
@@ -68,7 +69,16 @@ export const NavigationSpeech = {
     if (!isNavigationSpeechEnabled) return false;
 
     try {
-      return await ExpoSpeech.isSpeakingAsync();
+      if (!pendingStatus) {
+        const work = Promise.resolve().then(() => ExpoSpeech.isSpeakingAsync());
+        // Cache the bounded result too: a stuck bridge must not accumulate a new
+        // timer/Promise.race subscription for every subsequent instruction.
+        const status = boundedRideAudio(work, 1500).catch(() => false);
+        pendingStatus = status;
+        const finish = () => { if (pendingStatus === status) pendingStatus = undefined; };
+        void work.then(finish, finish);
+      }
+      return await pendingStatus;
     } catch {
       return false;
     }

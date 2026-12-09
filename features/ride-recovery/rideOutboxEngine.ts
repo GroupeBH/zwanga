@@ -6,6 +6,7 @@ import {
   type RideOutboxEntry,
   type RideSnapshot,
 } from './rideRecoveryModel';
+import { createRideStorageQueue } from './rideStorageQueue';
 
 interface Dependencies {
   storage: { getItem(key: string): Promise<string | null>; setItem(key: string, value: string): Promise<void> };
@@ -22,13 +23,10 @@ const keyFor = (userId: string) => `@zwanga/ride-outbox/v1/${userId}`;
 
 /** All disk mutations are serialized; networking never holds the disk lock. */
 export function createRideOutbox(deps: Dependencies) {
-  let lock = Promise.resolve();
   let flushing = false;
-  const exclusive = <T>(fn: () => Promise<T>): Promise<T> => {
-    const result = lock.then(fn, fn);
-    lock = result.then(() => undefined, () => undefined);
-    return result;
-  };
+  const exclusive = createRideStorageQueue(() => new RideOutboxError(
+    'Le stockage du téléphone ne répond pas. Une sauvegarde peut encore être en cours. Vérifiez les confirmations avant de réessayer.',
+  ));
   async function read(userId: string): Promise<RideOutboxEntry[]> {
     const raw = await deps.storage.getItem(keyFor(userId));
     if (!raw) return [];

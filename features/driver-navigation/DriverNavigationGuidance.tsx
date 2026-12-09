@@ -1,4 +1,5 @@
 import { Colors } from '@/constants/styles';
+import { routeMetricLabel } from '@/features/navigation/routeMetricLabel';
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
@@ -66,11 +67,11 @@ export function DriverNavigationGuidance({ step, nextStep, loading, rerouting, i
         </View>
         {nextStep && <Text style={styles.next}>Puis : {cleanHtmlInstructions(nextStep.html_instructions)}</Text>}
       </>}
-      {!loading && !step && <Text style={styles.instruction}>{status === 'Trajet en cours' ? 'Guidage indisponible pour le moment' : 'Votre itinéraire sur la carte'}</Text>}
+      {!loading && !step && <Text style={styles.instruction}>{status === 'Trajet en cours' ? 'Guidage indisponible · tracé indicatif' : 'Votre itinéraire sur la carte'}</Text>}
     </ScrollView>
       <View style={styles.metrics}>
         <Ionicons name="navigate-outline" size={14} color="#BCCBDC" />
-        <Text style={styles.metric}>{duration} · {distance}</Text>
+        <Text style={styles.metric}>{[routeMetricLabel(duration), routeMetricLabel(distance)].filter(Boolean).join(' · ') || 'Estimation indisponible'}</Text>
       </View>
   </View>;
 }

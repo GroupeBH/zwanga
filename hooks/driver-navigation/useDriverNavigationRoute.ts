@@ -13,7 +13,7 @@ import type { Trip } from '@/types';
 import { isCoordinateInKinshasaBounds } from '@/utils/tripCoordinates';
 import { calculateDistance } from '@/utils/routeHelpers';
 import { calculatePolylineDistanceMeters, trimPolylineFromCurrentPosition } from '@/utils/navigation/routeProgress';
-import React from 'react';
+import React, { useRef } from 'react';
 import type { MapCoordinate } from '@/utils/tripCoordinates';
 
 interface Params {
@@ -83,8 +83,12 @@ export function useDriverNavigationRoute({
   focusMapOnCoordinates,
   routeCoordinatesRef,
 }: Params) {
+  const displayedSignature = useRef<string | null>(null);
+  const currentSignature = useRef(routeSignature);
+  currentSignature.current = routeSignature;
   const fetchRoute = async (options: FetchRouteOptions = {}) => {
     if (!trip || !tripDepartureCoordinate || !activeRouteDestination || !isMountedRef.current) return;
+    if (currentSignature.current !== routeSignature) return;
 
     let routeOrigin = options.originOverride ?? tripDepartureCoordinate;
     let routeDestination = activeRouteDestination;
@@ -141,9 +145,25 @@ export function useDriverNavigationRoute({
     const buildFallbackRoute = () => {
       return getSafeMapCoordinateList([routeOrigin, routeDestination]);
     };
+    const applyFallbackRoute = () => {
+      const points = buildFallbackRoute();
+      displayedSignature.current = routeSignature;
+      routeCoordinatesRef.current = points;
+      setRouteCoordinates(points);
+      setRouteDistanceMeters(calculatePolylineDistanceMeters(points));
+      setRouteDurationSeconds(null);
+      setTotalDistance('--');
+      setTotalDuration('--');
+      stepsRef.current = [];
+      currentStepIndexRef.current = 0;
+      setSteps([]);
+      setCurrentStepIndex(0);
+    };
 
     const requestGuard = beginRouteRequest(routeSignature);
     if (!requestGuard) return;
+    const isCurrent = () => isMountedRef.current && requestGuard.isCurrent() && currentSignature.current === routeSignature;
+    if (routeCoordinatesRef.current.length >= 2 && displayedSignature.current !== routeSignature) applyFallbackRoute();
     routeFetchedRef.current = true;
     lastRouteFetchTimeRef.current = Date.now();
     setIsLoadingRoute(true);
@@ -167,10 +187,16 @@ export function useDriverNavigationRoute({
       });
       requestGuard.attach(request);
       const data = await request.unwrap();
-      if (!isMountedRef.current || !requestGuard.isCurrent()) return;
+      if (!isCurrent()) return;
 
       if (data.routes && data.routes.length > 0) {
         const route = data.routes[0];
+        if (!Array.isArray(route.legs) || !route.legs.length || route.legs.some(leg =>
+          !leg || !Number.isFinite(leg.distance) || leg.distance <= 0 ||
+          !Number.isFinite(leg.duration) || leg.duration <= 0 || !Array.isArray(leg.steps))) {
+          applyFallbackRoute();
+          return;
+        }
 
         // Décoder le polyline
         const decodedPoints = route.overviewPolyline
@@ -194,7 +220,6 @@ export function useDriverNavigationRoute({
         const points = shouldSimplifyNearWaypointRoute
           ? buildFallbackRoute()
           : detailedRoutePoints;
-        setRouteCoordinates(points);
 
         // Calculer la distance et durée totales
         let totalDist = 0;
@@ -218,8 +243,15 @@ export function useDriverNavigationRoute({
         setTotalDuration(totalDur > 0 ? `${Math.round(totalDur / 60)} min` : '--');
 
         // Convertir et stocker les étapes du leg actuel
-        if (!shouldSimplifyNearWaypointRoute && route.legs.length > 0) {
+        if (routeCheck?.isRouteUsable && !shouldSimplifyNearWaypointRoute && route.legs.length > 0) {
           const currentLeg = route.legs[currentLegIndex] || route.legs[0];
+          if (currentLeg.steps.some(step => !step || !Number.isFinite(step.distance) || step.distance < 0 ||
+            !Number.isFinite(step.duration) || step.duration < 0 || typeof step.htmlInstructions !== 'string' ||
+            !getSafeMapCoordinate({ latitude: step.startLocation?.lat, longitude: step.startLocation?.lng }) ||
+            !getSafeMapCoordinate({ latitude: step.endLocation?.lat, longitude: step.endLocation?.lng }))) {
+            applyFallbackRoute();
+            return;
+          }
           const convertedSteps: RouteStep[] = currentLeg.steps.map(step => ({
             distance: { text: `${Math.round(step.distance)} m`, value: step.distance },
             duration: { text: `${Math.round(step.duration / 60)} min`, value: step.duration },
@@ -251,11 +283,15 @@ export function useDriverNavigationRoute({
           setCurrentStepIndex(0);
           if (shouldSimplifyNearWaypointRoute && options.announceReroute) {
             void speakNavigationMessage(
-              "Point proche. Suivez la ligne jusqu'au point indiqué.",
+              'Point proche. Tracé indicatif, vérifiez les accès routiers.',
               { force: true },
             );
           }
         }
+
+        displayedSignature.current = routeSignature;
+        routeCoordinatesRef.current = points;
+        setRouteCoordinates(points);
 
         // Ajuster la vue de la carte pour afficher tout l'itinéraire
         if (shouldFitToRoute && points.length > 0) {
@@ -272,23 +308,16 @@ export function useDriverNavigationRoute({
           );
         }
       } else {
-        const fallbackPoints = buildFallbackRoute();
-        setRouteCoordinates(fallbackPoints);
-        setRouteDistanceMeters(calculatePolylineDistanceMeters(fallbackPoints));
-        setRouteDurationSeconds(null);
-        setTotalDistance('--');
-        setTotalDuration('--');
-        stepsRef.current = [];
-        setSteps([]);
+        applyFallbackRoute();
         if (options.announceReroute) {
           void speakNavigationMessage(
-            "Nouvel itinéraire simplifié. Suivez la ligne jusqu'à la destination.",
+            'Guidage indisponible. Le tracé indique seulement la direction de la destination.',
             { force: true },
           );
         }
       }
     } catch (error: any) {
-      if (!isMountedRef.current || !requestGuard.isCurrent()) return;
+      if (!isCurrent()) return;
       // Vérifier si c'est une erreur "pas de route trouvée" (400)
       const isNoRouteError = error?.status === 400 || error?.data?.statusCode === 400;
       const isNetworkError = error?.status === 'FETCH_ERROR' || error?.error?.includes?.('Network');
@@ -300,13 +329,7 @@ export function useDriverNavigationRoute({
         // Créer une route simplifiée avec les waypoints
         const fallbackPoints = buildFallbackRoute();
         
-        setRouteCoordinates(fallbackPoints);
-        setRouteDistanceMeters(calculatePolylineDistanceMeters(fallbackPoints));
-        setRouteDurationSeconds(null);
-        setTotalDistance('--');
-        setTotalDuration('--');
-        stepsRef.current = [];
-        setSteps([]);
+        applyFallbackRoute();
         if (shouldFitToRoute) {
           focusMapOnCoordinates(
             [
@@ -320,30 +343,20 @@ export function useDriverNavigationRoute({
           );
         }
         void speakNavigationMessage(
-          "Itinéraire détaillé indisponible. Suivez la ligne jusqu'à la destination.",
+          'Guidage indisponible. Le tracé indique seulement la direction de la destination.',
           { force: true }
         );
       } else if (isNetworkError) {
         // Erreur réseau - afficher un warning discret
         console.warn('[Navigation] Erreur réseau, nouvelle tentative plus tard');
-        if (routeCoordinatesRef.current.length < 2) {
-          const fallbackPoints = buildFallbackRoute();
-          setRouteCoordinates(fallbackPoints);
-          setRouteDistanceMeters(calculatePolylineDistanceMeters(fallbackPoints));
-          setRouteDurationSeconds(null);
-        }
+        if (routeCoordinatesRef.current.length < 2 || displayedSignature.current !== routeSignature) applyFallbackRoute();
       } else {
         // Autres erreurs - log seulement
         console.warn('[Navigation] Erreur itinéraire:', error?.data?.message || error?.message || 'Erreur inconnue');
-        if (routeCoordinatesRef.current.length < 2) {
-          const fallbackPoints = buildFallbackRoute();
-          setRouteCoordinates(fallbackPoints);
-          setRouteDistanceMeters(calculatePolylineDistanceMeters(fallbackPoints));
-          setRouteDurationSeconds(null);
-        }
+        if (routeCoordinatesRef.current.length < 2 || displayedSignature.current !== routeSignature) applyFallbackRoute();
       }
     } finally {
-      if (isMountedRef.current && requestGuard.isCurrent()) {
+      if (isCurrent()) {
         setIsLoadingRoute(false);
         if (options.announceReroute) {
           setIsReroutingRoute(false);

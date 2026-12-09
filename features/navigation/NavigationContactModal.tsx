@@ -13,7 +13,7 @@ interface Props { contacts: NavigationContact[]; role: 'driver' | 'passenger'; o
 
 export function NavigationContactModal(props: Props) {
   const active = useIsFocused();
-  return <ContactModalContent {...props} active={active} />;
+  return <ContactModalContent {...props} active={active} compact={props.contacts.length === 1} />;
 }
 
 export function ContactModalContent({ contacts, role, onClose, allowPhoneCall = true, active, title, hint, closeLabel,
@@ -53,8 +53,8 @@ export function ContactModalContent({ contacts, role, onClose, allowPhoneCall = 
       <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.sheet}>
         <View style={[styles.header, compact && styles.compactHeader]}>
           <View style={styles.copy}>
-            <Text style={styles.title}>{title ?? (role === 'driver' ? 'Contacter un passager' : 'Contacter le conducteur')}</Text>
-            <Text style={styles.hint}>{hint ?? (role === 'driver' ? 'Choisissez la personne à joindre. Utilisez ces actions uniquement à l’arrêt.' : 'Choisissez comment joindre votre conducteur.')}</Text>
+            <Text style={styles.title}>{title ?? (role === 'driver' ? contacts.length === 1 ? 'Contacter le passager' : 'Contacter un passager' : 'Contacter le conducteur')}</Text>
+            <Text style={styles.hint}>{hint ?? (role === 'driver' ? contacts.length === 1 ? 'À utiliser uniquement à l’arrêt.' : 'Choisissez un passager. À utiliser à l’arrêt.' : 'Message ou appel')}</Text>
           </View>
           <TouchableOpacity onPress={close} style={styles.close} accessibilityRole="button" accessibilityLabel="Fermer les contacts">
             <Ionicons name="close" size={24} color={Colors.gray[700]} />
@@ -72,7 +72,7 @@ export function ContactModalContent({ contacts, role, onClose, allowPhoneCall = 
           {!loading && !loadError && contacts.length === 0 && <Text style={styles.hint}>Aucun contact disponible pour ce trajet.</Text>}
           {contacts.map(person => <View key={person.id} style={[styles.person, singleCompact && styles.compactPerson]}>
             <Text style={styles.name}>{person.name}</Text>
-            {singleCompact ? summary : <Text style={styles.hint}>{person.detail}</Text>}
+            {singleCompact && summary ? summary : <Text style={styles.hint}>{person.detail}</Text>}
             <TouchableOpacity onPress={() => void contact(person, 'message')}
               disabled={busy !== null || !messaging.canMessage || person.id === messaging.userId}
               accessibilityRole="button" accessibilityLabel={`Envoyer un message dans Zwanga à ${person.name}`}

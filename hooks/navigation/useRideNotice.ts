@@ -8,6 +8,7 @@ export function useRideNotice(scope: string, active: boolean) {
   current.current = { scope, active };
   return useCallback((notice: DialogOptions) => {
     if (!current.current.active) return;
-    store?.showNotice(current.current.scope, { title: notice.title, message: notice.message, expiresAt: Date.now() + 10_000 });
+    store?.showNotice(current.current.scope, { title: notice.title, message: notice.message,
+      dedupeKey: notice.dedupeKey, expiresAt: Date.now() + 10_000 });
   }, [store]);
 }

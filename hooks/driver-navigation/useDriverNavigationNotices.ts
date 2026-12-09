@@ -112,6 +112,7 @@ export function useDriverNavigationNotices({
       }
 
       showDialog({
+        dedupeKey: key,
         variant: 'success',
         icon: 'checkmark-circle',
         title: 'Passager embarqu\u00e9',
@@ -145,6 +146,7 @@ export function useDriverNavigationNotices({
       const passengerName = getPassengerNameForBooking(event.bookingId, waypoint);
 
       showDialog({
+        dedupeKey: key,
         variant: 'success',
         icon: 'flag',
         title: 'Destination atteinte',
@@ -182,6 +184,7 @@ export function useDriverNavigationNotices({
       const distanceText = roundedDistance ? ` Distance detectée: ${roundedDistance} m.` : '';
 
       showDialog({
+        dedupeKey: key,
         variant: 'info',
         icon: 'flag',
         title: 'Destination passager proche',

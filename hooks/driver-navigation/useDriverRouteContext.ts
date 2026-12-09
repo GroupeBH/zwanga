@@ -81,10 +81,8 @@ export function useDriverRouteContext({
 
     const signatureChanged = refs.routeSignatureRef.current !== routeSignature;
     
-    // Ne fetch que si:
-    // 1. On a un trip avec départ/arrivée publies
-    // 2. ET (le route n'a jamais été fetch OU les waypoints ont changé)
-    // 3. ET au moins 30 secondes se sont écoulées depuis le dernier fetch
+    // Fetch once per route identity; a changed stop must not wait for a cooldown.
+    // Same-route deviation/manual retries have their own throttles.
     if (!signatureChanged && refs.routeFetchedRef.current) {
       return;
     }

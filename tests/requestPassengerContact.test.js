@@ -147,15 +147,15 @@ test('shared contact modal exposes call, WhatsApp and Zwanga and launches only t
   t.after(() => hooks.unmount());
   assert.equal(render().props.inApp, true, 'keeps the existing in-app overlay (no stacked iOS native modal)');
   assert.deepEqual(calls, []);
-  for (const label of ['Appeler', 'WhatsApp', 'Message dans Zwanga']) {
-    const button = all(render()).find(n => n.type === 'Button' && words(n).startsWith(label));
+  for (const label of ['Appeler', 'Contacter sur WhatsApp', 'Envoyer un message dans Zwanga à']) {
+    const button = all(render()).find(n => n.type === 'Button' && n.props.accessibilityLabel === `${label} ${person.name}`);
     assert.equal(button.props.disabled, false); button.props.onPress(); await new Promise(resolve => setImmediate(resolve));
   }
   assert.deepEqual(calls, [['phone', person.phone], ['whatsapp', person.phone], ['message', person.id]]);
   person.phone = null;
   const buttons = all(render()).filter(n => n.type === 'Button');
   for (const label of ['Appeler', 'WhatsApp']) assert.equal(buttons.find(n => words(n) === label).props.disabled, true);
-  assert.equal(buttons.find(n => words(n).startsWith('Message dans Zwanga')).props.disabled, false);
+  assert.equal(buttons.find(n => n.props.accessibilityLabel === `Envoyer un message dans Zwanga à ${person.name}`).props.disabled, false);
 });
 
 test('explicit contact endpoint uses GET, does not poll, or mutate/invalidate trip lists', () => {

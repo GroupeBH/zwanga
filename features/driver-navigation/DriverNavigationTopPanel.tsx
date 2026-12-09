@@ -40,6 +40,8 @@ export function DriverNavigationTopPanel({ model, assistance }: Props) {
   const nextPaymentBooking = !nextStop?.completed && nextStop?.booking
     ? data.bookings?.find(booking => booking.id === nextStop.booking!.id) : undefined;
   const cashToCollect = requestCashToCollect(data.trip, data.driverId, data.bookings);
+  const panelMaxHeight = hasPendingBooking || hasUrgentDropoff || destinationChangePending || stopOpen || cashToCollect
+    ? pendingLayout.panelMaxHeight : layout.panelMaxHeight;
   const hidePassengerPanel = usePassengerPanelVisibility(data.tripId, nextStop, mapState.currentLocation,
     data.isTripOngoing && data.isScreenActive && !offline && !hasPendingBooking && !hasUrgentDropoff &&
     !passengers.activeDriverInterruptionRequest);
@@ -63,9 +65,9 @@ export function DriverNavigationTopPanel({ model, assistance }: Props) {
     passengerPresentation={model.passengerPresentation} bookingActions={model.bookingActions} /> : null;
   return <View testID="driver-navigation-top-panel" pointerEvents="box-none" style={[styles.panel, {
     bottom: layout.panelBottom, left: Math.max(data.insets.left, 12), right: Math.max(data.insets.right, 12),
-    maxHeight: hasPendingBooking || hasUrgentDropoff || destinationChangePending || stopOpen ? pendingLayout.panelMaxHeight : layout.panelMaxHeight,
+    maxHeight: panelMaxHeight,
   }]}>
-    <View style={styles.journey}>
+    <View style={[styles.journey, { maxHeight: panelMaxHeight }]}>
     <LocationAccessBanner active={data.isScreenActive && data.isTripOngoing} background="ride" />
     {urgent && (fontScale > 1.3 ? <ScrollView style={styles.urgentScroll} bounces={false} showsVerticalScrollIndicator>{urgent}</ScrollView> : urgent)}
     <ScrollView style={[styles.bodyScroll, (hasUrgentDropoff || hasPendingBooking) && styles.priorityFooter]}
@@ -77,7 +79,7 @@ export function DriverNavigationTopPanel({ model, assistance }: Props) {
     <DriverRideWaiting bookings={data.bookings} trip={data.trip} onPendingChange={setStopOpen}
       active={data.isTripOngoing && data.isScreenActive && !offline} />
     {cashToCollect && data.isScreenActive && !offline && !hasUrgentDropoff && !hasPendingBooking && <View>
-      <Text style={styles.collectionTitle}>Arrivée confirmée · Confirmez le cash reçu pour terminer.</Text>
+      <Text style={styles.collectionTitle}>Arrivée confirmée · règlement en attente</Text>
       <ConfirmCashReceipt booking={cashToCollect} />
     </View>}
     <DriverNearArrivalPaymentNotice booking={driverPaymentReminder(data.trip, data.driverId, data.bookings, nextStop, mapState.currentLocation)}
@@ -85,7 +87,7 @@ export function DriverNavigationTopPanel({ model, assistance }: Props) {
     {/* Who is next and where, then the action to take: never below reminders that need no answer. */}
     {(data.isTripOngoing || data.trip?.status === 'completed') && !hasUrgentDropoff && !hasPendingBooking && <View style={styles.details}>
       {data.trip?.status === 'completed' && <DriverDropoffReceipts bookings={data.bookings ?? EMPTY_BOOKINGS} tripId={data.tripId} active={data.isScreenActive} />}
-      {data.isTripOngoing && !hidePassengerPanel && <DriverNavigationPassengersBar
+      {data.isTripOngoing && !hidePassengerPanel && !(cashToCollect && mapState.waypoints.every(point => point.completed)) && <DriverNavigationPassengersBar
         compact contactDisabled={!assistance.enabled}
         onContact={assistance.openContact}
         foundation={model.session.foundation} passengerPresentation={model.passengerPresentation} bookingActions={model.bookingActions} />}
@@ -111,7 +113,7 @@ export function DriverNavigationTopPanel({ model, assistance }: Props) {
 const styles = StyleSheet.create({
   panel: { position: 'absolute', zIndex: 40 },
   journey: { flexGrow: 0, flexShrink: 1, minHeight: 0, backgroundColor: Colors.white, borderRadius: 22, padding: 12 },
-  journeyContent: { gap: 6 },
+  journeyContent: { gap: 6, paddingBottom: 12 },
   bodyScroll: { flexGrow: 0, flexShrink: 1, minHeight: 0 },
   priorityFooter: { flexShrink: 1, minHeight: 56 },
   urgentScroll: { flexGrow: 0, flexShrink: 1, minHeight: 0 },

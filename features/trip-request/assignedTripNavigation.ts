@@ -1,4 +1,4 @@
-import type { Trip, TripRequest } from '@/types';
+import type { Booking, Trip, TripRequest } from '@/types';
 import { getErrorStatus } from '@/utils/errorHelpers';
 
 export function canUseCachedRequestLink(error: unknown): boolean {
@@ -24,6 +24,15 @@ export function hasAssignedTripStarted(tripId: string | null, trip: Trip | undef
   if (!tripId || trip?.id !== tripId) return false;
   return Boolean(trip.startedAt || trip.status === 'ongoing' || trip.status === 'completed' ||
     trip.interruptionRequest);
+}
+
+/** The dispatch deadline does not cancel a linked, verified passenger journey. */
+export function hasOngoingAssignedPassengerTrip(request: TripRequest | undefined, trip: Trip | undefined,
+  booking: Booking | null | undefined, userId: string | undefined): boolean {
+  return Boolean(userId && request?.passengerId === userId && request.tripId &&
+    request.tripId === trip?.id && trip.status === 'ongoing' && trip.driverId !== userId &&
+    booking?.tripId === trip.id && booking.passengerId === userId && !booking.cancelledAt &&
+    ['accepted', 'completed'].includes(booking.status));
 }
 
 export function getAssignedDriverTripId(requestId: string | undefined, request: TripRequest | undefined,
