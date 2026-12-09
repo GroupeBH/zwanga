@@ -22,6 +22,7 @@ import { useRequestDraft } from './useRequestDraft';
 import type { useRequestSchedule } from './useRequestSchedule';
 import type { LocationObject } from 'expo-location';
 import { freshRecoveryPosition } from '@/features/destination-change/destinationRecoveryModel';
+import { validateRequestRoute } from '@/features/trip-request/validateRequestRoute';
 
 type Props = Pick<ReturnType<typeof useRequestDraft>, 'arrivalLocation' | 'departureLocation' | 'timePreset' | 'hasChosenDepartureTime' | 'setDepartureDateMin' | 'setFlexibilityMinutes' | 'description' | 'departureReference' | 'arrivalReference' | 'hasSpecifiedNumberOfSeats' | 'numberOfSeats' | 'selectedVehicleType' | 'selectedVehicleTypes' | 'requestPaymentMode'> & {
   destinationRecoveryId?: string;
@@ -130,60 +131,6 @@ export function useRequestSubmission({
     setAddressSectionStep(target);
     return false;
   };
-  const validate = (departureWindow = getCurrentDepartureWindow()) => {
-    if (!hasDepartureAddress) {
-      setRequestFormStep('route');
-      setAddressSectionStep('departure');
-      showDialog({
-        title: 'Départ requis',
-        message: 'Indiquez une adresse de départ ou choisissez un point sur la carte.',
-        variant: 'warning',
-      });
-      return false;
-    }
-    if (!hasArrivalAddress) {
-      setRequestFormStep('route');
-      setAddressSectionStep('arrival');
-      showDialog({
-        title: 'Destination requise',
-        message: 'Indiquez une adresse d’arrivée ou choisissez un point sur la carte.',
-        variant: 'warning',
-      });
-      return false;
-    }
-    if (!validateReferences()) return false;
-    if (
-      departureLocation &&
-      arrivalLocation &&
-      departureLocation.latitude === arrivalLocation.latitude &&
-      departureLocation.longitude === arrivalLocation.longitude
-    ) {
-      showDialog({
-        title: 'Trajet incomplet',
-        message: 'Choisissez deux lieux différents pour le départ et la destination.',
-        variant: 'warning',
-      });
-      return false;
-    }
-    if (!hasChosenDepartureTime) {
-      showDialog({ title: 'Départ souhaité', message: 'Choisissez votre date et votre heure de départ.', variant: 'warning' });
-      return false;
-    }
-    if (
-      !Number.isFinite(departureWindow.min.getTime()) || !Number.isFinite(departureWindow.max.getTime()) ||
-      departureWindow.min.getTime() >= departureWindow.max.getTime() ||
-      departureWindow.min.getTime() <= Date.now()
-    ) {
-      showDialog({
-        title: 'Heure invalide',
-        message: 'Choisissez une heure de départ à venir.',
-        variant: 'warning',
-      });
-      return false;
-    }
-    return true;
-  };
-
   const handleCreateRequest = async (searchOthers = false) => {
     const requestedDriver = searchOthers === true ? null : targetDriver;
     if (!current() || createRequestInFlightRef.current || isCreating || confirmed.current) return;
@@ -202,7 +149,12 @@ export function useRequestSubmission({
       setDepartureDateMin(departureWindow.min);
       setFlexibilityMinutes(departureWindow.flex);
     }
-    if (!validate(departureWindow)) return;
+    if (!validateRequestRoute({
+      hasDepartureAddress, hasArrivalAddress, departureLocation, arrivalLocation, hasChosenDepartureTime,
+      departureWindow, validateReferences,
+      focusAddress: target => { setRequestFormStep('route'); setAddressSectionStep(target); },
+      warn: (title, message) => showDialog({ title, message, variant: 'warning' }),
+    })) return;
     if (requestedDriver && !selectedVehicleTypes.includes(requestedDriver.vehicleType)) {
       setSubmissionError('Le type de véhicule a changé. Choisissez à nouveau votre conducteur ou les conducteurs proches.');
       return;
