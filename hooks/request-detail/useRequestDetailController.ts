@@ -182,6 +182,7 @@ export function useRequestDetailController() {
     assignedTrip: data.assignedTrip,
     handleGoPickup: driverActions.handleGoPickup,
     handleDeclineTripRequest: driverActions.handleDeclineTripRequest,
+    returnToConflictRequest: driverActions.returnToConflictRequest,
     isDecliningTripRequest: driverActions.isDecliningTripRequest,
     isLoading: data.isLoading,
     isFetchingRequest: data.isFetchingRequest,

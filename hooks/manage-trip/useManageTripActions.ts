@@ -49,41 +49,28 @@ export function useManageTripActions({
   const startTransition = useTripStartTransition(trip?.id, router);
   const cancelLock = useRef(false);
   const handleStartTrip = async () => {
-    if (!trip || !startTransition.isCurrent()) return;
-    showDialog({
-      variant: 'info',
-      title: 'Démarrer le trajet',
-      message: 'Voulez-vous démarrer ce trajet maintenant ? Les passagers seront notifiés.',
-      actions: [
-        { label: 'Annuler', variant: 'ghost' },
-        {
-          label: 'Démarrer',
-          variant: 'primary',
-          onPress: async () => {
-            if (!startTransition.begin()) return;
-            let startedTrip: Trip | null;
-            try {
-              startedTrip = await startTrip(trip.id).unwrap();
-            } catch (error: any) {
-              startedTrip = await reconcileTripStatus(error, ['ongoing']);
-              if (!startedTrip) {
-                if (startTransition.isCurrent()) {
-                  showFeedback('error', getApiErrorMessage(error, 'Impossible de démarrer ce trajet.'));
-                }
-                startTransition.finish();
-                return;
-              }
-            }
-            void trackEvent('trip_started', {
-              trip_id: trip.id,
-              source_screen: 'trip_manage',
-            });
-            startTransition.openNavigation(startedTrip);
-            startTransition.finish();
-          },
-        },
-      ],
-    });
+    if (!trip || !startTransition.begin()) return;
+    try {
+      let startedTrip: Trip | null;
+      try {
+        startedTrip = await startTrip(trip.id).unwrap();
+      } catch (error: any) {
+        startedTrip = await reconcileTripStatus(error, ['ongoing']);
+        if (!startedTrip) {
+          if (startTransition.isCurrent()) {
+            showFeedback('error', getApiErrorMessage(error, 'Impossible de démarrer ce trajet.'));
+          }
+          return;
+        }
+      }
+      void trackEvent('trip_started', {
+        trip_id: trip.id,
+        source_screen: 'trip_manage',
+      });
+      startTransition.openNavigation(startedTrip);
+    } finally {
+      startTransition.finish();
+    }
   };
 
   const pauseTripWithoutPassengerConfirmation = async () => {

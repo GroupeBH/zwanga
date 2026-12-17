@@ -4,7 +4,7 @@ const { loader } = require('./helpers/loadTypeScript.cjs');
 const { hookHarness } = require('./helpers/hookHarness.cjs');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
-const fix = { coords: { latitude: -4.325, longitude: 15.3222, accuracy: 20 }, timestamp: 1000 };
+const fix = { coords: { latitude: -4.325, longitude: 15.3222, accuracy: 20 }, timestamp: Date.now() };
 
 test('one-shot Home releases GPS after its fix, keeps manual refresh and refreshes after real background', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -245,7 +245,7 @@ test('switching nearby/navigation profiles preserves their accuracy and never re
   app.hooks.unmount();
 });
 
-test('manual position in publication/request forms keeps cached, fresh and offline fallback behavior without continuous tracking', async () => {
+test('manual position uses recent cached or fresh fixes, but never a relaxed old-cache fallback', async () => {
   for (const cached of [true, false]) {
     const app = fixture({}, { autoRequest: false }); app.state.cached = cached ? fix : null;
     assert.equal(await app.render().getCurrentLocation(), fix);
@@ -258,8 +258,8 @@ test('manual position in publication/request forms keeps cached, fresh and offli
   let cachedReads = 0;
   const app = fixture({ watchPositionAsync: async () => { throw new Error('GPS unavailable'); },
     getLastKnownPositionAsync: async () => ++cachedReads === 1 ? null : fix }, { autoRequest: false });
-  assert.equal(await app.render().getCurrentLocation(), fix);
-  assert.equal(cachedReads, 2);
+  assert.equal(await app.render().getCurrentLocation(), null);
+  assert.equal(cachedReads, 1);
   app.hooks.unmount();
 });
 
@@ -270,27 +270,30 @@ test('manual GPS timeout stops its watch; retry can obtain a fresh position', as
   const api = app.render();
   const first = api.getCurrentLocation();
   assert.equal(api.getCurrentLocation(), first, 'double tap shares the entire request');
-  await tick(); t.mock.timers.tick(10_000); await tick();
+  await tick(); t.mock.timers.tick(3_000); await tick();
+  t.mock.timers.tick(7_000); await tick();
   assert.equal(await first, null);
   assert.equal(app.watches[0].removed, true);
   app.state.fresh = fix;
   const second = api.getCurrentLocation();
   await tick();
   assert.equal(await second, fix);
-  assert.equal(app.watches.length, 2);
+  assert.equal(app.watches.length, 3);
   assert.ok(app.watches.every(watch => watch.removed));
   app.hooks.unmount(); assert.equal(app.listeners.size, 0);
 });
 
-test('manual GPS timeout preserves the offline cached-position fallback', async t => {
+test('manual GPS timeout does not present an older offline cache as the current position', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   let cachedReads = 0;
   const app = fixture({
     getLastKnownPositionAsync: async () => ++cachedReads === 1 ? null : fix }, { autoRequest: false });
   app.state.fresh = null;
   const request = app.render().getCurrentLocation(); await tick();
-  t.mock.timers.tick(10_000); await tick();
-  assert.equal(await request, fix);
+  t.mock.timers.tick(3_000); await tick();
+  t.mock.timers.tick(7_000); await tick();
+  assert.equal(await request, null);
+  assert.equal(cachedReads, 1);
   app.hooks.unmount();
 });
 
@@ -316,4 +319,42 @@ for (const leave of ['unmount', 'background', 'blur']) test(`manual lookup ignor
   assert.equal(app.actions.some(action => action.type === 'location/setLastKnownLocation'), false);
   if (leave !== 'unmount') app.hooks.unmount();
   assert.equal(app.listeners.size, 0);
+});
+
+for (const nativeRead of ['getForegroundPermissionsAsync', 'hasServicesEnabledAsync']) {
+  test(`a hanging ${nativeRead} releases manual loading and permits retry without inventing a refusal`, async t => {
+    t.mock.timers.enable({ apis: ['setTimeout'] }); t.mock.method(console, 'warn', () => {});
+    let hanging = true;
+    const app = fixture({ [nativeRead]: () => hanging ? new Promise(() => {})
+      : Promise.resolve(nativeRead === 'getForegroundPermissionsAsync' ? { status: 'granted' } : true) }, { autoRequest: false });
+    const request = app.render().getCurrentLocation(); await tick();
+    t.mock.timers.tick(8000); await tick(); assert.equal(await request, null);
+    assert.ok(!app.actions.some(action => action.type === 'location/setLocationPermission' && action.payload === 'denied'));
+    hanging = false; assert.equal(await app.render().getCurrentLocation(), fix);
+    app.hooks.unmount();
+  });
+}
+
+test('silent continuous nearby tracking bootstraps once and releases its high GPS after receiving a fix', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const app = fixture(); app.state.cached = null; app.state.fresh = null;
+  app.render(); await tick(); assert.equal(app.watches.length, 1);
+  t.mock.timers.tick(3000); await tick(); assert.equal(app.watches.length, 2);
+  assert.equal(app.watches[1].options.accuracy, 'high');
+  app.watches[1].callback(fix); await tick();
+  assert.ok(app.actions.some(action => action.type === 'location/setLastKnownLocation'));
+  assert.equal(app.watches[1].removed, true); assert.equal(app.watches[0].removed, false);
+  t.mock.timers.tick(60000); await tick(); assert.equal(app.watches.length, 2);
+  app.hooks.unmount(); assert.ok(app.watches.every(w => w.removed));
+});
+
+test('a shared fix or leaving Home cancels a pending nearby bootstrap', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const action of ['fix', 'leave']) {
+    const app = fixture(); app.render(); await tick();
+    if (action === 'fix') app.watches[0].callback(fix);
+    else { app.props.autoRequest = false; app.render(); }
+    t.mock.timers.tick(30000); await tick(); assert.equal(app.watches.length, 1);
+    app.hooks.unmount();
+  }
 });

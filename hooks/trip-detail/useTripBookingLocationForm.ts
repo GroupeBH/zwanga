@@ -1,15 +1,17 @@
 import type { TrackedLocation } from '@/store/slices/locationSlice';
-import { bookingLocationSource, bookingPointLabel } from '@/features/trip-detail/bookingLocationLabels';
+import { bookingLocationSource, bookingPointLabel, bookingResolvedAddress } from '@/features/trip-detail/bookingLocationLabels';
+import { requestReferenceMessage } from '@/features/trip-request/requestReference';
+import { useTripBookingReferences } from './useTripBookingReferences';
 import { useRouteLocationLabels } from '@/hooks/useRouteLocationLabels';
 import { getRouteLocationCoordinates } from '@/utils/routeLocationLabels';
 import { type MapLocationSelection } from '@/components/LocationPickerModal';
 import type { Trip, TripPaymentMode } from '@/types';
 import type { useIdentityCheck } from '@/hooks/useIdentityCheck';
 import { normalizeTripMapCoordinate } from '@/utils/tripCoordinates';
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 
 interface Params {
-  resetBookingReferences?: () => void;
+  bookingModalError?: string;
   bookingModalVisible: boolean;
   lastKnownLocation: TrackedLocation | null;
   trip: Trip | undefined;
@@ -33,7 +35,7 @@ interface Params {
 }
 
 export function useTripBookingLocationForm({
-  resetBookingReferences,
+  bookingModalError = '',
   bookingModalVisible,
   lastKnownLocation,
   trip,
@@ -93,6 +95,20 @@ export function useTripBookingLocationForm({
     destination: bookingPointLabel(destinationSource, resolvedLabels.arrival),
   };
   const passengerOriginDisplay = bookingLocationLabels.origin.text;
+  const bookingResolvedAddresses = {
+    origin: bookingResolvedAddress(originSource, resolvedLabels.departure),
+    destination: bookingResolvedAddress(destinationSource, resolvedLabels.arrival),
+  };
+  const bookingReferences = useTripBookingReferences({ trip, passengerOrigin, passengerOriginManualAddress,
+    passengerDestination, passengerDestinationManualAddress, bookingResolvedAddresses });
+  const originMissing = bookingReferences.origin.required && !bookingReferences.origin.value.trim();
+  const destinationMissing = bookingReferences.destination.required && !bookingReferences.destination.value.trim();
+  useEffect(() => {
+    if (!bookingModalVisible) return;
+    const obsolete = (error: string) => (!originMissing && error === requestReferenceMessage('departure')) ||
+      (!destinationMissing && error === requestReferenceMessage('arrival'));
+    if (obsolete(bookingModalError)) setBookingModalError(previous => obsolete(previous) ? '' : previous);
+  }, [bookingModalVisible, bookingModalError, originMissing, destinationMissing, setBookingModalError]);
   const passengerDestinationDisplay = bookingLocationLabels.destination.text;
   const openBookingModal = () => {
     if (trip?.requiresPassengerKyc && !isIdentityVerified) {
@@ -101,7 +117,7 @@ export function useTripBookingLocationForm({
     }
 
     const autoOrigin = defaultPassengerOriginSelection;
-    resetBookingReferences?.();
+    bookingReferences.reset();
     setBookingSeats('1');
     setBookingPaymentMode('cash');
     setBookingModalError('');
@@ -123,5 +139,7 @@ export function useTripBookingLocationForm({
     passengerOriginDisplay,
     passengerDestinationDisplay,
     bookingLocationLabels,
+    bookingResolvedAddresses,
+    bookingReferences,
   };
 }

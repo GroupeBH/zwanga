@@ -122,10 +122,6 @@ export function useDriverTripInterruptionActions({
       setSteps([]);
       setCurrentStepIndex(0);
       refreshInBackground();
-      showDialog({
-        variant: 'success', icon: 'play-circle', title: 'Trajet redémarré',
-        message: 'La navigation va reprendre depuis votre position actuelle.',
-      });
     } catch (error) {
       if (canUpdateNavigation()) showDialog({
         variant: 'danger', icon: 'alert-circle', title: 'Redémarrage impossible',

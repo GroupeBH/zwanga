@@ -84,6 +84,36 @@ test('device time alone does not remove the existing owner start/edit/cancel act
     ['Modifier le trajet', 'Annuler le trajet']);
 });
 
+test('conflicting upcoming trip offers edit/cancel and a return link without starting or accepting anything', () => {
+  const f = fixture(); f.w.returnToRequest = () => f.calls.push('return');
+  const tree = f.bar(), buttons = nodes(tree).filter(n => n.type === 'Button');
+  assert.deepEqual(buttons.map(text), ['Modifier le trajet', 'Annuler ce trajet']);
+  buttons.forEach(button => button.props.onPress());
+  assert.deepEqual(f.calls, ['handleOpenTripEdit', 'handleCancelTrip']);
+  const Return = f.load('features/request-detail/ConflictRequestReturnButton.tsx').ConflictRequestReturnButton;
+  const link = nodes(tree).find(n => n.type === Return);
+  assert.equal(link.props.disabled, false);
+  const renderedLink = Return(link.props);
+  assert.equal(text(renderedLink), 'Revenir à la nouvelle demande');
+  renderedLink.props.onPress(); assert.equal(f.calls.at(-1), 'return');
+  f.w.busy = true;
+  assert.ok(nodes(f.bar()).filter(n => n.type === 'Button').every(n => n.props.disabled));
+  assert.equal(nodes(f.bar()).find(n => n.type === Return).props.disabled, true);
+});
+
+test('conflict return preserves the guarded withdrawal and never offers upcoming cancellation during a ride', () => {
+  const request = fixture({ tripRequestId: 'request' });
+  request.w.returnToRequest = () => request.calls.push('return');
+  const withdrawal = nodes(request.bar()).find(n => n.type === 'Withdrawal');
+  assert.equal(withdrawal.props.onWithdrawn, request.w.returnToRequest);
+  assert.equal(text(request.bar()).includes('Annuler ce trajet'), false);
+  const ongoing = fixture({ status: 'ongoing' }); ongoing.w.returnToRequest = () => {};
+  assert.equal(text(ongoing.bar()).includes('Reprendre la navigation'), true);
+  assert.equal(text(ongoing.bar()).includes('Annuler ce trajet'), false);
+  const cancelled = fixture({ status: 'cancelled' }); cancelled.w.returnToRequest = () => {};
+  assert.ok(cancelled.bar(), 'return link remains after closure');
+});
+
 test('secondary vehicle/payment details collapse without losing the addresses, reference or original fare unit', () => {
   const f = fixture(); let view = f.content();
   const route = nodes(view).find(n => n.props.labels === f.model.presentation.routeLabels);

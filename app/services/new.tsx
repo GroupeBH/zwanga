@@ -25,7 +25,13 @@ export default function NewServiceScreen() {
   const formScope = useMemo(() => ({ userId: user?.id, service }), [user?.id, service]);
   const [admittedScope, setAdmittedScope] = useState<typeof formScope>();
   const canOpenDocumentForm = active && !current.isFetching && !current.isError &&
-    !!current.currentData && !current.currentData.request;
+    current.currentData?.request === null;
+  const existingId = current.currentData?.request?.id;
+  useEffect(() => {
+    if (service === 'documents' && active && admittedScope !== formScope &&
+        !current.isFetching && !current.isError && existingId)
+      router.replace(`/services/${existingId}` as Href);
+  }, [service, active, admittedScope, formScope, current.isFetching, current.isError, existingId]);
   useEffect(() => {
     if (service === 'documents' && canOpenDocumentForm) setAdmittedScope(formScope);
   }, [service, canOpenDocumentForm, formScope]);
@@ -36,9 +42,9 @@ export default function NewServiceScreen() {
         <Text style={s.error}>Impossible de vérifier votre demande existante. Réessayez.</Text>
         <ServiceButton title="Réessayer" disabled={!active} onPress={() => current.refetch()} />
       </> : request && <>
-        <Text style={s.text}>{request.canEdit ? 'Vous avez déjà une demande. Modifiez-la au lieu d’en créer une autre.' : 'Votre demande est déjà engagée. Consultez son suivi ou contactez l’assistance.'}</Text>
-        <ServiceButton title={request.canEdit ? 'Modifier ma demande' : 'Voir ma demande'}
-          onPress={() => router.replace((request.canEdit ? `/services/edit?id=${request.id}` : `/services/${request.id}`) as Href)} />
+        <Text style={s.text}>Votre demande existe déjà. Retrouvez son avancement et les messages de l’équipe.</Text>
+        <ServiceButton title="Suivre ma demande" disabled={!active}
+          onPress={() => { if (active) router.replace(`/services/${request.id}` as Href); }} />
       </>}
     </ServiceLayout>;
   }
@@ -48,6 +54,7 @@ export default function NewServiceScreen() {
         key={`${user?.id ?? "anonymous"}:${offering.code}`}
         offering={offering}
         active={active}
+        currentDocumentId={service === 'documents' && !current.isFetching && !current.isError ? existingId : undefined}
         initial={{ fullName: user?.name ?? "", phone: user?.phone ?? "" }}
       />
     );

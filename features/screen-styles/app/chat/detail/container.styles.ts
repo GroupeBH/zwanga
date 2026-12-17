@@ -1,15 +1,16 @@
-import { BorderRadius, Colors, CommonStyles, FontSizes, FontWeights, Spacing } from "@/constants/styles";
+import { BorderRadius, Colors, FontSizes, FontWeights, Spacing } from "@/constants/styles";
+import { CHAT_LIST_PADDING } from '@/features/messages/chatLayout';
 import { StyleSheet } from "react-native";
 
 export const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.gray[50],
+    backgroundColor: '#F5F4F1',
   },
   header: {
     backgroundColor: Colors.white,
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.sm,
     borderBottomWidth: 1,
     borderBottomColor: Colors.gray[200],
   },
@@ -18,22 +19,36 @@ export const styles = StyleSheet.create({
     alignItems: 'center',
   },
   backButton: {
-    marginRight: Spacing.md,
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: Spacing.xs,
   },
   userInfo: {
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
+    minWidth: 0,
   },
   avatar: {
     width: 40,
     height: 40,
-    backgroundColor: Colors.gray[300],
+    backgroundColor: '#FFE8DA',
     borderRadius: BorderRadius.full,
-    marginRight: Spacing.md,
+    marginRight: Spacing.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  avatarText: {
+    fontSize: FontSizes.sm,
+    fontWeight: FontWeights.bold,
+    color: '#9C390C',
   },
   userDetails: {
     flex: 1,
+    minWidth: 0,
   },
   userName: {
     fontWeight: FontWeights.bold,
@@ -41,24 +56,14 @@ export const styles = StyleSheet.create({
     fontSize: FontSizes.base,
     marginBottom: Spacing.xs,
   },
-  userStatus: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  onlineDot: {
-    width: 8,
-    height: 8,
-    backgroundColor: Colors.success,
-    borderRadius: BorderRadius.full,
-    marginRight: Spacing.xs,
-  },
   userStatusText: {
     fontSize: FontSizes.xs,
     color: Colors.gray[600],
   },
   headerButton: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
+    flexShrink: 0,
     backgroundColor: Colors.gray[100],
     borderRadius: BorderRadius.full,
     alignItems: 'center',
@@ -73,21 +78,16 @@ export const styles = StyleSheet.create({
   },
   messagesContent: {
     flexGrow: 1,
-    paddingHorizontal: Spacing.lg,
+    paddingHorizontal: CHAT_LIST_PADDING,
     paddingTop: Spacing.lg,
     paddingBottom: Spacing.lg,
-  },
-  loadingContainer: {
-    paddingVertical: Spacing.lg,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   dateSeparator: {
     alignItems: 'center',
     marginBottom: Spacing.lg,
   },
   dateBadge: {
-    backgroundColor: Colors.gray[200],
+    backgroundColor: '#EAE8E3',
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.xs,
     borderRadius: BorderRadius.full,
@@ -98,40 +98,40 @@ export const styles = StyleSheet.create({
   },
   messageRow: {
     width: '100%',
-    marginBottom: Spacing.md,
+    marginBottom: Spacing.sm,
     flexDirection: 'row',
     alignItems: 'flex-end',
   },
   messageRowMe: {
     justifyContent: 'flex-end',
-    paddingLeft: Spacing.xl,
-    paddingRight: Spacing.xs,
   },
   messageRowOther: {
     justifyContent: 'flex-start',
-    paddingRight: Spacing.xl,
-    paddingLeft: Spacing.xs,
+  },
+  messageTouchTarget: {
+    minWidth: 0,
+    flexShrink: 1,
   },
   messageBubble: {
-    maxWidth: '80%',
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
-    borderRadius: BorderRadius.xl,
-    borderTopLeftRadius: BorderRadius.lg,
-    borderTopRightRadius: BorderRadius.lg,
+    minWidth: 0,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 18,
   },
   messageBubbleMe: {
-    backgroundColor: Colors.primary,
-    borderBottomLeftRadius: BorderRadius.md,
+    backgroundColor: '#1E2A46',
+    borderBottomRightRadius: 5,
   },
   messageBubbleOther: {
-    backgroundColor: Colors.gray[100],
-    borderBottomRightRadius: BorderRadius.md,
-    ...CommonStyles.shadowSm,
+    backgroundColor: Colors.white,
+    borderBottomLeftRadius: 5,
+    borderWidth: 1,
+    borderColor: '#E5E4E1',
   },
   messageText: {
     color: Colors.gray[800],
     fontSize: FontSizes.base,
+    lineHeight: 23,
   },
   messageTextMe: {
     color: Colors.white,
@@ -144,15 +144,13 @@ export const styles = StyleSheet.create({
   },
   messageTime: {
     fontSize: FontSizes.xs,
-    color: Colors.gray[500],
+    color: Colors.gray[600],
   },
   messageTimeMe: {
-    color: Colors.white,
-    opacity: 0.7,
+    color: '#D4DCEC',
   },
   checkIcon: {
     marginLeft: Spacing.xs,
-    opacity: 0.7,
   },
   inputContainer: {
     backgroundColor: Colors.white,
@@ -163,37 +161,29 @@ export const styles = StyleSheet.create({
   },
   inputRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-  },
-  inputButton: {
-    width: 40,
-    height: 40,
-    backgroundColor: Colors.gray[100],
-    borderRadius: BorderRadius.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: Spacing.sm,
+    alignItems: 'flex-end',
   },
   inputWrapper: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
+    minWidth: 0,
     backgroundColor: Colors.gray[100],
-    borderRadius: BorderRadius.full,
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.sm,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: Colors.gray[200],
   },
   input: {
-    flex: 1,
+    minHeight: 48,
+    maxHeight: 140,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     fontSize: FontSizes.base,
+    lineHeight: 23,
     color: Colors.gray[800],
   },
-  emojiButton: {
-    marginLeft: Spacing.sm,
-  },
   sendButton: {
-    width: 40,
-    height: 40,
+    width: 48,
+    height: 48,
+    flexShrink: 0,
     borderRadius: BorderRadius.full,
     alignItems: 'center',
     justifyContent: 'center',
@@ -201,6 +191,53 @@ export const styles = StyleSheet.create({
     backgroundColor: Colors.gray[100],
   },
   sendButtonActive: {
-    backgroundColor: Colors.primary,
-  }
+    backgroundColor: '#C7440A',
+  },
+  editBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderLeftWidth: 3,
+    borderLeftColor: '#C7440A',
+    paddingLeft: 10,
+    marginBottom: 8,
+  },
+  editLabel: {
+    flex: 1,
+    fontSize: 14,
+    color: Colors.gray[700],
+  },
+  cancelEditButton: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sendError: {
+    fontSize: 14,
+    color: '#B42318',
+    marginBottom: 8,
+  },
+  characterCount: {
+    textAlign: 'right',
+    color: Colors.gray[600],
+    fontSize: 12,
+    marginTop: 4,
+  },
+  emptyConversation: {
+    alignItems: 'center',
+    paddingVertical: 24,
+    gap: 8,
+  },
+  emptyTitle: {
+    fontSize: 16,
+    fontWeight: FontWeights.semibold,
+    color: Colors.gray[800],
+    textAlign: 'center',
+  },
+  emptyText: {
+    fontSize: 14,
+    color: Colors.gray[600],
+    textAlign: 'center',
+  },
 });

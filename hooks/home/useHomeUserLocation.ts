@@ -1,8 +1,8 @@
-import type { UserLocationMarkerState } from '@/features/home/homeTypes';
+import type { HomeLocationCalloutHandle, UserLocationMarkerState } from '@/features/home/homeTypes';
 import { HOME_USER_LOCATION_DELTA } from '@/features/home/homeMapPolicy';
 import { buildCurrentLocationSelection } from '@/utils/currentLocationSelection';
+import { isUsableLocationFix } from '@/services/locationFix';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { type MapMarker } from 'react-native-maps';
 
 import type { useHomeContext } from '@/hooks/home/useHomeContext';
 import type { useHomeLocation } from '@/hooks/home/useHomeLocation';
@@ -35,7 +35,7 @@ export function useHomeUserLocation({
   mapRef,
   openingMapDetailKey,
 }: Props) {
-  const userLocationMarkerRef = useRef<MapMarker | null>(null);
+  const userLocationMarkerRef = useRef<HomeLocationCalloutHandle | null>(null);
 
   const [isCenteringOnUser, setIsCenteringOnUser] = useState(false);
 
@@ -80,6 +80,11 @@ export function useHomeUserLocation({
     }, delay));
   }, [clearCalloutTimers]);
 
+  const hideUserLocationCallout = useCallback(() => {
+    clearCalloutTimers();
+    userLocationMarkerRef.current?.hideCallout();
+  }, [clearCalloutTimers]);
+
   const handleReturnToUserLocation = useCallback(async () => {
     if (!activeRef.current || centeringRef.current) {
       return;
@@ -91,14 +96,11 @@ export function useHomeUserLocation({
     setIsCenteringOnUser(true);
 
     try {
-      const knownLatitude = Number(lastKnownLocation?.coords?.latitude);
-      const knownLongitude = Number(lastKnownLocation?.coords?.longitude);
-      const knownCoordinate =
-        Number.isFinite(knownLatitude) && Number.isFinite(knownLongitude)
-          ? { latitude: knownLatitude, longitude: knownLongitude }
-          : null;
+      const knownFix = lastKnownLocation ? { ...lastKnownLocation,
+        coords: { ...lastKnownLocation.coords, accuracy: lastKnownLocation.accuracy } } : null;
       const currentLocation = await getCurrentLocation();
       if (!isCurrent()) return;
+      const knownCoordinate = isUsableLocationFix(knownFix, 120_000, 1000) ? knownFix.coords : null;
       const coordinate =
         (currentLocation
           ? {
@@ -111,7 +113,7 @@ export function useHomeUserLocation({
         showDialog({
           variant: 'warning',
           title: 'Localisation indisponible',
-          message: 'Activez la localisation pour revenir à votre position sur la carte.',
+          message: 'Aucune position récente reçue. Réessayez ou choisissez votre point sur la carte.',
         });
         return;
       }
@@ -154,11 +156,12 @@ export function useHomeUserLocation({
         setIsCenteringOnUser(false);
       }
     }
-  }, [getCurrentLocation, lastKnownLocation?.coords?.latitude, lastKnownLocation?.coords?.longitude, mapRef, setMapFocusedOnUser, showDialog, showUserLocationCallout]);
+  }, [getCurrentLocation, lastKnownLocation, mapRef, setMapFocusedOnUser, showDialog, showUserLocationCallout]);
   return {
     userLocationMarker,
     userLocationMarkerRef,
     showUserLocationCallout,
+    hideUserLocationCallout,
     handleReturnToUserLocation,
     isCenteringOnUser,
   };

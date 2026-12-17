@@ -12,7 +12,7 @@ function picker(t) {
   const permission = { value: Promise.resolve({ status: 'granted', granted: true }) };
   const { useLocationPicker } = loader({ react: hooks.react, 'react-native': {
     AppState: { currentState: 'active' }, Platform: { OS: 'android' }, Keyboard: { dismiss: noop } },
-    'expo-location': { Accuracy: { Balanced: 3 }, requestForegroundPermissionsAsync: () => permission.value,
+    'expo-location': { Accuracy: { Balanced: 3, High: 4 }, requestForegroundPermissionsAsync: () => permission.value,
       getForegroundPermissionsAsync: () => permission.value, hasServicesEnabledAsync: async () => true,
       getLastKnownPositionAsync: async () => null, watchPositionAsync: async (options, callback) => {
         const watch = { options, removed: false, remove() { this.removed = true; } };
@@ -32,12 +32,13 @@ test('three picker timeouts stop their watches before retrying and late fixes ca
   const f = picker(t);
   for (let i = 0; i < 3; i++) {
     const work = f.render().locate(); await tick();
-    t.mock.timers.tick(10_000); await work;
+    t.mock.timers.tick(3000); await tick();
+    t.mock.timers.tick(7000); await work;
     assert.equal(f.render().locating, false);
     assert.match(f.render().notice, /indisponible/);
     assert.ok(f.reads.every(watch => watch.removed), 'no previous acquisition stays alive between retries');
   }
-  assert.equal(f.reads.length, 3);
+  assert.equal(f.reads.length, 6);
   f.render().choose({ latitude: -4.4, longitude: 15.4, title: 'Choix manuel' });
   f.pending.resolve({ coords: { latitude: -4.31, longitude: 15.31 } }); await tick();
   assert.equal(f.render().selection.title, 'Choix manuel');

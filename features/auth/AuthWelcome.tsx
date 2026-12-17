@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useIsFocused } from '@react-navigation/native';
 import { useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, ScrollView, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,10 +11,10 @@ import { GuestUpdateNotice } from '@/components/GuestUpdateNotice';
 import { welcomeStyles as styles, WELCOME_COLORS as c } from './authWelcomeStyles';
 
 const BENEFITS = [
-  { icon: 'search-outline', label: 'Trajets près de vous' },
+  { icon: 'search-outline', label: 'Trajets à proximité' },
   { icon: 'shield-checkmark-outline', label: 'Profils vérifiés' },
-  { icon: 'card-outline', label: 'Électronique, jetons ou cash' },
-  { icon: 'chatbubble-outline', label: 'Messagerie intégrée' },
+  { icon: 'card-outline', label: 'Paiement flexible' },
+  { icon: 'chatbubble-outline', label: 'Messagerie' },
 ] as const;
 
 /** One introduction, with direct account actions and no compulsory slide carousel. */
@@ -24,8 +25,9 @@ export function AuthWelcome() {
   const insets = useSafeAreaInsets();
   const compact = height < 700;
   const stackBenefits = width < 350 || fontScale > 1.2;
-  const heroHeight = Math.max(210, Math.min(318, height - insets.top - insets.bottom - 520));
+  const heroHeight = Math.max(250, Math.min(420, height - insets.top - insets.bottom - 475));
   const [showLocationDetail, setShowLocationDetail] = useState(false);
+  const [showAnnouncements, setShowAnnouncements] = useState(false);
   const [pending, setPending] = useState<'login' | 'signup' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const locked = useRef(false);
@@ -52,24 +54,25 @@ export function AuthWelcome() {
   };
 
   return <SafeAreaView style={styles.screen} edges={['left', 'right', 'bottom']}>
+    {focused && <StatusBar style="light" />}
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content}
       bounces={false} showsVerticalScrollIndicator={false}>
       <AuthWelcomeHero width={Math.max(1, width - insets.left - insets.right)} height={heroHeight} topInset={insets.top} />
       <View style={[styles.body, compact && styles.compactBody]}>
         <Text style={styles.title} accessibilityRole="header">Trouvez ou proposez un trajet.</Text>
-        <Text style={styles.subtitle}>Partagez la route avec des gens qui vont dans la même direction.</Text>
+        <Text style={styles.subtitle}>Partagez la route à Kinshasa.</Text>
         <View style={styles.benefits} testID="auth-welcome-benefits">
           {BENEFITS.map(benefit => <View key={benefit.icon} style={[styles.benefit, stackBenefits && styles.stackedBenefit]}>
             <View style={styles.benefitIcon} accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-              <Ionicons name={benefit.icon} size={18} color={c.orange} />
+              <Ionicons name={benefit.icon} size={20} color={c.orange} />
             </View><Text style={styles.benefitText}>{benefit.label}</Text>
           </View>)}
         </View>
         <TouchableOpacity style={styles.location} onPress={() => setShowLocationDetail(value => !value)}
           accessibilityRole="button" accessibilityLabel="En savoir plus sur la localisation"
           accessibilityState={{ expanded: showLocationDetail }} testID="auth-welcome-location">
-          <Ionicons name="lock-closed-outline" size={14} color={c.muted} />
-          <Text style={styles.locationText}>Vous gardez le contrôle de votre localisation.</Text>
+          <Ionicons name="shield-checkmark-outline" size={16} color={c.muted} />
+          <Text style={styles.locationText}>Localisation sous votre contrôle</Text>
           <Ionicons name={showLocationDetail ? 'chevron-up' : 'chevron-down'} size={14} color={c.muted} />
         </TouchableOpacity>
         {showLocationDetail && <Text style={styles.locationDetail} accessibilityLiveRegion="polite">
@@ -87,16 +90,26 @@ export function AuthWelcome() {
           </TouchableOpacity>
           <TouchableOpacity style={[styles.secondary, pending !== null && styles.disabled]} activeOpacity={0.8}
             onPress={() => enter('login')} disabled={pending !== null} accessibilityRole="button"
-            accessibilityLabel="Déjà inscrit ? Se connecter" testID="auth-welcome-login"
+            accessibilityLabel="Se connecter" testID="auth-welcome-login"
             accessibilityState={{ disabled: pending !== null, busy: pending === 'login' }}>
-            {pending === 'login' ? <ActivityIndicator color={c.orange} /> : <Text style={styles.secondaryText}>Déjà inscrit ? <Text style={styles.emphasis}>Se connecter</Text></Text>}
+            {pending === 'login' ? <ActivityIndicator color={c.orange} /> : <Text style={styles.secondaryText}>Se connecter</Text>}
           </TouchableOpacity>
           <TouchableOpacity onPress={() => void openLegal()} accessibilityRole="link" style={styles.legalLink}
             accessibilityLabel="Lire les conditions d’utilisation et la politique de confidentialité">
             <Text style={styles.legal}>En continuant, vous acceptez nos <Text style={styles.legalEmphasis}>conditions d’utilisation</Text> et notre <Text style={styles.legalEmphasis}>politique de confidentialité</Text>.</Text>
           </TouchableOpacity>
-          <UpdateAnnouncementsChoice />
-          <GuestUpdateNotice />
+          <GuestUpdateNotice appearance="dark" />
+          <TouchableOpacity style={styles.preferences} onPress={() => setShowAnnouncements(value => !value)}
+            accessibilityRole="button" accessibilityState={{ expanded: showAnnouncements }} testID="auth-welcome-announcements">
+            <Ionicons name="notifications-outline" size={14} color={c.muted} />
+            <Text style={styles.preferencesText}>Annonces de mise à jour</Text>
+            <Ionicons name={showAnnouncements ? 'chevron-up' : 'chevron-down'} size={14} color={c.muted} />
+          </TouchableOpacity>
+          <View style={!showAnnouncements && styles.hiddenPreferences}
+            accessibilityElementsHidden={!showAnnouncements}
+            importantForAccessibility={showAnnouncements ? 'auto' : 'no-hide-descendants'}>
+            <UpdateAnnouncementsChoice appearance="dark" />
+          </View>
         </View>
       </View>
     </ScrollView>

@@ -45,6 +45,7 @@ test('a failed send restores its draft but never overwrites a new message being 
     app.type(nextDraft);
     app.reject(new Error('offline')); await pending;
     assert.equal(app.draft(), nextDraft || 'Bonjour');
+    assert.match(app.render().sendError, /Échec de l’envoi/);
     app.hooks.unmount();
   }
 });
@@ -59,8 +60,34 @@ test('a late failure after unmount or back does not update the closed conversati
     else current = false;
     app.reject(new Error('offline')); await pending;
     assert.equal(app.draft(), '');
+    if (!unmount) assert.equal(app.render().sendError, null);
     if (!unmount) app.hooks.unmount();
   }
+});
+
+test('long paragraphs and emoji reach the existing API unchanged, including internal newlines', async () => {
+  const app = fixture();
+  const content = 'Je vous attends à l’entrée du bâtiment.\nMerci de me prévenir dès votre arrivée 🙂\n'.repeat(7).slice(0, 500).trim();
+  app.type(content);
+  const pending = app.render().handleSend();
+  assert.equal(app.requests[0].content, content);
+  app.resolve({ id: 'long', content }); await pending;
+  assert.equal(app.render().sendError, null);
+  app.hooks.unmount();
+});
+
+test('failed edits display an error which clears on retry and stays scoped to the conversation', async () => {
+  const app = fixture(true), pending = app.render().handleSend();
+  app.reject(new Error('offline')); await pending;
+  assert.match(app.render().sendError, /Modification non enregistrée/);
+  app.props.conversationId = 'another';
+  assert.equal(app.render().sendError, null);
+  app.props.conversationId = 'chat';
+  app.props.editMessageMutation = () => ({ unwrap: async () => ({ id: 'edit', content: 'Bonjour' }) });
+  const retry = app.render().handleSend();
+  assert.equal(app.render().sendError, null);
+  await retry;
+  app.hooks.unmount();
 });
 
 test('a successful late edit updates the RTK cache without changing the closed editor state', async () => {
@@ -70,4 +97,14 @@ test('a successful late edit updates the RTK cache without changing the closed e
   app.resolve({ id: 'edit', content: 'Bonjour' }); await pending;
   assert.equal(app.edits(), 0);
   assert.equal(app.messages[0].content, 'Bonjour');
+});
+
+test('cancelling a failed edit can dismiss its error without sending another request', async () => {
+  const app = fixture(true), pending = app.render().handleSend();
+  app.reject(new Error('offline')); await pending;
+  assert.ok(app.render().sendError);
+  app.render().clearSendError();
+  assert.equal(app.render().sendError, null);
+  assert.equal(app.requests.length, 1);
+  app.hooks.unmount();
 });

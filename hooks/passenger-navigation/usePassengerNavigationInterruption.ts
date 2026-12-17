@@ -145,24 +145,21 @@ export function usePassengerNavigationInterruption({
 
   const openPassengerInterruptionDialog = useCallback(() => {
     if (!booking || !canRequestPassengerInterruption || isRequestingPassengerInterruption || sendingInterruptionRef.current) return;
-
+    let reason: TripInterruptionReason = 'other';
     showDialog({
       variant: 'warning',
       icon: 'walk-outline',
-      title: 'Descendre avant destination',
-      content: createElement(PassengerInterruptionFarePreview, { booking, coordinates: passengerLocation }),
+      title: 'Descendre plus tôt ?',
+      autoDismiss: false,
+      content: createElement(PassengerInterruptionFarePreview, { booking, coordinates: passengerLocation,
+        onReasonChange: (value: 'emergency' | 'other') => { reason = value; } }),
       actions: [
-        { label: 'Annuler', variant: 'ghost' },
         {
-          label: 'Urgence',
+          label: 'Demander l’arrêt',
           variant: 'danger',
-          onPress: () => sendPassengerInterruptionRequest('emergency'),
+          onPress: () => sendPassengerInterruptionRequest(reason),
         },
-        {
-          label: 'Autre raison',
-          variant: 'secondary',
-          onPress: () => sendPassengerInterruptionRequest('other'),
-        },
+        { label: 'Rester à bord', variant: 'ghost' },
       ],
     });
   }, [

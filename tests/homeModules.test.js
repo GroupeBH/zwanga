@@ -442,6 +442,21 @@ test('a delayed user location cannot move a closed map and duplicate taps make o
   app.hooks.unmount();
 });
 
+test('failed recentering rejects stale Redux coordinates and explains the missing fix without claiming GPS is off', async () => {
+  const app = environment({ '@/utils/currentLocationSelection': { buildCurrentLocationSelection: async () => assert.fail('no geocode') } });
+  const { useHomeUserLocation } = app.load('hooks/home/useHomeUserLocation.ts');
+  const dialogs = [], movements = [];
+  const props = { isFocused: true, openingMapDetailKey: null, liveUserCoordinate: null,
+    lastKnownLocation: { coords: departure.coordinates, timestamp: Date.now() - 3600000, accuracy: 20 },
+    getCurrentLocation: async () => null, showDialog: dialog => dialogs.push(dialog), setMapFocusedOnUser() {},
+    mapRef: { current: { animateToRegion: () => movements.push('move') } } };
+  const render = () => app.hooks.render(() => useHomeUserLocation(props));
+  await render().handleReturnToUserLocation();
+  assert.equal(movements.length, 0); assert.equal(render().isCenteringOnUser, false);
+  assert.match(dialogs[0].message, /Aucune position récente/);
+  app.hooks.unmount();
+});
+
 test('successful recentering preserves the address preview and cancels callouts on unmount', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const app = environment({ '@/utils/currentLocationSelection': { buildCurrentLocationSelection: async () => ({ title: 'Ma position', address: 'Boulevard du 30 Juin' }) } });
@@ -457,6 +472,19 @@ test('successful recentering preserves the address preview and cancels callouts 
   app.hooks.unmount();
   t.mock.timers.tick(1000);
   assert.equal(callouts, 1);
+});
+
+test('dismissing the position bubble cancels both delayed openings', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const app = environment({ '@/utils/currentLocationSelection': { buildCurrentLocationSelection: async () => ({}) } });
+  const { useHomeUserLocation } = app.load('hooks/home/useHomeUserLocation.ts');
+  const render = () => app.hooks.render(() => useHomeUserLocation({ isFocused: true, openingMapDetailKey: null }));
+  let shows = 0, hides = 0;
+  render().userLocationMarkerRef.current = { showCallout: () => { shows++; }, hideCallout: () => { hides++; } };
+  render().showUserLocationCallout(); render().hideUserLocationCallout();
+  t.mock.timers.tick(1000);
+  assert.equal(shows, 0); assert.equal(hides, 1);
+  app.hooks.unmount();
 });
 
 test('Android marker redraws are bounded, deduplicated and cancelled when the map is released', t => {

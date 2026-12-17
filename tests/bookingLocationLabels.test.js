@@ -25,7 +25,9 @@ function fixture(t) {
     checkIdentity: () => writes.push('kyc'), requestDriverLocationPermission: async () => writes.push('permission') };
   for (const key of ['bookingSeats', 'bookingPaymentMode', 'bookingModalError', 'passengerOrigin', 'passengerOriginManualAddress',
     'passengerDestination', 'passengerDestinationManualAddress', 'shouldAutofillPassengerOrigin', 'bookingStep', 'bookingModalVisible']) {
-    params[`set${key[0].toUpperCase()}${key.slice(1)}`] = value => { params[key] = value; writes.push(key); };
+    params[`set${key[0].toUpperCase()}${key.slice(1)}`] = value => {
+      params[key] = typeof value === 'function' ? value(params[key]) : value; writes.push(key);
+    };
   }
   t.after(hooks.unmount);
   return { params, reads, writes, load, hooks, setState: value => { state = value; }, setActive: value => { active = value; },
@@ -60,6 +62,17 @@ test('a usable selection address survives a generic title, with no geocoding req
   assert.equal(f.reads[0].args, skipToken);
 });
 
+test('the displayed GPS street also makes its booking landmark optional without mutating the selected point', t => {
+  const f = fixture(t); f.render().openBookingModal();
+  const selected = f.params.passengerOrigin;
+  f.setState({ currentData: response, isFetching: false });
+  const result = f.render();
+  assert.equal(result.passengerOriginDisplay, response.formattedAddress);
+  assert.equal(result.bookingReferences?.origin.required, false);
+  assert.equal(result.bookingReferences.origin.address, result.passengerOriginDisplay);
+  assert.strictEqual(f.params.passengerOrigin, selected);
+});
+
 test('new GPS updates do not move the chosen pickup or relaunch address lookups', t => {
   const f = fixture(t); f.render().openBookingModal();
   f.setState({ currentData: response }); const first = f.render(); const args = f.reads[0].args;
@@ -67,6 +80,52 @@ test('new GPS updates do not move the chosen pickup or relaunch address lookups'
   assert.equal(f.render().passengerOriginDisplay, first.passengerOriginDisplay);
   assert.strictEqual(f.reads[0].args, args);
   assert.equal(f.params.passengerOrigin.latitude, gps.coords.latitude);
+});
+
+test('a typed reference survives address resolution, but not a changed point or reopened form', t => {
+  const f = fixture(t); f.render().openBookingModal();
+  f.render().bookingReferences.origin.onChangeText('Entrée latérale');
+  f.setState({ currentData: response });
+  assert.equal(f.render().bookingReferences.origin.value, 'Entrée latérale');
+  f.params.passengerOrigin = { title: 'Point sélectionné', latitude: -4.36, longitude: 15.34 };
+  f.setState({ data: response, currentData: undefined });
+  assert.equal(f.render().bookingReferences.origin.value, '');
+  f.render().bookingReferences.origin.onChangeText('Autre entrée');
+  f.render().openBookingModal();
+  assert.equal(f.render().bookingReferences.origin.value, '');
+});
+
+test('late precise addresses clear only their obsolete landmark error', t => {
+  const f = fixture(t); f.render().openBookingModal();
+  const { requestReferenceMessage } = f.load('features/trip-request/requestReference.ts');
+  f.params.bookingModalError = requestReferenceMessage('departure');
+  f.render();
+  assert.equal(f.params.bookingModalError, requestReferenceMessage('departure'));
+  f.setState({ currentData: { formattedAddress: 'Gombe, Kinshasa' } }); f.render();
+  assert.equal(f.params.bookingModalError, requestReferenceMessage('departure'), 'a commune still needs a reference');
+  f.setState({ currentData: response }); f.render();
+  assert.equal(f.params.bookingModalError, '');
+  for (const error of ['Point de récupération trop éloigné : 100 m maximum.', 'Aucun mode de paiement disponible.']) {
+    f.params.bookingModalError = error; f.render(); assert.equal(f.params.bookingModalError, error);
+  }
+  f.params.passengerDestination = { title: 'Limete', address: 'Limete', latitude: -4.35, longitude: 15.3 };
+  f.params.bookingModalError = requestReferenceMessage('arrival'); f.render();
+  assert.equal(f.params.bookingModalError, requestReferenceMessage('arrival'), 'precise pickup must not clear a destination error');
+  f.render().bookingReferences.destination.onChangeText('Portail bleu'); f.render();
+  assert.equal(f.params.bookingModalError, '');
+});
+
+test('a resolved street renders an optional landmark without the commune warning', t => {
+  const f = fixture(t); f.render().openBookingModal(); f.setState({ currentData: response });
+  const { bookingReferences } = f.render();
+  const Field = loader({ react: React, 'react-native': {
+    View: 'View', Text: 'Text', TextInput: 'Input', StyleSheet: { create: v => v },
+  } })('components/trip-request/RequestReferenceField.tsx').RequestReferenceField;
+  const collect = n => Array.isArray(n) ? n.flatMap(collect) : n && typeof n === 'object'
+    ? collect(n.props?.children) : [n];
+  const tree = Field({ ...bookingReferences.origin, target: 'departure', keepHintVisible: true });
+  assert.ok(collect(tree).includes('facultatif'));
+  assert.ok(!collect(tree).some(value => typeof value === 'string' && value.includes('La commune seule')));
 });
 
 test('late results for the previous point cannot name the new point or override manual input', t => {

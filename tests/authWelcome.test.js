@@ -15,6 +15,9 @@ function fixture(t) {
   const { AuthWelcome } = loader({ react: { ...React, ...hooks.react },
     '@/components/UpdateAnnouncementsChoice': { UpdateAnnouncementsChoice: 'AnnouncementsChoice' },
     '@/components/GuestUpdateNotice': { GuestUpdateNotice: 'GuestUpdateNotice' },
+    'expo-status-bar': { StatusBar: 'StatusBar' },
+    'expo-linear-gradient': { LinearGradient: 'Gradient' },
+    '@/assets/images/auth-welcome-kinshasa-night.jpg': 2,
     'react-native': { ...native, useWindowDimensions: () => ({ width: state.width, height: state.height, fontScale: state.fontScale }),
       Linking: { openURL: async url => { links.push(url); if (state.failLegal) throw Error('Native error'); } } },
     '@expo/vector-icons': { Ionicons: 'Icon' },
@@ -47,8 +50,8 @@ test('compact and large-text layouts keep all benefits, disclosure access and ac
   const e = fixture(t);
   for (const [width, height, fontScale] of [[320, 568, 1], [390, 844, 1.6], [390, 844, 1], [844, 390, 1], [768, 1024, 1]]) {
     Object.assign(e.state, { width, height, fontScale }); const tree = e.render(), all = nodes(tree);
-    assert.match(text(tree), /contrôle de votre localisation/);
-    for (const benefit of ['Trajets près de vous', 'Profils vérifiés', 'Électronique, jetons ou cash', 'Messagerie intégrée']) assert.ok(text(tree).includes(benefit));
+    assert.match(text(tree), /Localisation sous votre contrôle/);
+    for (const benefit of ['Trajets à proximité', 'Profils vérifiés', 'Paiement flexible', 'Messagerie']) assert.ok(text(tree).includes(benefit));
     assert.match(text(tree), /Créer un compte/); assert.match(text(tree), /Se connecter/);
     assert.equal(all.filter(n => n.type === 'Scroll').length, 1);
     assert.equal(all.find(n => n.type === 'Scroll').props.horizontal, undefined);
@@ -83,18 +86,40 @@ test('welcome hero stays a non-interactive, bounded illustration with one access
   const { AuthWelcomeHero } = loader({ 'react-native': native,
     '@expo/vector-icons': { Ionicons: 'Icon' },
     'react-native-svg': { __esModule: true, default: 'Svg', Path: 'Path' },
+    'expo-linear-gradient': { LinearGradient: 'Gradient' },
+    '@/assets/images/auth-welcome-kinshasa-night.jpg': 2,
     '@/assets/images/zwanga-transparent.png': 1,
   })('features/auth/AuthWelcomeHero.tsx');
   for (const width of [280, 390, 768]) {
     const tree = AuthWelcomeHero({ width, height: 210, topInset: 24 });
     assert.equal(tree.props.accessibilityRole, 'image');
     assert.match(tree.props.accessibilityLabel, /Illustration/);
+    assert.match(tree.props.accessibilityLabel, /pas une offre réservable/);
+    assert.match(text(tree), /Exemple/);
     assert.ok(nodes(tree).some(n => n.props.pointerEvents === 'none' && n.props.importantForAccessibility === 'no-hide-descendants'));
     assert.ok(nodes(tree).some(n => n.type === 'Image' && n.props.source === 1));
+    assert.ok(nodes(tree).some(n => n.type === 'Image' && n.props.source === 2 && n.props.fadeDuration === 0));
     const scene = nodes(tree).find(n => Array.isArray(n.props.style) && n.props.style[1]?.transform);
     const scale = scene.props.style[1].transform[0].scale;
-    assert.ok(scale * 390 <= width && scale * 318 <= 210);
+    assert.ok(scale * 390 <= width && scale * 350 <= 210);
     assert.ok(nodes(tree).every(n => !n.props.onPress), 'illustration cannot open a fake booking');
+  }
+});
+
+test('bundled hero overrides intrinsic image dimensions on native phones, rotation and tablets', () => {
+  const { AuthWelcomeHero } = loader({ 'react-native': native,
+    '@expo/vector-icons': { Ionicons: 'Icon' }, 'expo-linear-gradient': { LinearGradient: 'Gradient' },
+    '@/assets/images/auth-welcome-kinshasa-night.jpg': 2, '@/assets/images/zwanga-transparent.png': 1,
+  })('features/auth/AuthWelcomeHero.tsx');
+  const flatten = style => Array.isArray(style) ? Object.assign({}, ...style.map(flatten)) : style || {};
+  for (const [width, height, topInset] of [[280, 210, 24], [390, 288, 47], [768, 420, 24], [756, 250, 0]]) {
+    const tree = AuthWelcomeHero({ width, height, topInset });
+    const photograph = nodes(tree).find(n => n.type === 'Image' && n.props.source === 2);
+    // Image.android/ios merge resolved asset dimensions BEFORE the supplied style.
+    const nativeStyle = flatten([{ width: 1254, height: 1254 }, photograph.props.style]);
+    assert.equal(nativeStyle.width, width, 'absolute edges alone do not override the bundled asset width');
+    assert.equal(nativeStyle.height, height + topInset, 'photo must fill exactly the hero, not its intrinsic height');
+    assert.equal(photograph.props.resizeMode, 'cover');
   }
 });
 
@@ -103,10 +128,39 @@ test('welcome action and text colors retain at least 4.5:1 contrast', () => {
   const luminance = hex => hex.match(/[a-f0-9]{2}/gi).map(v => parseInt(v, 16) / 255)
     .map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
     .reduce((sum, v, index) => sum + v * [0.2126, 0.7152, 0.0722][index], 0);
-  for (const [foreground, background] of [[c.white, c.orange], [c.orangeText, c.white], [c.ink, c.surface], [c.muted, c.white]]) {
+  for (const [foreground, background] of [[c.white, c.action], [c.orangeText, c.background], [c.ink, c.surface], [c.muted, c.background]]) {
     const [lighter, darker] = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
     assert.ok((lighter + 0.05) / (darker + 0.05) >= 4.5, `${foreground} on ${background}`);
   }
+});
+
+test('welcome dark system bar is scoped to focus; update settings remain available on demand', t => {
+  const e = fixture(t);
+  const settings = tree => nodes(tree).find(n => n.props.testID === 'auth-welcome-announcements');
+  assert.equal(nodes(e.render()).find(n => n.type === 'StatusBar').props.style, 'light');
+  const hiddenPreferences = tree => nodes(tree).find(n => n.props.children?.type === 'AnnouncementsChoice');
+  assert.equal(nodes(e.render()).filter(n => n.type === 'AnnouncementsChoice').length, 1);
+  assert.equal(hiddenPreferences(e.render()).props.style.display, 'none');
+  assert.equal(hiddenPreferences(e.render()).props.importantForAccessibility, 'no-hide-descendants');
+  assert.equal(nodes(e.render()).find(n => n.type === 'GuestUpdateNotice').props.appearance, 'dark');
+  settings(e.render()).props.onPress();
+  assert.equal(settings(e.render()).props.accessibilityState.expanded, true);
+  assert.equal(hiddenPreferences(e.render()).props.style, false);
+  assert.equal(nodes(e.render()).find(n => n.type === 'AnnouncementsChoice').props.appearance, 'dark');
+  settings(e.render()).props.onPress();
+  assert.equal(settings(e.render()).props.accessibilityState.expanded, false);
+  assert.equal(nodes(e.render()).filter(n => n.type === 'AnnouncementsChoice').length, 1, 'collapse must not reset an in-flight consent lock');
+  assert.deepEqual(e.routes, []);
+  e.state.focused = false;
+  assert.equal(nodes(e.render()).filter(n => n.type === 'StatusBar').length, 0);
+});
+
+test('welcome photograph is bundled and bounded without remote imagery or active effects', () => {
+  const fs = require('node:fs');
+  const source = fs.readFileSync('features/auth/AuthWelcomeHero.tsx', 'utf8');
+  assert.doesNotMatch(source, /https?:|MapView|BlurView|setInterval|requestAnimationFrame|useEffect/);
+  assert.ok(fs.statSync('assets/images/auth-welcome-kinshasa-night.jpg').size < 350_000);
+  assert.match(source, /auth-welcome-kinshasa-night\.jpg/);
 });
 
 test('unfocused welcome cannot navigate and legal access keeps the existing destination', async t => {

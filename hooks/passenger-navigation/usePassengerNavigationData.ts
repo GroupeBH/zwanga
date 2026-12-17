@@ -1,4 +1,4 @@
-import { useDialog } from '@/components/ui/DialogProvider';
+import { useNavigationDialog } from '@/hooks/navigation/useNavigationDialog';
 import { useOfflineRideData } from '@/hooks/navigation/useOfflineRideData';
 import { useAppIsActive } from '@/hooks/useAppIsActive';
 import { displayReadOptions, useDisplayRefetch } from '@/hooks/useDisplayReads';
@@ -31,7 +31,7 @@ import { passengerNavigationAvailability } from '@/features/passenger-navigation
 export function usePassengerNavigationData() {
   const { id } = useLocalSearchParams();
   const router = useRouter();
-  const { showDialog } = useDialog();
+  const { showDialog } = useNavigationDialog();
   const dispatch = useAppDispatch();
   const passengerId = useAppSelector(state => state.auth.user?.id);
   const isOnline = useAppSelector(state => state.zwangaApi.config.online);

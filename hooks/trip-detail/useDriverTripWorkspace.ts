@@ -13,10 +13,13 @@ import { useRideEntryAnnouncement } from '@/hooks/notifications/useRideEntryAnno
 import { buildManageTripEntry } from '@/features/notifications/detailEntryAnnouncement';
 import type { FeedbackState } from '@/features/manage-trip/manageTripModel';
 import type { useDialog } from '@/components/ui/DialogProvider';
+import { useScheduleConflictReturn } from '@/hooks/request-detail/useScheduleConflictReturn';
 
 /** Owner-only component: reuse detail reads/tracking, not a second management controller. */
 export function useDriverTripWorkspace(model: ReturnType<typeof useTripDetailController>) {
   const { data, bookingState } = model;
+  const { returnToRequest } = useScheduleConflictReturn(data.user?.id, data.tripId,
+    data.isScreenActive && data.isTripDriver, data.router);
   const dispatch = useAppDispatch();
   const online = useAppSelector(state => state.zwangaApi.config.online);
   const [startTrip, { isLoading: isStartingTrip }] = useStartTripMutation();
@@ -78,7 +81,7 @@ export function useDriverTripWorkspace(model: ReturnType<typeof useTripDetailCon
     showFeedback: bookingsActions.showFeedback, refreshAll,
     reconcileTripStatus: (error, expectedStatuses) => reconcileTripMutation({ error, tripId: data.tripId, expectedStatuses, refetch: data.refetchTrip }),
     lastKnownLocation: data.lastKnownLocation, visibleBookings: data.tripBookings, router: data.router,
-    updateTripStatus, goHome: () => { if (isCurrent()) data.goHome(); },
+    updateTripStatus, goHome: () => { if (isCurrent()) (returnToRequest ?? data.goHome)(); },
   });
   useRideEntryAnnouncement(data.user?.id, data.isScreenActive, Boolean(data.trip && data.tripBookings &&
     !data.tripFetching && !data.bookingsFetching && !data.bookingsError),
@@ -86,8 +89,18 @@ export function useDriverTripWorkspace(model: ReturnType<typeof useTripDetailCon
   const busy = confirming || isStartingTrip || isPausingTrip || isRequestingDriverInterruption || isUpdatingTripStatus ||
     isAccepting || isRejecting || bookingState.isCancellingBooking || model.editing.edit.isSavingTrip;
   const ready = isCurrent() && online && !data.tripFetching && !data.bookingsError && !data.bookingsFetching && data.tripBookings !== undefined;
-  return { feedback, dismissFeedback: () => setFeedback(null), busy, ready, isStartingTrip,
-    actions: { ...actions, handleOpenTripEdit: () => { if (isCurrent()) model.editing.editor.openEditModal(); } },
+  return { feedback, dismissFeedback: () => setFeedback(null), busy, ready, isStartingTrip, returnToRequest,
+    actions: { ...actions,
+      handleStartTrip: async () => {
+        // These checks previously ran inside the confirmation action. Keep them
+        // on the direct button so an obsolete screen callback cannot start a ride.
+        if (!ready || busy || !isCurrent() || !network.current || confirmationLock.current ||
+          latest.current.trip?.status !== data.trip?.status || latest.current.tripBookings !== data.tripBookings ||
+          latest.current.tripFetching || latest.current.bookingsError || latest.current.bookingsFetching) return;
+        await actions.handleStartTrip();
+      },
+      handleOpenTripEdit: () => { if (isCurrent()) model.editing.editor.openEditModal(); },
+    },
     bookingsActions,
     state: { trip: data.trip, bookings: data.tripBookings, isOwner: data.isTripDriver, userId: data.user?.id,
       isScreenActive: data.isScreenActive, router: data.router, focusBookingId: data.focusBookingId,

@@ -1,20 +1,23 @@
 import { Colors } from '@/constants/styles';
 import { useGetPassengerInterruptionFarePreviewQuery } from '@/store/api/bookingApi';
 import type { Booking } from '@/types';
-import React from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import React, { useState } from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { getInterruptionFareBase, isValidPassengerFarePreview } from './interruptionFarePreview';
 
 interface Props {
   booking: Booking;
   coordinates: { latitude: number; longitude: number } | null;
+  onReasonChange?: (reason: 'emergency' | 'other') => void;
 }
 const numbers = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 const money = (amount: number) => `${numbers.format(amount)} FC`;
 
 /** Content of the existing ride dialog; no extra native modal or GPS subscription. */
-export function PassengerInterruptionFarePreview({ booking, coordinates }: Props) {
+export function PassengerInterruptionFarePreview({ booking, coordinates, onReasonChange }: Props) {
   const { height } = useWindowDimensions();
+  const [detailsVisible, setDetailsVisible] = useState(false);
+  const [urgent, setUrgent] = useState(false);
   const base = getInterruptionFareBase(booking);
   const { currentData, isFetching, isError, refetch } = useGetPassengerInterruptionFarePreviewQuery(
     { bookingId: booking.id, coordinates },
@@ -24,41 +27,52 @@ export function PassengerInterruptionFarePreview({ booking, coordinates }: Props
   const minimum = quote?.minimumAmount ?? base.minimumAmount;
   const initial = quote?.originalPassengerAmount ?? base.initialAmount;
 
-  return <ScrollView style={{ maxHeight: height * 0.32 }} contentContainerStyle={styles.content} bounces={false}>
-    <Text style={styles.explanation}>Le conducteur devra confirmer votre descente. Aucun paiement n’est déclenché par cette demande.</Text>
-    {booking.numberOfSeats > 1 && <Text style={styles.explanation}>Vous demandez la descente pour les {booking.numberOfSeats} personnes de votre réservation, pas pour les autres passagers du trajet.</Text>}
-    <View style={styles.base}>
-      <Text style={styles.label}>{minimum === null ? 'Minimum standard, plafonné au prix initial' : 'Minimum pour votre réservation'}</Text>
-      <Text style={styles.minimum}>{minimum === null ? '1 500 FC' : minimum === 0 ? 'Gratuit' : money(minimum)}</Text>
-      {initial !== null && <Text style={styles.detail}>Prix initial : {money(initial)} · total pour {booking.numberOfSeats} place{booking.numberOfSeats > 1 ? 's' : ''}</Text>}
-      <Text style={styles.detail}>{initial === 0 ? 'Votre trajet reste gratuit.' : 'Ce minimum est inclus dans le prix, pas ajouté. Il ne dépasse jamais votre prix initial.'}</Text>
-    </View>
-    {initial !== 0 && <View style={styles.estimate}>
-      <Text style={styles.label}>Montant estimé si vous descendez ici</Text>
-      {quote ? <>
-        <Text style={styles.amount}>{money(quote.passengerAmount)}</Text>
-        <Text style={styles.detail}>{numbers.format(quote.travelledDistanceMeters / 1000)} km sur {numbers.format(quote.plannedDistanceMeters / 1000)} km · {numbers.format(quote.travelledPercentage)} %</Text>
-        {quote.prepaidAmount > 0 && <Text style={styles.detail}>Déjà payé : {money(quote.prepaidAmount)}. L’éventuelle différence sera créditée en jetons, sans second paiement.</Text>}
-        <Text style={styles.detail}>Le montant final dépendra de la position transmise avec votre demande.</Text>
-      </> : isFetching ? <View style={styles.loading}>
+  return <ScrollView style={{ maxHeight: height * 0.42 }} contentContainerStyle={styles.content} bounces={false}>
+    <Text style={styles.explanation}>Le conducteur doit confirmer l’arrêt. Descendez dans un lieu sûr.</Text>
+    {booking.numberOfSeats > 1 && <Text style={styles.detail}>Pour les {booking.numberOfSeats} personnes de votre réservation uniquement.</Text>}
+    <View style={styles.estimate}>
+      <Text style={styles.label}>Coût estimé de votre course</Text>
+      {initial === 0 ? <Text style={styles.amount}>Gratuit</Text> : quote ?
+        <Text style={styles.amount}>{money(quote.passengerAmount)}</Text> : isFetching ? <View style={styles.loading}>
         <ActivityIndicator size="small" color={Colors.primary} />
-        <Text style={styles.detail}>Calcul selon la distance parcourue…</Text>
+        <Text style={styles.detail}>Calcul en cours…</Text>
       </View> : <>
-        <Text style={styles.detail}>Estimation indisponible. Le montant sera calculé à la confirmation, selon la distance parcourue et ce minimum. Vous pouvez quand même demander à descendre.</Text>
+        <Text style={styles.detail}>Estimation indisponible. Vous pouvez demander l’arrêt.</Text>
         <TouchableOpacity onPress={() => void refetch()} accessibilityRole="button" style={styles.retry}>
-          <Text style={styles.retryText}>Réessayer le calcul</Text>
+          <Text style={styles.retryText}>Réessayer</Text>
         </TouchableOpacity>
       </>}
+      {initial !== 0 && <Text style={styles.detail}>{minimum === null ? 'Minimum standard : 1 500 FC, plafonné au prix initial.' : `Minimum inclus : ${money(minimum)}.`}</Text>}
+      <Text style={styles.detail}>{quote && quote.prepaidAmount > 0 ? 'Déjà payé · aucun second paiement.' : 'Aucun paiement maintenant.'}</Text>
+    </View>
+    {onReasonChange && <View style={styles.reason}>
+      <Text style={styles.label}>Arrêt urgent</Text>
+      <Switch accessibilityLabel="Signaler un arrêt urgent" value={urgent}
+        trackColor={{ false: Colors.gray[300], true: Colors.primary }} onValueChange={value => {
+          setUrgent(value); onReasonChange(value ? 'emergency' : 'other');
+        }} />
     </View>}
+    {initial !== 0 && <>
+      <TouchableOpacity accessibilityRole="button" accessibilityState={{ expanded: detailsVisible }}
+        style={styles.retry} onPress={() => setDetailsVisible(value => !value)}>
+        <Text style={styles.retryText}>{detailsVisible ? 'Masquer le détail' : 'Détail du calcul'}</Text>
+      </TouchableOpacity>
+      {detailsVisible && <View style={styles.estimate}>
+        {initial !== null && <Text style={styles.detail}>Prix initial : {money(initial)} · total pour {booking.numberOfSeats} place{booking.numberOfSeats > 1 ? 's' : ''}.</Text>}
+        <Text style={styles.detail}>Le minimum est inclus, pas ajouté. Le total ne dépasse jamais le prix initial.</Text>
+        {quote && <Text style={styles.detail}>{numbers.format(quote.travelledDistanceMeters / 1000)} km sur {numbers.format(quote.plannedDistanceMeters / 1000)} km parcourus.</Text>}
+        {quote && quote.prepaidAmount > 0 && <Text style={styles.detail}>Déjà payé : {money(quote.prepaidAmount)}. L’éventuelle différence sera créditée en jetons.</Text>}
+        <Text style={styles.detail}>Le montant final dépendra de la position transmise avec votre demande.</Text>
+      </View>}
+    </>}
   </ScrollView>;
 }
 
 const styles = StyleSheet.create({
-  content: { gap: 12, paddingBottom: 4 },
+  content: { gap: 8, paddingBottom: 4 },
   explanation: { color: Colors.gray[600], fontSize: 14, lineHeight: 20 },
-  base: { padding: 12, borderRadius: 14, backgroundColor: Colors.gray[100], gap: 5 },
   label: { color: Colors.gray[700], fontSize: 13, fontWeight: '600' },
-  minimum: { color: Colors.gray[900], fontSize: 20, fontWeight: '700' },
+  reason: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   detail: { color: Colors.gray[600], fontSize: 12, lineHeight: 18 },
   estimate: { gap: 5 },
   amount: { color: Colors.gray[900], fontSize: 26, fontWeight: '800' },

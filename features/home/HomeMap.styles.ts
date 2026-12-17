@@ -1,5 +1,4 @@
-import { BorderRadius, Colors, CommonStyles, FontSizes, FontWeights, Spacing } from '@/constants/styles';
-import { HOME_COLORS } from '@/features/home/homeModel';
+import { Colors } from '@/constants/styles';
 import { HOME_DASHBOARD_COLORS } from '@/features/home/homeDashboardTheme';
 import {
   StyleSheet
@@ -19,39 +18,53 @@ export const styles = StyleSheet.create({
   locationLegendPendingDot: { backgroundColor: Colors.gray[500] },
   locationLegendText: { flexShrink: 1, color: HOME_DASHBOARD_COLORS.ink, fontSize: 12, fontWeight: '600' },
   locationLegendSummary: { flexShrink: 1, color: HOME_DASHBOARD_COLORS.ink, fontSize: 12, fontWeight: '700' },
+  userLocationCalloutFrame: { paddingHorizontal: 4, paddingTop: 4, paddingBottom: 4 },
   userLocationCallout: {
-    width: 236,
-    borderRadius: BorderRadius.lg,
-    padding: Spacing.md,
-    backgroundColor: Colors.white,
-    borderWidth: 1,
-    borderColor: HOME_COLORS.softLine,
-    ...CommonStyles.shadowMd,
-  },
-  userLocationCalloutTop: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.sm,
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    borderRadius: 18,
+    backgroundColor: Colors.white,
+    borderWidth: 1,
+    borderColor: HOME_DASHBOARD_COLORS.line,
+    shadowColor: HOME_DASHBOARD_COLORS.ink,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 3,
   },
   userLocationCalloutIcon: {
     width: 28,
     height: 28,
     borderRadius: 14,
+    flexShrink: 0,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: HOME_COLORS.navy,
+    backgroundColor: '#FFF0E8',
   },
+  userLocationCalloutTarget: {
+    width: 12, height: 12, borderRadius: 6,
+    borderWidth: 3, borderColor: Colors.white,
+    backgroundColor: HOME_DASHBOARD_COLORS.positionOrange,
+  },
+  userLocationCalloutContent: { flex: 1, minWidth: 0, gap: 2 },
   userLocationCalloutTitle: {
-    flex: 1,
-    color: HOME_COLORS.ink,
-    fontSize: FontSizes.base,
-    fontWeight: FontWeights.bold,
+    color: HOME_DASHBOARD_COLORS.muted,
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '500',
   },
   userLocationCalloutAddress: {
-    marginTop: Spacing.sm,
-    color: Colors.gray[700],
-    fontSize: FontSizes.sm,
+    color: HOME_DASHBOARD_COLORS.ink,
+    fontSize: 14,
     lineHeight: 19,
-    fontWeight: FontWeights.medium,
-  }
+    fontWeight: '600',
+  },
+  userLocationCalloutPointer: {
+    alignSelf: 'center', width: 12, height: 12, marginTop: -7,
+    backgroundColor: Colors.white,
+    borderRightWidth: 1, borderBottomWidth: 1, borderColor: HOME_DASHBOARD_COLORS.line,
+    transform: [{ rotate: '45deg' }],
+  },
 });

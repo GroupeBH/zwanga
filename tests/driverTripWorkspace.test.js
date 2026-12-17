@@ -14,13 +14,14 @@ function fixture() {
   const model = { data: { tripId: 'trip', user: { id: 'owner' }, isTripDriver: true, isScreenActive: true,
     trip: { id: 'trip', driverId: 'owner', status: 'upcoming', departureTime: '2030-01-01T09:00:00Z',
       arrival: { lat: -4.4, lng: 15.3 } }, tripBookings: [], bookingsFetching: false, bookingsError: false,
-    router: { push: route => calls.navigation.push(route) }, showDialog: dialog => calls.dialogs.push(dialog),
+    router: { push: route => calls.navigation.push(route), replace: route => calls.navigation.push(route) }, showDialog: dialog => calls.dialogs.push(dialog),
     refetchTrip: async () => { calls.refresh.push('trip'); return { data: model.data.trip }; },
     refetchTripBookings: async () => { calls.refresh.push('bookings'); return env.bookingSnapshot ?? { data: model.data.tripBookings }; },
     goHome: () => calls.home++, lastKnownLocation: null,
   }, bookingState: { cancelBookingMutation: mutate('cancelBooking'), isCancellingBooking: false },
   editing: { edit: { isSavingTrip: false }, editor: { openEditModal: () => calls.edit++ } } };
   const load = loader({ react: h.react,
+    'expo-router': { useLocalSearchParams: () => env.params ?? {} },
     'react-native': { StyleSheet: { create: x => x }, Platform: { OS: 'ios' } },
     '@/store/api/bookingApi': { useAcceptBookingMutation: mutation('accept'), useRejectBookingMutation: mutation('reject') },
     '@/store/api/tripApi': { useStartTripMutation: mutation('start'), usePauseTripMutation: mutation('pause'),
@@ -41,12 +42,11 @@ function fixture() {
     confirm: () => calls.dialogs.at(-1).actions.find(action => action.onPress).onPress() };
 }
 
-test('owner detail edits in place and starts with confirmation through the existing API transition', async () => {
+test('owner detail edits in place and starts directly through the existing API transition', async () => {
   const f = fixture(), w = f.render();
   assert.equal(w.ready, true);
   w.actions.handleOpenTripEdit(); assert.equal(f.calls.edit, 1); assert.deepEqual(f.calls.navigation, []);
-  await w.actions.handleStartTrip(); assert.deepEqual(f.calls.mutations, []);
-  await f.confirm();
+  await w.actions.handleStartTrip(); assert.deepEqual(f.calls.dialogs, []);
   assert.deepEqual(f.calls.mutations, [{ name: 'start', arg: 'trip' }]);
   assert.deepEqual(f.calls.navigation, ['/trip/navigate/trip']);
   f.h.unmount();
@@ -59,6 +59,47 @@ test('header cancellation still confirms once and uses the existing cancellation
   assert.deepEqual(f.calls.mutations, [{ name: 'update', arg: { id: 'trip', updates: { status: 'cancelled' } } }]);
   assert.equal(f.calls.home, 1); f.h.unmount();
 });
+
+test('a confirmed conflict cancellation returns to the new request without accepting it', async () => {
+  const f = fixture(), requestId = '00000000-0000-4000-8000-000000000004';
+  f.env.params = { replyToRequestId: requestId, replyAsDriverId: 'owner' };
+  f.render().actions.handleCancelTrip();
+  assert.deepEqual(f.calls.mutations, []);
+  assert.deepEqual(f.calls.navigation, []);
+  await f.confirm();
+  assert.deepEqual(f.calls.mutations.map(value => value.name), ['update']);
+  assert.deepEqual(f.calls.navigation, [{ pathname: '/request-details/[id]', params: { id: requestId } }]);
+  assert.equal(f.calls.home, 0); f.h.unmount();
+});
+
+test('failed conflict cancellation cannot leave management or report a resolved conflict', async () => {
+  const f = fixture(); f.env.params = { replyToRequestId: '00000000-0000-4000-8000-000000000004', replyAsDriverId: 'owner' };
+  f.env.responses.update = new Error('offline');
+  f.render().actions.handleCancelTrip(); await f.confirm();
+  assert.deepEqual(f.calls.navigation, []); assert.equal(f.calls.home, 0);
+  assert.equal(f.render().feedback.type, 'error'); f.h.unmount();
+});
+
+for (const change of ['blur', 'unmount', 'session', 'trip', 'owner', 'status', 'bookings', 'offline', 'refreshing', 'read-error']) {
+  test(`direct start still rejects a stale callback after ${change}`, async () => {
+    const f = fixture(), start = f.render().actions.handleStartTrip;
+    if (change === 'blur') f.model.data = { ...f.model.data, isScreenActive: false };
+    if (change === 'unmount') f.h.unmount();
+    if (change === 'session') f.env.version++;
+    if (change === 'trip') f.model.data = { ...f.model.data, tripId: 'other' };
+    if (change === 'owner') f.model.data = { ...f.model.data, user: { id: 'other' }, isTripDriver: false };
+    if (change === 'status') f.model.data = { ...f.model.data, trip: { ...f.model.data.trip, status: 'cancelled' } };
+    if (change === 'bookings') f.model.data = { ...f.model.data, tripBookings: [{ id: 'new' }] };
+    if (change === 'offline') f.env.online = false;
+    if (change === 'refreshing') f.model.data = { ...f.model.data, bookingsFetching: true };
+    if (change === 'read-error') f.model.data = { ...f.model.data, bookingsError: true };
+    if (change !== 'unmount') f.render();
+    await start();
+    assert.deepEqual(f.calls.mutations, []);
+    assert.deepEqual(f.calls.navigation, []);
+    f.h.unmount();
+  });
+}
 
 for (const change of ['blur', 'unmount', 'session', 'trip', 'owner', 'status', 'bookings', 'offline']) {
   test(`a confirmation captured before ${change} cannot mutate the old trip`, async () => {

@@ -1,6 +1,7 @@
 import { getLocationText, getLocationCoordinatesObject } from '../../features/trip-detail/tripDetailModel';
 import { bookingProposalError } from '@/features/trip-detail/bookingPriceProposal';
 import { bookingReferenceContext, bookingReferenceError } from '@/features/trip-detail/bookingReferences';
+import type { BookingResolvedAddresses } from '@/features/trip-detail/bookingLocationLabels';
 import { missingRequestReference, requestReferenceMessage } from '@/features/trip-request/requestReference';
 import { type MapLocationSelection } from '@/components/LocationPickerModal';
 import { useDialog } from '@/components/ui/DialogProvider';
@@ -18,6 +19,7 @@ import React from 'react';
 import { useLazyTripPaymentOptionsQuery } from '@/store/api/driverFinanceApi';
 
 interface Params {
+  bookingResolvedAddresses?: BookingResolvedAddresses;
   passengerOriginReference?: string;
   passengerDestinationReference?: string;
   isBooking: boolean;
@@ -56,6 +58,7 @@ interface Params {
 }
 
 export function useTripBookingSubmission({
+  bookingResolvedAddresses,
   passengerOriginReference,
   passengerDestinationReference,
   isBooking,
@@ -122,8 +125,8 @@ export function useTripBookingSubmission({
 
     const proposalError = bookingProposalError(bookingProposedPrice, trip.price, seatsValue);
     if (proposalError) { setBookingModalError(proposalError); setBookingStep(1); return; }
-    const originContext = bookingReferenceContext(trip, 'origin', passengerOrigin, passengerOriginManualAddress);
-    const destinationContext = bookingReferenceContext(trip, 'destination', passengerDestination, passengerDestinationManualAddress);
+    const originContext = bookingReferenceContext(trip, 'origin', passengerOrigin, passengerOriginManualAddress, bookingResolvedAddresses?.origin);
+    const destinationContext = bookingReferenceContext(trip, 'destination', passengerDestination, passengerDestinationManualAddress, bookingResolvedAddresses?.destination);
     const originReference = (passengerOriginReference ?? originContext.inheritedReference).trim();
     const destinationReference = (passengerDestinationReference ?? destinationContext.inheritedReference).trim();
     const referenceError = bookingReferenceError(originContext, originReference, destinationContext, destinationReference);
@@ -231,11 +234,10 @@ export function useTripBookingSubmission({
       return;
     }
 
-    const passengerOriginText = getLocationText(resolvedPassengerOrigin, manualPassengerOrigin);
-    const passengerDestinationText = getLocationText(
-      resolvedPassengerDestination,
-      manualPassengerDestination,
-    );
+    const passengerOriginText = resolvedPassengerOrigin && !manualPassengerOrigin
+      ? originContext.address : getLocationText(resolvedPassengerOrigin, manualPassengerOrigin);
+    const passengerDestinationText = resolvedPassengerDestination && !manualPassengerDestination
+      ? destinationContext.address : getLocationText(resolvedPassengerDestination, manualPassengerDestination);
     const hasTripArrivalCoordinates = Boolean(tripArrivalCoordinate);
     const isDefaultTripArrivalDestination = Boolean(
       resolvedPassengerDestination &&

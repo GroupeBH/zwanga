@@ -103,5 +103,5 @@ export function usePassengerRideProgress(userId: string) {
     };
   }, [bookingId, dispatch, enabled, session, trackable, tripId]);
 
-  return { notice, visible: active && !!notice, close: () => setNotice(null) };
+  return { notice, visible: active && !!notice, close: () => setNotice(current => current === notice ? null : current) };
 }

@@ -15,6 +15,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { BorderRadius, Colors, FontSizes, FontWeights, Spacing } from '@/constants/styles';
 import { ACTION_COLORS } from '@/constants/actionColors';
 import { getApiErrorMessage } from '@/utils/errorHelpers';
+import { RideInformationAutoDismiss } from '@/features/navigation/RideInformationAutoDismiss';
+import { canAutoDismissNavigationDialog } from '@/features/dialogs/informationalDialog';
 
 const DialogContext = createContext<DialogContextValue | undefined>(undefined);
 
@@ -83,6 +85,7 @@ export function DialogProvider({ children }: { children: ReactNode }) {
         previewImageUri: options.previewImageUri,
         content: options.content,
         dismissible: options.dismissible ?? true,
+        autoDismiss: options.autoDismiss === true && canAutoDismissNavigationDialog(options),
         title: options.title,
         message,
         actions:
@@ -196,6 +199,8 @@ export function DialogProvider({ children }: { children: ReactNode }) {
       >
         <View style={styles.overlay}>
           <View style={styles.card}>
+            <RideInformationAutoDismiss noticeKey={dialog} enabled={dialog?.autoDismiss === true && !runningActionLabel}
+              onDismiss={() => setDialog(current => current === dialog ? null : current)} />
             {dialog?.previewImageUri ? (
               <Image
                 key={dialog.previewImageUri}

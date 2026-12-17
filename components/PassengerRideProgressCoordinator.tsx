@@ -11,6 +11,7 @@ import { isValidElement } from 'react';
 import { useRideOverlay } from '@/features/navigation/RideOverlayProvider';
 import { useScreenAnnouncement } from '@/hooks/notifications/usePaymentAnnouncement';
 import type { PassengerRideNotice } from '@/features/passenger-navigation/passengerRideProgress';
+import { RideInformationAutoDismiss } from '@/features/navigation/RideInformationAutoDismiss';
 
 export function PassengerRideProgressCoordinator() {
   const user = useAppSelector(selectUser);
@@ -32,6 +33,7 @@ function ProgressPanel({ notice, close }: { notice: PassengerRideNotice; close: 
   useScreenAnnouncement({ key: `passenger-progress:${notice.bookingId}:${notice.stage}`, text: notice.message }, shown, 'response');
   return (
     <View style={styles.overlay}><View style={styles.card}>
+      <RideInformationAutoDismiss noticeKey={`${notice.bookingId}:${notice.stage}`} onDismiss={close} />
       <ScrollView bounces={false}>
         <Ionicons name={notice?.stage === 'dropoff' ? 'flag' : 'checkmark-circle'} size={34} color="#168454" accessible={false} />
         <Text style={styles.title} accessibilityRole="header">{notice?.title}</Text>

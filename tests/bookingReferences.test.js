@@ -4,11 +4,21 @@ const React = require('react');
 const { loader } = require('./helpers/loadTypeScript.cjs');
 const { hookHarness } = require('./helpers/hookHarness.cjs');
 const { bookingReferenceContext, bookingReferenceError } = loader()('features/trip-detail/bookingReferences.ts');
+const { bookingLocationSource, bookingResolvedAddress } = loader()('features/trip-detail/bookingLocationLabels.ts');
+const resolvedFor = (selection, address) => bookingResolvedAddress(bookingLocationSource(selection, '', undefined),
+  { address, isResolved: true });
 const point = (title, latitude = -4.31, longitude = 15.31) => ({ title, address: title, latitude, longitude });
 const trip = { id: 'trip', price: 3000,
   departure: { name: 'Gombe', address: 'Gombe', lat: -4.31, lng: 15.31, reference: 'Portail de départ' },
   arrival: { name: 'Limete', address: 'Limete', lat: -4.32, lng: 15.32, reference: 'Pharmacie à l’arrivée' } };
 const noop = () => {};
+
+test('a numbered street address is usable even when the saved title is still Ma position actuelle', () => {
+  const selection = { ...point('Ma position actuelle'), address: '24 Avenue de Démonstration, Kinshasa' };
+  const context = bookingReferenceContext(trip, 'origin', selection, '');
+  assert.equal(context.required, false);
+  assert.equal(context.address, selection.address);
+});
 
 test('booking uses the same locality / precise address rule as publication and requests', () => {
   for (const name of ['Gombe', 'Mont Ngafula, Kinshasa', 'Ma position actuelle', '-4.31, 15.31']) {
@@ -19,6 +29,19 @@ test('booking uses the same locality / precise address rule as publication and r
   }
   assert.equal(bookingReferenceContext(trip, 'origin', { ...point('Kenge'), placeTypes: ['locality'] }, '').required, true);
   assert.equal(bookingReferenceContext(trip, 'origin', { ...point('Gombe'), placeTypes: ['route'] }, 'Limete').required, true);
+});
+
+test('a resolved address belongs only to its original point and cannot override manual text', () => {
+  const selection = point('Ma position actuelle');
+  const resolved = resolvedFor(selection, '24 Avenue de Démonstration, Kinshasa');
+  for (const target of ['origin', 'destination']) {
+    assert.equal(bookingReferenceContext(trip, target, selection, '', resolved).required, false);
+    assert.equal(bookingReferenceContext(trip, target, { ...selection, latitude: -4.34 }, '', resolved).required, true);
+    assert.equal(bookingReferenceContext(trip, target, selection, 'Gombe', resolved).required, true);
+    assert.equal(bookingReferenceContext(trip, target, selection, '', resolvedFor(selection, 'Gombe, Kinshasa')).required, true);
+  }
+  assert.equal(bookingResolvedAddress(undefined, { isResolved: false, address: 'Recherche de l’adresse…' }), null);
+  assert.equal(resolvedFor(selection, 'Ma position actuelle'), null);
 });
 
 test('trip references are inherited only for the original stops, not another nearby pickup or typed address', () => {
@@ -124,6 +147,34 @@ test('free bookings also require references, while precise streets can omit them
   f.props.passengerOrigin = point('Avenue du Départ'); f.props.passengerDestination = point('Avenue de l’Arrivée');
   await f.submit(); assert.equal(f.sent.length, 1); assert.equal(f.sent[0].passengerOriginReference, undefined);
   assert.equal(f.events.includes('payment'), false);
+});
+
+test('resolved pickup and destination addresses reach the API without inventing references or moving points', async t => {
+  const f = submissionFixture(t);
+  f.props.passengerOrigin = point('Ma position actuelle', -4.315, 15.31);
+  f.props.passengerDestination = point('Point sélectionné', -4.325, 15.32);
+  f.props.bookingResolvedAddresses = {
+    origin: resolvedFor(f.props.passengerOrigin, '24 Avenue de Démonstration, Kinshasa'),
+    destination: resolvedFor(f.props.passengerDestination, '12 Avenue de Test, Kinshasa'),
+  };
+  await f.submit();
+  assert.equal(f.sent.length, 1);
+  assert.equal(f.sent[0].passengerOrigin, f.props.bookingResolvedAddresses.origin.address);
+  assert.equal(f.sent[0].passengerDestination, f.props.bookingResolvedAddresses.destination.address);
+  assert.equal(f.sent[0].passengerOriginReference, undefined);
+  assert.equal(f.sent[0].passengerDestinationReference, undefined);
+  assert.deepEqual(f.sent[0].passengerOriginCoordinates, { latitude: -4.315, longitude: 15.31 });
+  assert.deepEqual(f.sent[0].passengerDestinationCoordinates, { latitude: -4.325, longitude: 15.32 });
+  assert.deepEqual(f.events, ['payment', 'success']);
+});
+
+test('a stale resolved address cannot unblock the API after changing the pickup', async t => {
+  const f = submissionFixture(t); const selection = point('Ma position actuelle', -4.315, 15.31);
+  f.props.bookingResolvedAddresses = { origin: resolvedFor(selection, '24 Avenue de Démonstration'), destination: null };
+  f.props.passengerOrigin = { ...selection, latitude: -4.34 };
+  f.props.passengerDestinationReference = 'École';
+  await f.submit(); assert.equal(f.sent.length, 0); assert.match(f.errors.at(-1), /au départ/);
+  assert.equal(f.events.length, 0);
 });
 test('the destination reference is sent even when the default arrival coordinates are omitted', async t => {
   const f = submissionFixture(t); f.props.passengerOrigin = null;

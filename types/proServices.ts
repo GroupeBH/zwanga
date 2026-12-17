@@ -1,3 +1,4 @@
+import type { DocumentPackEstimate, DocumentPackSelection } from './documentPacks';
 export type ServiceCode = "documents" | "vehicles" | "equipment" | "fleet";
 export type ServiceStatus =
   | "submitted"
@@ -19,6 +20,12 @@ export interface ProOffering {
   documentOptions: { code: string; label: string }[];
 }
 export interface ProApplication {
+  /** Read-only link to the preserved original dossier. */
+  relatedDocumentCaseId?: string;
+  documentVehicleType?: DocumentPackSelection['code'];
+  documentPack?: DocumentPackSelection;
+  /** Read-only server snapshot; excluded from submitted applicationSnapshot. */
+  documentPackEstimate?: DocumentPackEstimate;
   fullName: string;
   phone: string;
   vehicleDescription: string;
@@ -35,6 +42,8 @@ export interface ProCaseRow {
   customerMessage: string;
 }
 export interface ProQuote {
+  costBreakdown?: { documents: { code: string; amountMinor: number }[]; feesMinor: number };
+  repaymentInstructions?: string;
   version: number;
   currency: string;
   totalMinor: number;
@@ -49,11 +58,12 @@ export interface ProQuote {
 export interface ProCase extends ProCaseRow {
   updatedAt: string;
   canEdit?: boolean;
-  editMode?: 'full' | 'add_documents';
+  editMode?: 'full' | 'add_documents' | 'renewal';
   application: ProApplication;
   quote: ProQuote | null;
   canAccept: boolean;
   acceptedAt: string | null;
+  ledger?: { id: string; kind: 'deposit' | 'funding' | 'repayment'; amountMinor: number; currency: string; createdAt: string }[];
   finances: {
     currency: string | null;
     fundedMinor: number;

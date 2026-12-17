@@ -9,8 +9,8 @@
       "sha256": "b860a03ee998dd3255cf52481665216f3e59cb44e0f33f4f65d33844962945d5"
     },
     "features/screen-styles/app/chat/detail/index.ts": {
-      "keys": 39,
-      "sha256": "67f1a86fa3718580fb4b5f6fbb1451753b8cef5e2152b2a406b1bf8abbdd32ae"
+      "keys": 44,
+      "sha256": "d7625cb089607a50a80e47a5699f49ee925f6c72ae54dcf4e052e17ca943892d"
     },
     "features/screen-styles/app/driver/detail/index.ts": {
       "keys": 54,

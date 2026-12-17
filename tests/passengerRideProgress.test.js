@@ -225,6 +225,7 @@ test('the global confirmation is an in-app overlay below payment/SOS, not a comp
     '@/store/selectors': { selectUser: state => state.auth.user, selectIsAuthenticated: () => true },
     '@/services/tokenSession': { getTokenSessionVersion: () => 3 },
     '@/features/navigation/RideModal': { RideModal: 'Modal' },
+    '@/features/navigation/RideInformationAutoDismiss': { RideInformationAutoDismiss: 'AutoDismiss' },
     '@/features/navigation/RideOverlayProvider': { useRideOverlay: () => ({ active: null }) },
     '@/hooks/notifications/usePaymentAnnouncement': { useScreenAnnouncement() {} },
     '@/hooks/passenger-navigation/usePassengerRideProgress': { usePassengerRideProgress: () => ({ notice: model.passengerProgressNotice(picked), visible: true, close() {} }) },

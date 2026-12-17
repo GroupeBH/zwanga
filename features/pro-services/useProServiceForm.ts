@@ -1,6 +1,6 @@
 import { randomUUID } from "expo-crypto";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useCreateProCaseMutation, useUpdateDocumentCaseMutation } from "@/store/api/proServicesApi";
+import { useCreateProCaseMutation, useUpdateDocumentCaseMutation, useLazyGetCurrentDocumentCaseQuery } from "@/store/api/proServicesApi";
 import type {
   ProApplication,
   ProOffering,
@@ -8,8 +8,10 @@ import type {
   ProCase,
 } from "@/types/proServices";
 import { proError } from "./model";
+import type { DocumentPackEstimate } from '@/types/documentPacks';
 import {
   applicationSnapshot,
+  serviceFormSteps,
   validateProStep,
   type FormErrors,
   type FormStep,
@@ -26,8 +28,14 @@ export function useProServiceForm(
   offering: ProOffering,
   initial: { fullName: string; phone: string },
   existing?: Pick<ProCase, 'id' | 'application' | 'updatedAt' | 'editMode'>,
+  active = true,
 ) {
-  const [form, setForm] = useState<ProApplication>(() => existing ? applicationSnapshot(existing.application) : ({
+  const [form, setForm] = useState<ProApplication>(() => existing ? { ...applicationSnapshot(existing.application),
+    ...(existing.editMode !== 'add_documents' && existing.application.documentPack && !existing.application.documentVehicleType
+      ? { documentVehicleType: existing.application.documentPack.code } : {}),
+    ...(existing.application.documentPackEstimate ? { documentPackEstimate: existing.application.documentPackEstimate } : {}),
+    ...(existing.editMode === 'renewal' ? { documentPack: undefined, documentPackEstimate: undefined } : {}),
+  } : ({
     ...initial,
     vehicleDescription: "",
     plate: "",
@@ -35,6 +43,9 @@ export function useProServiceForm(
     description: "",
   }));
   const [step, setStep] = useState<FormStep>(0);
+  const [documentChoice, setDocumentChoice] = useState<'pack' | 'custom' | undefined>(
+    existing ? existing.application.documentPack ? 'pack' : 'custom' : undefined,
+  );
   const [consent, setConsent] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
   const [message, setMessage] = useState("");
@@ -42,19 +53,26 @@ export function useProServiceForm(
   const [uncertain, setUncertain] = useState(false);
   const [mustReload, setMustReload] = useState(false);
   const [alreadyExists, setAlreadyExists] = useState(false);
+  const [existingId, setExistingId] = useState<string>();
   const [create, mutation] = useCreateProCaseMutation();
   const [update, updating] = useUpdateDocumentCaseMutation();
+  const [checkCurrent, checking] = useLazyGetCurrentDocumentCaseQuery();
   const pending = useRef<Submission | null>(null);
   const inFlight = useRef(false);
   const mounted = useRef(true);
+  const activeRef = useRef(active);
+  activeRef.current = active;
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
     };
   }, []);
-  const busy = mutation.isLoading || updating.isLoading;
+  const busy = mutation.isLoading || updating.isLoading || checking.isFetching;
   const additionsOnly = existing?.editMode === 'add_documents';
+  const continuation = additionsOnly || existing?.editMode === 'renewal';
+  const steps = serviceFormSteps(offering.code === 'documents', additionsOnly);
+  const stepId = steps[step].id;
   const fixedDocuments = additionsOnly ? existing.application.documents : [];
   const locked = busy || uncertain || !!sent || mustReload || alreadyExists;
   const change = <K extends keyof ProApplication>(
@@ -63,24 +81,38 @@ export function useProServiceForm(
   ) => {
     if (locked || inFlight.current) return;
     if (additionsOnly && (key !== 'documents' || fixedDocuments.some(code => !(value as string[]).includes(code)))) return;
-    setForm((previous) => ({ ...previous, [key]: value }));
+    setForm((previous) => ({ ...previous, [key]: value,
+      ...((key === 'documents' || key === 'documentVehicleType') && !additionsOnly ? { documentPack: undefined, documentPackEstimate: undefined } : {}),
+    }));
+    if (key === 'documents' && !additionsOnly) setDocumentChoice('custom');
     setErrors((previous) => ({ ...previous, [key]: undefined }));
     setMessage("");
     // The contact consent belongs to the reviewed information, not an earlier draft.
     setConsent(false);
   };
+  const choosePack = (pack?: DocumentPackEstimate) => {
+    if (locked || inFlight.current || additionsOnly) return;
+    setDocumentChoice(pack ? 'pack' : 'custom');
+    setForm(previous => ({ ...previous,
+      ...(pack ? { documentVehicleType: pack.code } : {}),
+      documentPack: pack ? { code: pack.code, version: pack.version } : undefined,
+      documentPackEstimate: pack,
+      documents: pack ? [...new Set(pack.documents.map(doc => doc.code))] : previous.documents,
+    }));
+    setErrors({}); setMessage(''); setConsent(false);
+  };
   const goTo = useCallback(
     (next: FormStep) => {
-      if (locked || inFlight.current) return;
+      if (locked || inFlight.current || !Number.isInteger(next) || next < 0 || next >= steps.length) return;
       setStep(next);
       setMessage("");
       setErrors({});
     },
-    [locked],
+    [locked, steps.length],
   );
   const next = () => {
-    if (locked || inFlight.current || step === 2) return;
-    const invalid = validateProStep(form, offering, step, consent);
+    if (locked || inFlight.current || stepId === 'review') return;
+    const invalid = validateProStep(form, offering, stepId, consent, !additionsOnly);
     setErrors(invalid);
     if (!Object.keys(invalid).length) setStep((step + 1) as FormStep);
   };
@@ -90,7 +122,7 @@ export function useProServiceForm(
     setErrors((previous) => ({ ...previous, consent: undefined }));
   };
   const submit = async () => {
-    if (inFlight.current || busy || sent || mustReload || alreadyExists || step !== 2) return;
+    if (!activeRef.current || inFlight.current || busy || sent || mustReload || alreadyExists || stepId !== 'review') return;
     // An uncertain attempt must replay the exact payload/key, even if the catalogue changed.
     if (!pending.current) {
       if (!existing && offering.availability !== "open") {
@@ -99,19 +131,35 @@ export function useProServiceForm(
         );
         return;
       }
-      const invalid = validateProStep(form, offering, 2, consent);
+      const invalid = validateProStep(form, offering, 'review', consent, !additionsOnly);
       if (additionsOnly && !form.documents.some(code => !fixedDocuments.includes(code)))
         invalid.documents = 'Choisissez un nouveau document à ajouter.';
       setErrors(invalid);
       if (Object.keys(invalid).length) {
-        if (invalid.documents || invalid.description) setStep(0);
-        else if (invalid.fullName || invalid.phone) setStep(1);
+        if (invalid.documentVehicleType) setStep(0);
+        else if (invalid.documents) setStep(Math.max(0, steps.findIndex(item => item.id === 'documents')));
+        else if (invalid.description) setStep(0);
+        else if (invalid.fullName || invalid.phone) setStep(Math.max(0, steps.findIndex(item => item.id === 'contact')));
         return;
       }
     }
     inFlight.current = true;
     setMessage("");
     try {
+      // Recheck immediately before the first POST, including drafts left open or
+      // resumed after another device created a dossier. Never replace an uncertain key.
+      if (!existing && offering.code === 'documents' && !pending.current) {
+        const verification = await checkCurrent(undefined, false).unwrap();
+        if (!mounted.current || !activeRef.current) return;
+        if (!verification || (verification.request !== null && !verification.request?.id))
+          throw new Error('Document case verification unavailable');
+        if (verification.request) {
+          setExistingId(verification.request.id);
+          setAlreadyExists(true);
+          setMessage('Une demande existe déjà. Retrouvez son suivi.');
+          return;
+        }
+      }
       pending.current ??= {
         serviceCode: offering.code,
         submissionKey: randomUUID(),
@@ -130,7 +178,19 @@ export function useProServiceForm(
       if (!mounted.current) return;
       const status = (error as { status?: number | string })?.status;
       const code = (error as { data?: { code?: string } })?.data?.code;
-      if (code === 'DOCUMENT_REQUEST_ALREADY_EXISTS') setAlreadyExists(true);
+      if (code === 'DOCUMENT_REQUEST_ALREADY_EXISTS') {
+        setAlreadyExists(true);
+        const knownId = (error as { data?: { existingCaseId?: string } })?.data?.existingCaseId;
+        if (knownId) setExistingId(knownId);
+      }
+      if (code === 'DOCUMENT_PACK_CHANGED' && !uncertain && !additionsOnly) {
+        // A legacy draft may still carry a pack. Its definitive rejection must
+        // not strand the user in a vehicle-pack picker that no longer exists.
+        setForm(previous => ({ ...previous, documentPack: undefined, documentPackEstimate: undefined }));
+        setDocumentChoice('custom');
+        setConsent(false);
+        setStep(0);
+      }
       if (code === 'DOCUMENT_REQUEST_CHANGED' || code === 'DOCUMENT_REQUEST_NOT_EDITABLE') setMustReload(true);
       const definitive =
         !uncertain &&
@@ -140,7 +200,8 @@ export function useProServiceForm(
       // A later 429/401 cannot rule out that a previously timed-out attempt was saved.
       if (definitive) pending.current = null;
       setUncertain(!!pending.current && !definitive);
-      setMessage(proError(error));
+      setMessage(code === 'DOCUMENT_PACK_CHANGED' && !uncertain && !additionsOnly
+        ? 'Les tarifs ont changé. Vérifiez vos documents et leur nouvelle estimation.' : proError(error));
     } finally {
       inFlight.current = false;
     }
@@ -148,6 +209,9 @@ export function useProServiceForm(
   return {
     form,
     step,
+    stepId,
+    steps,
+    documentChoice,
     consent,
     errors,
     message,
@@ -155,11 +219,15 @@ export function useProServiceForm(
     uncertain,
     mustReload,
     alreadyExists,
+    existingId,
+    hasAttempt: !!pending.current || inFlight.current,
     additionsOnly,
+    continuation,
     fixedDocuments,
     locked,
     busy,
     change,
+    choosePack,
     goTo,
     next,
     toggleConsent,

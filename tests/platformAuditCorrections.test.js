@@ -26,6 +26,13 @@ function quoteFixture() {
     '@expo/vector-icons': { Ionicons: 'Icon' },
     'expo-router': { useLocalSearchParams: () => ({ id }), router: { push() {} } },
     '@/hooks/useAppIsActive': { useScreenIsActive: () => active },
+    '@/hooks/useDisplayReads': { useDisplayReadsEnabled: a => a, displayReadOptions: (a, pollingInterval) => ({ skip: !a, pollingInterval: a ? pollingInterval : 0 }) },
+    '@/features/pro-services/DocumentCaseProgress': { DocumentCaseProgress: 'Progress', RequestedDocuments: 'Documents', DocumentCaseNews: 'News' },
+    '@/features/pro-services/DocumentCaseOverview': { DocumentCaseOverview: 'Overview' },
+    '@/features/pro-services/DocumentPackSummary': { DocumentPackSummary: 'PackSummary' },
+    '@/features/pro-services/DocumentFinanceSummary': { DocumentFinanceSummary: 'Finance' },
+    '@/features/pro-services/DocumentSupportLink': { DocumentSupportLink: 'Support' },
+    '@/features/pro-services/CaseDisclosure': { CaseDisclosure: 'Disclosure' },
     '@/features/pro-services/ServiceLayout': { ServiceLayout: 'Layout', ServiceButton: 'ServiceButton', s: {} },
     '@/store/api/proServicesApi': { useGetProCaseQuery: () => result, useGetProOfferingsQuery: () => ({}),
       useAcceptProQuoteMutation: () => [mutation('accept'), { isLoading: busy }],
@@ -62,7 +69,9 @@ for (const state of ['isError', 'isFetching', 'isLoading', 'inactive', 'foreign'
     else if (state === 'unmounted') f.hooks.unmount();
     else f.result[state] = true;
     if (state !== 'unmounted') {
-      const button = f.accept(); assert.equal(button.props.disabled, true);
+      const button = f.accept();
+      if (state === 'foreign') assert.equal(button, undefined, 'another dossier must not remain visible');
+      else assert.equal(button.props.disabled, true);
     }
     await oldButton.props.onPress(); assert.equal(f.calls.length, 0);
     if (state !== 'unmounted') f.hooks.unmount();

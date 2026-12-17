@@ -40,9 +40,9 @@ test('new document screen never creates before the existing dossier check has co
   const tree = nodes(render());
   assert.equal(tree.some(node => node.type === 'Form'), false);
   const button = tree.find(node => node.type === 'Button');
-  assert.equal(button.props.title, 'Modifier ma demande');
+  assert.equal(button.props.title, 'Suivre ma demande');
   button.props.onPress();
-  assert.equal(routes[0], '/services/edit?id=existing');
+  assert.equal(routes[0], '/services/existing');
   current = { currentData: { request: null } };
   assert.equal(render().type, 'Form');
 });

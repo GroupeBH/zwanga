@@ -15,6 +15,7 @@ import { formatRequestDay, formatRequestTime } from './requestDateLabels';
 import { requestSummaryStyles as s } from './requestSummaryStyles';
 import { WithdrawRequestDriverButton } from './WithdrawRequestDriverButton';
 import { RequestPickupSummaryCard } from './RequestPickupSummaryCard';
+import { ConflictRequestReturnButton } from './ConflictRequestReturnButton';
 
 type Model = ReturnType<typeof useRequestDetailController>;
 export function RequestDriverCourse({ model, presentation }: { model: Model; presentation: ReturnType<typeof buildRequestDetailPresentation> }) {
@@ -76,7 +77,8 @@ export function RequestCourseActions({ model }: { model: Model }) {
     <WithdrawRequestDriverButton request={model.tripRequest} trip={model.assignedTrip}
       appearance="link"
       disabled={!model.isScreenActive || model.isStartingTrip || model.isStartingTripFromRequest}
-      onWithdrawn={model.goHome} onPendingChange={setWithdrawing} />
+      onWithdrawn={model.returnToConflictRequest ?? model.goHome} onPendingChange={setWithdrawing} />
+    <ConflictRequestReturnButton onPress={model.returnToConflictRequest} disabled={busy || !model.isScreenActive} />
   </View>;
 }
 const local = StyleSheet.create({

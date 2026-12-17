@@ -7,6 +7,7 @@ import React from 'react';
 import { RideModal as Modal } from '@/features/navigation/RideModal';
 import { Text, TouchableOpacity, View } from 'react-native';
 import type { EdgeInsets } from 'react-native-safe-area-context';
+import { RideInformationAutoDismiss } from '@/features/navigation/RideInformationAutoDismiss';
 
 interface NavigationPickupNoticeModalProps {
   pickupNotice: PickupNotice | null;
@@ -43,6 +44,8 @@ export function NavigationPickupNoticeModal({
       onRequestClose={dismissPickupNotice}
     >
       <View style={styles.waypointModalOverlay}>
+        <RideInformationAutoDismiss noticeKey={pickupNotice ? `${pickupNotice.waypoint.booking.id}:${pickupNotice.type}` : null}
+          onDismiss={dismissPickupNotice} />
         <View style={[styles.waypointModalContent, { paddingBottom: Math.max(insets.bottom, Spacing.xl) + Spacing.lg }]}>
           <View style={styles.waypointModalHandle} />
           <View

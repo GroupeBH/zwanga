@@ -57,12 +57,16 @@ test('catalogue opens the matching service and future services have no submit ac
 test('document choices expose accessible multi-selection and toggle only the chosen document', () => {
   const harness = hookHarness();
   const changes = [];
-  const { ServiceNeedStep } = loader({
+  const { DocumentSelectionStep } = loader({
     react: harness.react, 'react-native': nativeUI(),
     '@expo/vector-icons': { Ionicons: 'Icon' }, './ServiceLayout': { s: {} },
-  })('features/pro-services/ServiceFormFields.tsx');
-  const controller = { form: { documents: ['permis'], description: '' }, errors: {}, change: (...args) => changes.push(args) };
-  const tree = nodes(harness.render(() => ServiceNeedStep({ controller, offering })));
+    './DocumentIllustration': { DocumentIllustration: 'DocumentIllustration' },
+    './DocumentPackPicker': { DocumentPackPicker: 'PackPicker' },
+    '@/store/api/proServicesApi': { useGetDocumentPricesQuery: () => ({}) },
+    '@/hooks/useDisplayReads': { useDisplayReadsEnabled: a => a, displayReadOptions: () => ({}), useDisplayRefetch: () => () => {} },
+  })('features/pro-services/DocumentSelectionStep.tsx');
+  const controller = { form: { documents: ['permis'], description: '' }, fixedDocuments: [], errors: {}, change: (...args) => changes.push(args) };
+  const tree = nodes(harness.render(() => DocumentSelectionStep({ controller, offering })));
   const checkbox = tree.find(node => node.props?.accessibilityRole === 'checkbox');
   assert.equal(checkbox.props.accessibilityState.checked, true);
   assert.equal(checkbox.props.accessibilityLabel, 'Permis');
@@ -80,22 +84,27 @@ test('an existing document dossier replaces the create button, including a compl
   for (const status of ['submitted', 'completed', 'rejected', 'cancelled']) {
     const tree = nodes(OpenService({ item: offering, current: { id: 'existing', status, canEdit: true } }));
     const button = tree.find(node => node.type === 'Button');
-    assert.ok(tree.includes('Modifier mon dossier'));
+    assert.ok(tree.includes('Suivre ma demande'));
     button.props.onPress();
-    assert.equal(routes.at(-1), '/services/edit?id=existing');
+    assert.equal(routes.at(-1), '/services/existing');
   }
 });
 
 test('review keeps details visible and disables edit and consent after an uncertain send', () => {
+  const harness = hookHarness();
   const { ServiceFormReview } = loader({
+    react: harness.react,
     'react-native': nativeUI(), '@expo/vector-icons': { Ionicons: 'Icon' },
     './ServiceLayout': { s: {} },
+    './DocumentEstimateReview': { DocumentEstimateReview: 'Estimate' },
   })('features/pro-services/ServiceFormReview.tsx');
-  const tree = nodes(ServiceFormReview({ offering, controller: {
+  const tree = nodes(harness.render(() => ServiceFormReview({ offering, controller: {
     form: { fullName: 'Compte test', phone: '0000000000', documents: ['permis'], plate: '', description: '' },
     errors: {}, consent: true, locked: true, goTo() {}, toggleConsent() {},
-  } }));
-  assert.ok(tree.includes('Permis'));
+  } })));
+  const estimate = tree.find(node => node.type === 'Estimate');
+  assert.deepEqual(estimate.props.documents, ['permis']);
+  assert.deepEqual(estimate.props.options, offering.documentOptions);
   assert.ok(tree.includes('Compte test'));
   const controls = tree.filter(node => node.props?.onPress);
   assert.equal(controls.length, 3);
@@ -118,6 +127,7 @@ test('form back subscription is removed when inactive and does not dismiss anoth
     './useProServiceForm': { useProServiceForm: () => c },
     './ServiceLayout': { ServiceLayout: 'Layout', ServiceButton: 'ServiceButton', s: {} },
     './ServiceFormFields': { ServiceNeedStep: 'Need', ServiceContactStep: 'Contact' },
+    './DocumentSelectionStep': { DocumentSelectionStep: 'Documents' },
     './ServiceFormReview': { ServiceFormReview: 'Review' },
   })('features/pro-services/ServiceRequestForm.tsx');
   const render = active => harness.render(() => ServiceRequestForm({ offering, initial: {}, active }));

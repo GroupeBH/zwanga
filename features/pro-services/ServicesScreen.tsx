@@ -51,7 +51,7 @@ export default function ServicesScreen({ embedded = false, bottomOverlay = 0 }: 
       documentStatus={current ? statusNames[current.status] : undefined}
       documentAction={documentsOpen ? 'Préparer mon dossier' : 'Service bientôt disponible'} documentsEnabled={documentsEnabled}
       credits={items} creditDetail={detail.isError ? undefined : detail.currentData} creditsReady={!!credits.currentData && !credits.isError}
-      onDocuments={() => { if (documentsEnabled) go(current ? current.canEdit ? `/services/edit?id=${current.id}` : `/services/${current.id}` : '/services/new?service=documents'); }}
+      onDocuments={() => { if (documentsEnabled) go(current ? `/services/${current.id}` : '/services/new?service=documents'); }}
       onCredits={() => go('/services/credit/repayments')} onBuy={() => go('/services/catalogue')} onFleet={() => go('/services/fleet')}
       onCredit={id => go(`/services/credit/${id}`)} />
   </ServiceLayout>;

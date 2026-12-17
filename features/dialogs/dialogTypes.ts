@@ -24,6 +24,8 @@ export interface DialogOptions {
   variant?: DialogVariant;
   actions?: DialogAction[];
   dismissible?: boolean;
+  /** Navigation information only; actions, warnings and forms remain manual. */
+  autoDismiss?: boolean;
 }
 
 export interface DialogState extends DialogOptions {

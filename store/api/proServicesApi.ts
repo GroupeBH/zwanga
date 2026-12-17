@@ -1,5 +1,7 @@
 import { baseApi } from "./baseApi";
 import type { BaseEndpointBuilder } from "./types";
+import type { DocumentPackEstimate } from '@/types/documentPacks';
+import type { DocumentPrices, DocumentEstimate, DocumentEstimateInput, DocumentVehicleType } from '@/types/documentPricing';
 import type {
   ProApplication,
   ProCase,
@@ -11,6 +13,18 @@ import type {
 
 export const proServicesApi = baseApi.injectEndpoints({
   endpoints: (builder: BaseEndpointBuilder) => ({
+    getDocumentPrices: builder.query<DocumentPrices, DocumentVehicleType | void>({
+      query: vehicleType => ({ url: '/pro-services/document-prices', params: vehicleType ? { vehicleType } : undefined }),
+      providesTags: [{ type: 'ProServices', id: 'PACKS' }],
+    }),
+    getDocumentEstimate: builder.query<DocumentEstimate, DocumentEstimateInput>({
+      query: body => ({ url: '/pro-services/document-estimate', method: 'POST', body, timeout: 15000 }),
+      providesTags: [{ type: 'ProServices', id: 'PACKS' }],
+    }),
+    getDocumentPacks: builder.query<{ version: number; items: DocumentPackEstimate[] }, void>({
+      query: () => '/pro-services/document-packs',
+      providesTags: [{ type: 'ProServices', id: 'PACKS' }],
+    }),
     getProOfferings: builder.query<ProOffering[], void>({
       query: () => "/pro-services/catalogue",
       providesTags: [{ type: 'ProServices', id: 'DOCUMENTS' }],
@@ -83,10 +97,14 @@ export const proServicesApi = baseApi.injectEndpoints({
   }),
 });
 export const {
+  useGetDocumentPricesQuery,
+  useGetDocumentEstimateQuery,
+  useGetDocumentPacksQuery,
   useGetProOfferingsQuery,
   useGetMyProCasesQuery,
   useGetProCaseQuery,
   useGetCurrentDocumentCaseQuery,
+  useLazyGetCurrentDocumentCaseQuery,
   useUpdateDocumentCaseMutation,
   useCreateProCaseMutation,
   useAcceptProQuoteMutation,

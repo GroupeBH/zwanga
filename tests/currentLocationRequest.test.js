@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loader } = require('./helpers/loadTypeScript.cjs');
 const tick = () => new Promise(resolve => setImmediate(resolve));
-const fix = { coords: { latitude: -4.3, longitude: 15.3, accuracy: 20 }, timestamp: 1000 };
+const fix = { coords: { latitude: -4.3, longitude: 15.3, accuracy: 20 }, timestamp: Date.now() };
 
 function fixture(overrides = {}) {
   const watches = [];
@@ -14,7 +14,7 @@ function fixture(overrides = {}) {
     }, ...overrides,
   } })('services/currentLocationRequest.ts');
   return { ...api, watches,
-    read: (signal = new AbortController().signal) => api.requestCurrentLocation(true, signal, { fallback: false }),
+    read: (signal = new AbortController().signal) => api.requestCurrentLocation(false, signal, { fallback: false }),
   };
 }
 
@@ -76,4 +76,70 @@ test('already cancelled callers neither start GPS nor read native cache', async 
   const controller = new AbortController(); controller.abort();
   const f = fixture({ getLastKnownPositionAsync: () => assert.fail('no cache read') });
   assert.equal(await f.read(controller.signal), null); assert.equal(f.watches.length, 0);
+});
+
+test('nearby acquisition escalates a silent balanced provider to bounded high accuracy', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = fixture(), request = f.requestCurrentLocation(true, new AbortController().signal, { fallback: false }); await tick();
+  t.mock.timers.tick(3000); await tick();
+  assert.equal(f.watches.length, 2);
+  assert.equal(f.watches[0].options.accuracy, 3);
+  assert.equal(f.watches[0].removed, 1);
+  assert.equal(f.watches[1].options.accuracy, 4);
+  f.watches[1].callback(fix); assert.equal(await request, fix);
+  assert.equal(f.watches[1].removed, 1);
+});
+
+test('a stale or malformed cached sample cannot hide a missing current position', async () => {
+  for (const cached of [{ ...fix, timestamp: Date.now() - 3600000 },
+    { ...fix, coords: { latitude: NaN, longitude: 15 } }]) {
+    const f = fixture({ getLastKnownPositionAsync: async () => cached });
+    const request = f.read(); await tick();
+    assert.equal(f.watches.length, 1);
+    f.watches[0].callback(fix); assert.equal(await request, fix);
+  }
+});
+
+test('invalid, stale, future and imprecise fresh fixes are ignored until a usable one arrives', async () => {
+  const f = fixture(), request = f.read(); await tick();
+  for (const invalid of [
+    { ...fix, timestamp: Date.now() - 60001 }, { ...fix, timestamp: Date.now() + 30000 },
+    { ...fix, timestamp: undefined }, { ...fix, coords: { ...fix.coords, accuracy: null } },
+    { ...fix, coords: { ...fix.coords, accuracy: 1001 } },
+    { ...fix, coords: { ...fix.coords, latitude: 0, longitude: 0 } },
+  ]) { f.watches[0].callback(invalid); assert.equal(f.watches[0].removed, 0); }
+  f.watches[0].callback(fix); assert.equal(await request, fix);
+});
+
+test('fast balanced fixes avoid high accuracy; cancelling before escalation starts no new watcher', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const abort of [false, true]) {
+    const f = fixture(), controller = new AbortController();
+    const request = f.requestCurrentLocation(true, controller.signal, { fallback: false }); await tick();
+    if (abort) controller.abort(); else f.watches[0].callback(fix);
+    assert.equal(await request, abort ? null : fix);
+    t.mock.timers.tick(30000); await tick();
+    assert.equal(f.watches.length, 1); assert.equal(f.watches[0].removed, 1);
+  }
+});
+
+test('concurrent nearby callers share each escalation and stop after the total ten-second GPS budget', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = fixture(); const read = () => f.requestCurrentLocation(true, new AbortController().signal, { fallback: false });
+  const a = read(), b = read(); await tick();
+  t.mock.timers.tick(3000); await tick();
+  assert.equal(f.watches.length, 2); assert.equal(f.watches[0].removed, 1);
+  t.mock.timers.tick(7000); await tick();
+  assert.deepEqual(await Promise.all([a, b]), [null, null]);
+  assert.equal(f.watches[1].removed, 1);
+  t.mock.timers.tick(60000); await tick(); assert.equal(f.watches.length, 2);
+});
+
+test('a hung balanced registration is not followed by another native registration', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let register, starts = 0, removed = 0;
+  const f = fixture({ watchPositionAsync: () => { starts++; return new Promise(resolve => { register = resolve; }); } });
+  const request = f.requestCurrentLocation(true, new AbortController().signal, { fallback: false }); await tick();
+  t.mock.timers.tick(3000); assert.equal(await request, null); assert.equal(starts, 1);
+  register({ remove() { removed++; } }); await tick(); assert.equal(removed, 1);
 });

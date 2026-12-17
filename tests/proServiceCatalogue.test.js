@@ -84,7 +84,7 @@ test('documents open readonly dossiers and disabled actions cannot navigate', ()
   const { OpenService, routes } = ui();
   const current = { id: 'readonly-case', canEdit: false };
   const tree = nodes(OpenService({ item: offer('documents'), current }));
-  assert.ok(tree.includes('Voir mon dossier'));
+  assert.ok(tree.includes('Suivre ma demande'));
   tree[0].props.onPress();
   assert.equal(routes.pop(), '/services/readonly-case');
   for (const props of [{ checking: true }, { active: false }, { item: offer('documents', 'paused') }]) {
@@ -94,6 +94,14 @@ test('documents open readonly dossiers and disabled actions cannot navigate', ()
     button.props.onPress();
   }
   assert.equal(routes.length, 0);
+});
+
+test('pausing new document applications never hides existing tracking', () => {
+  const { OpenService, routes } = ui();
+  const current = { id: 'existing', canEdit: true, status: 'processing' };
+  const button = nodes(OpenService({ item: offer('documents', 'paused'), current }))[0];
+  assert.equal(button.props.disabled, false); button.props.onPress();
+  assert.equal(routes[0], '/services/existing');
 });
 
 test('dashboard preserves tab space and retry, moves cases to a dedicated history entry', () => {

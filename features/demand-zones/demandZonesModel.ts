@@ -96,17 +96,27 @@ export function zoneDemandSummary(zone: DemandZone, windowMinutes: number) {
 }
 
 /**
- * `positionTransmitted`: the distances come from the position the server already uses for dispatch
- * (none supplied by the device, or the device position was acknowledged by the server just before).
+ * One short line per zone. `positionTransmitted`: the distances come from the position the server already uses for
+ * dispatch (none supplied by the device, or the device position was acknowledged by the server just before).
  */
-export function zoneReceptionMessage(zone: Pick<DemandZone, 'withinReceptionRadius' | 'approachMeters'>,
-  context: { receivingOrders: boolean; positionTransmitted: boolean }): string {
+export function zoneReceptionStatus(zone: Pick<DemandZone, 'withinReceptionRadius' | 'approachMeters'>,
+  context: { receivingOrders: boolean; positionTransmitted: boolean }): { reachable: boolean; text: string } {
   if (!zone.withinReceptionRadius) {
-    return `Approchez-vous de ${formatZoneDistance(zone.approachMeters)} pour recevoir ses commandes. Elles arrivent une fois votre nouvelle position transmise, ${TRANSMISSION_DELAY}.`;
+    return { reachable: false, text: `Rapprochez-vous de ${formatZoneDistance(zone.approachMeters)} pour recevoir ses commandes` };
   }
-  if (!context.receivingOrders) return 'Vous êtes à portée de cette zone. Activez la réception des commandes pour recevoir les siennes.';
-  return context.positionTransmitted ? 'Vous recevez déjà les commandes de cette zone.'
-    : `Vous êtes à portée de cette zone. Ses commandes arrivent une fois votre position transmise, ${TRANSMISSION_DELAY}.`;
+  if (!context.receivingOrders) return { reachable: false, text: 'À portée : mettez-vous en ligne' };
+  return context.positionTransmitted ? { reachable: true, text: 'Vous recevez ses commandes' }
+    : { reachable: false, text: 'À portée : position en cours d’envoi' };
+}
+
+/** Said once under the list. */
+export const zoneReceptionNote = (receptionRadiusMeters: number) =>
+  `Vous recevez les commandes à moins de ${formatZoneDistance(receptionRadiusMeters)}. Après un déplacement, ${TRANSMISSION_DELAY.replace('ce qui', 'cela')}.`;
+
+/** The big line of a zone: waiting orders when there are some, otherwise the recent demand. */
+export function zoneHeadline(zone: DemandZone, windowMinutes: number) {
+  const summary = zoneDemandSummary(zone, windowMinutes);
+  return zone.waitingRequests > 0 ? summary.waiting : summary.recent;
 }
 
 /** Outline drawn with the map line primitive already used by the application. */
@@ -129,11 +139,6 @@ export function demandZonesRegion(zones: ZoneCoordinate[], position: ZoneCoordin
     latitudeDelta: Math.max(0.03, (north - south) * 1.5 + 0.02), longitudeDelta: Math.max(0.03, (east - west) * 1.5 + 0.02) };
 }
 export const demandZoneFocusRegion = (zone: ZoneCoordinate) => ({ ...zone, latitudeDelta: 0.03, longitudeDelta: 0.03 });
-
-export function demandZoneDirectionsUrl(zone: ZoneCoordinate | null | undefined) {
-  return zone && coordinate(zone.latitude, zone.longitude)
-    ? `https://www.google.com/maps/dir/?api=1&destination=${zone.latitude},${zone.longitude}&travelmode=driving` : null;
-}
 
 export function isDriverPositionRequired(error: unknown) {
   const data = (error as { data?: { code?: unknown } } | null | undefined)?.data;

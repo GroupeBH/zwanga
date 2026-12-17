@@ -52,6 +52,11 @@ export function ServicesDashboard(p: Props) {
         </TouchableOpacity>}
       </View>
     </View>}
+    {!p.search && p.documentStatus && !focus && <View style={d.hero} testID="services-document-tracking">
+      <Text style={d.eyebrow}>Ma demande de documents</Text>
+      <Text style={d.heroTitle}>{p.documentStatus}</Text>
+      {button('Suivre ma demande', p.onDocuments, p.documentsEnabled)}
+    </View>}
     {!p.search && newDriver && <View style={d.hero} testID="services-onboarding">
       <Text style={d.eyebrow}>Première étape</Text><Text style={d.heroTitle}>Préparez votre dossier conducteur</Text>
       <Text style={d.body}>Obtenez les documents utiles à votre activité.</Text>

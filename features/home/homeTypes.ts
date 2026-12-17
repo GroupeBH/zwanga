@@ -36,6 +36,8 @@ export type UserLocationMarkerState = {
   title: string;
 };
 
+export type HomeLocationCalloutHandle = { showCallout: () => void; hideCallout: () => void };
+
 export type DriverPassengerMarker = {
   bookingId: string;
   coordinate: MapCoordinate;

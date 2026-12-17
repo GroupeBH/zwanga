@@ -4,6 +4,7 @@ import { buildRequestDetailPresentation } from '../../features/request-detail/re
 import { RequestDriverSummary } from '../../features/request-detail/RequestDriverSummary';
 import { RequestPassengerTicket, RequestPassengerActions } from '@/features/request-detail/RequestPassengerTicket';
 import { RequestDriverCourse, RequestCourseActions } from '@/features/request-detail/RequestDriverCourse';
+import { ConflictRequestReturnButton } from '@/features/request-detail/ConflictRequestReturnButton';
 import { requestSummaryStyles } from '@/features/request-detail/requestSummaryStyles';
 import { RequestEditModal } from '../../features/request-detail/RequestEditModal';
 import { RequestAcceptModal } from '../../features/request-detail/RequestAcceptModal';
@@ -357,6 +358,8 @@ export default function TripRequestDetailsScreen() {
       {showPendingOffer ? <RequestPendingOfferActions key={`${model.userId}:${model.tripRequest.id}`} model={model} />
         : showDecision && <RequestDecisionActions model={model} />}
       {showCourse && <RequestCourseActions model={model} />}
+      {!showCourse && !model.isOwner && <ConflictRequestReturnButton onPress={model.returnToConflictRequest}
+        disabled={!model.isScreenActive || model.isDecliningTripRequest || model.isAcceptingTripRequest} />}
     </SafeAreaView>
   );
 }

@@ -4,11 +4,16 @@ import React, { useEffect, useRef } from "react";
 import { BackHandler, Keyboard, ScrollView, Text, View } from "react-native";
 import type { ProOffering, ProCase } from "@/types/proServices";
 import { ServiceButton, ServiceLayout, s } from "./ServiceLayout";
-import { ServiceNeedStep, ServiceContactStep } from "./ServiceFormFields";
+import { ServiceNeedStep, ServiceContactStep, ServiceDetailsStep } from "./ServiceFormFields";
+import { DocumentSelectionStep } from './DocumentSelectionStep';
+import { DocumentVehicleStep } from './DocumentVehicleStep';
 import { ServiceFormReview } from "./ServiceFormReview";
 import { f } from "./ServiceForm.styles";
-import { formSteps, type FormStep } from "./proServiceFormModel";
+import { serviceFormSteps, type FormStep } from "./proServiceFormModel";
 import { useProServiceForm } from "./useProServiceForm";
+import { DocumentSupportLink } from './DocumentSupportLink';
+import { useDocumentPages } from './useDocumentPages';
+import { applicationVehicleType } from './documentVehicleTypes';
 
 // The local Expo route type cache is regenerated when Metro starts.
 const servicesRoute = "/services" as Href;
@@ -18,45 +23,72 @@ export function ServiceRequestForm({
   initial,
   active,
   existing,
+  currentDocumentId,
 }: {
   offering: ProOffering;
   initial: { fullName: string; phone: string };
   active: boolean;
   existing?: Pick<ProCase, 'id' | 'application' | 'updatedAt' | 'editMode'>;
+  currentDocumentId?: string;
 }) {
-  const c = useProServiceForm(offering, initial, existing);
+  const c = useProServiceForm(offering, initial, existing, active);
   const { step, sent, locked, goTo } = c;
+  const steps = serviceFormSteps(offering.code === 'documents', c.additionsOnly);
+  const currentStep = steps[step];
+  const isReview = currentStep.id === 'review';
+  const choosingDocuments = currentStep.id === 'documents';
+  const documentPages = useDocumentPages(offering.documentOptions ?? [], `${existing?.id ?? 'new'}:${c.form ? applicationVehicleType(c.form) ?? '' : ''}`, active && !locked);
+  const mustReviewDocuments = offering.code === 'documents' && isReview && !documentPages.reviewed && !c.uncertain;
   const scrollRef = useRef<ScrollView>(null);
+  const openedReceipt = useRef<string | undefined>(undefined);
+  const trackingId = offering.code === 'documents'
+    ? sent ?? c.existingId ?? (!existing && !c.hasAttempt ? currentDocumentId : undefined)
+    : undefined;
+  useEffect(() => {
+    if (!active || !trackingId || openedReceipt.current === trackingId) return;
+    openedReceipt.current = trackingId;
+    router.replace(`/services/${trackingId}` as Href);
+  }, [active, trackingId]);
   useEffect(() => {
     if (!active) return;
     Keyboard.dismiss();
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   }, [active, c.step, c.sent, c.uncertain]);
   useEffect(() => {
-    if (!active || step === 0) return;
+    if (active && choosingDocuments) scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, [active, choosingDocuments, documentPages.page]);
+  useEffect(() => {
+    if (!active || (step === 0 && !(choosingDocuments && documentPages.page > 0))) return;
     const subscription = BackHandler.addEventListener(
       "hardwareBackPress",
       () => {
         if (sent) router.replace(servicesRoute);
         else if (locked) router.push(servicesRoute);
+        else if (choosingDocuments && documentPages.page > 0) documentPages.change(documentPages.page - 1);
         else goTo((step - 1) as FormStep);
         return true;
       },
     );
     return () => subscription.remove();
-  }, [active, step, locked, goTo, sent]);
+  }, [active, step, locked, goTo, sent, choosingDocuments, documentPages.page, documentPages.change]);
   const onBack = () => {
     if (c.sent) router.replace(servicesRoute);
     else if (c.locked)
       router.push(servicesRoute); // Keep an uncertain in-memory attempt available on return.
+    else if (choosingDocuments && documentPages.page > 0) documentPages.change(documentPages.page - 1);
     else if (c.step > 0) c.goTo((c.step - 1) as FormStep);
     else if (router.canGoBack()) router.back();
     else router.replace(servicesRoute);
   };
+  if (!sent && trackingId) return <ServiceLayout title="Ma demande de documents">
+    <Text style={s.text}>Votre demande existe déjà. Retrouvez son avancement.</Text>
+    <ServiceButton title="Suivre ma demande" disabled={!active}
+      onPress={() => { if (active) router.replace(`/services/${trackingId}` as Href); }} />
+  </ServiceLayout>;
   if (c.sent)
     return (
       <ServiceLayout
-        title={existing ? "Demande modifiée" : "Demande envoyée"}
+        title={existing && !c.continuation ? "Demande modifiée" : "Demande envoyée"}
         onBack={onBack}
         footer={
           <>
@@ -76,7 +108,7 @@ export function ServiceRequestForm({
           <View style={f.successIcon}>
             <Ionicons name="checkmark" size={34} color="#206547" />
           </View>
-          <Text style={f.title}>{existing ? "Vos modifications ont été enregistrées." : "Votre demande a bien été reçue."}</Text>
+          <Text style={f.title}>{existing && !c.continuation ? "Vos modifications ont été enregistrées." : "Votre demande a bien été reçue."}</Text>
           <Text style={s.text}>
             Vous pouvez retrouver son avancement dans « Mes dossiers ».
           </Text>
@@ -95,7 +127,7 @@ export function ServiceRequestForm({
               <View style={s.flex}>
                 <Text style={s.label}>{c.additionsOnly ? "Étude des documents ajoutés" : "Votre accord avant toute suite"}</Text>
                 <Text style={s.text}>
-                  {c.additionsOnly ? 'Cet ajout ne modifie pas le contrat et les paiements existants.' : 'Un devis et des conditions validées devront vous être présentés.'}
+                  {c.continuation ? 'Un devis distinct sera proposé. Le contrat et les paiements du dossier initial restent inchangés.' : 'Un devis et des conditions validées devront vous être présentés.'}
                 </Text>
               </View>
             </View>
@@ -108,7 +140,8 @@ export function ServiceRequestForm({
     );
   return (
     <ServiceLayout
-      title={existing ? "Modifier ma demande" : "Nouvelle demande"}
+      headerActions={offering.code === 'documents' ? <DocumentSupportLink compact /> : undefined}
+      title={c.continuation ? "Nouvelle demande liée" : existing ? "Modifier ma demande" : "Nouvelle demande"}
       onBack={onBack}
       scrollRef={scrollRef}
       allowBackGesture={!c.locked}
@@ -122,58 +155,58 @@ export function ServiceRequestForm({
           {c.alreadyExists || c.mustReload ? (
             <ServiceButton
               title={c.mustReload ? "Actualiser mon dossier" : "Voir ma demande"}
-              onPress={() => router.replace((existing ? `/services/${existing.id}` : '/services') as Href)}
+              onPress={() => router.replace((existing || c.existingId
+                ? `/services/${c.existingId ?? existing?.id}` : '/services/new?service=documents') as Href)}
             />
           ) : <ServiceButton
             title={
-              c.step < 2
+              mustReviewDocuments ? 'Vérifier les documents disponibles' : choosingDocuments
+                ? documentPages.last ? `Continuer avec ma sélection (${c.form.documents?.length ?? 0})` : 'Voir les documents suivants'
+                : !isReview
                 ? "Continuer"
                 : c.uncertain
                   ? "Vérifier mon envoi"
-                  : existing ? "Enregistrer les modifications" : "Envoyer ma demande"
+                  : existing && !c.continuation ? "Enregistrer les modifications" : "Envoyer ma demande"
             }
             busy={c.busy}
             disabled={
-              !active || (!existing && !c.uncertain && offering.availability !== "open")
+              !active || (locked && !c.uncertain) || (choosingDocuments && !offering.documentOptions?.length) || (!existing && !c.uncertain && offering.availability !== "open")
             }
             onPress={() => {
               Keyboard.dismiss();
-              if (c.step < 2) c.next();
+              if (!active || (locked && !c.uncertain)) return;
+              if (mustReviewDocuments) c.goTo(steps.findIndex(item => item.id === 'documents'));
+              else if (choosingDocuments && !documentPages.last) documentPages.change(documentPages.page + 1);
+              else if (!isReview) c.next();
               else void c.submit();
             }}
           />}
           <Text style={f.footerNote}>
             {c.uncertain
               ? "Même demande · aucun nouvel envoi distinct"
-              : c.step === 2
+              : choosingDocuments ? `Choix des documents · ${documentPages.page + 1}/${documentPages.count}` : isReview
                 ? "Aucun paiement à cette étape"
-                : `Étape ${c.step + 1} sur 3 · ${formSteps[c.step]}`}
+                : `Étape ${c.step + 1} sur ${steps.length} · ${currentStep.label}`}
           </Text>
         </>
       }
     >
       <View
         accessible
-        accessibilityLabel={`Étape ${c.step + 1} sur 3 : ${formSteps[c.step]}`}
+        accessibilityLabel={`Étape ${c.step + 1} sur ${steps.length} : ${currentStep.label}`}
         style={f.progress}
       >
-        {formSteps.map((label, index) => (
-          <View key={label} style={f.progressItem}>
+        {steps.map(({ id }, index) => (
+          <View key={id} style={f.progressItem}>
             <View
               style={[f.progressTrack, index <= c.step && f.progressActive]}
             />
-            <Text
-              style={[f.progressLabel, index === c.step && f.progressSelected]}
-            >
-              {label}
-            </Text>
           </View>
         ))}
       </View>
-      <Text style={f.small}>{offering.name}</Text>
-      {existing && <Text style={s.text}>{c.additionsOnly
-        ? 'Ajoutez un document à ce dossier. Le contrat et les paiements existants restent inchangés. L’équipe étudiera cet ajout séparément.'
-        : 'Votre dossier reste le même. Les modifications seront réétudiées avant tout accord.'}</Text>}
+      {existing && step === 0 && <Text style={f.small}>{c.continuation
+        ? 'Nouvelle demande avec devis distinct. Le dossier initial et ses paiements restent inchangés.'
+        : 'Même dossier · modifications réétudiées avant accord.'}</Text>}
       {!existing && offering.availability !== "open" && (
         <Text style={s.error}>
           Les nouvelles demandes sont temporairement indisponibles pour ce
@@ -195,9 +228,13 @@ export function ServiceRequestForm({
           />
         </View>
       )}
-      {c.step === 0 && <ServiceNeedStep controller={c} offering={offering} />}
-      {c.step === 1 && <ServiceContactStep controller={c} />}
-      {c.step === 2 && <ServiceFormReview controller={c} offering={offering} />}
+      {currentStep.id === 'vehicle' && <DocumentVehicleStep controller={c} active={active} />}
+      {currentStep.id === 'need' && <ServiceNeedStep controller={c} offering={offering} />}
+      {currentStep.id === 'documents' && <DocumentSelectionStep controller={c} offering={offering} active={active}
+        navigation={documentPages} />}
+      {currentStep.id === 'contact' && <ServiceContactStep controller={c} separateDetails={offering.code === 'documents'} />}
+      {currentStep.id === 'details' && <ServiceDetailsStep controller={c} />}
+      {isReview && <ServiceFormReview controller={c} offering={offering} active={active} />}
     </ServiceLayout>
   );
 }

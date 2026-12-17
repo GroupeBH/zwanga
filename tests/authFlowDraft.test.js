@@ -106,7 +106,7 @@ test('startup and welcome resume OTP, but an authenticated session always opens 
   let authenticated = false;
   const e = fixture(new Map(), {
     '@/store/hooks': { useAppSelector: () => authenticated },
-    'expo-router': { Redirect: 'Redirect' }, '@/features/auth/AuthWelcome': { AuthWelcome: 'Welcome' },
+    'expo-router': { Redirect: 'Redirect' }, '@/features/auth/AuthEntryExperience': { AuthEntryExperience: 'GuestEntry' },
   });
   await e.service.saveAuthFlowDraft(seed);
   for (const route of ['app/index.tsx', 'app/splash.tsx', 'app/auth-entry.tsx']) {
@@ -118,7 +118,8 @@ test('startup and welcome resume OTP, but an authenticated session always opens 
   assert.equal(e.io.reads, 0, 'route render never reads the native keychain');
   authenticated = false;
   e.service.markAuthFlowOpened();
-  assert.equal(e.load('app/auth-entry.tsx').default().type, 'Welcome', 'back to welcome must not loop into auth');
+  assert.equal(e.load('app/auth-entry.tsx').default().type, 'GuestEntry', 'back to welcome must not loop into auth');
+  assert.equal(e.load('app/auth-entry.tsx').default().props.skipIntroduction, true, 'a resumed signup must not be interrupted by the introduction');
 });
 
 test('OTP/PIN keystrokes do not cause disk writes; foreground retry and login/cancel cleanup work', async t => {

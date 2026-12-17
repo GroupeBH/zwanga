@@ -1,9 +1,11 @@
 import { Colors } from '@/constants/styles';
 import { styles } from '@/features/screen-styles/app/chat/detail';
+import { chatBubbleMaxWidth } from '@/features/messages/chatLayout';
 import type { Message } from '@/types';
 import { Ionicons } from '@expo/vector-icons';
-import React, { memo, useCallback, useMemo } from 'react';
-import { ActivityIndicator, FlatList, Platform, RefreshControl, Text, TouchableOpacity, View } from 'react-native';
+import React, { memo, useCallback, useMemo, useState } from 'react';
+import { ActivityIndicator, FlatList, Platform, RefreshControl, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import type { LayoutChangeEvent } from 'react-native';
 
 type Row = { kind: 'date'; id: string; label: string } | { kind: 'message'; id: string; message: Message };
 type Props = {
@@ -33,6 +35,13 @@ export const ChatMessageList = memo(function ChatMessageList({
   newestFirst, hasOlder, loadingOlder, olderError, onLoadOlder, error,
   hasNewer, loadingNewer, onLoadNewer,
 }: Props) {
+  const { width, fontScale } = useWindowDimensions();
+  const [listWidth, setListWidth] = useState(0);
+  const maxWidth = chatBubbleMaxWidth(listWidth || width, fontScale);
+  const onLayout = useCallback((event: LayoutChangeEvent) => {
+    const measured = event.nativeEvent.layout.width;
+    if (Number.isFinite(measured) && measured > 0) setListWidth(measured);
+  }, []);
   const rows = useMemo(() => {
     const result: Row[] = [];
     let previousDay = '';
@@ -56,9 +65,12 @@ export const ChatMessageList = memo(function ChatMessageList({
     const msg = item.message, isMe = msg.senderId === userId;
     return (
       <View style={[styles.messageRow, isMe ? styles.messageRowMe : styles.messageRowOther]}>
-        <TouchableOpacity activeOpacity={0.8} onLongPress={() => { if (isMe) onMessageActions(msg); }}>
+        <TouchableOpacity style={[styles.messageTouchTarget, { maxWidth }]} activeOpacity={isMe ? 0.8 : 1}
+          accessibilityLabel={`${isMe ? 'Vous' : 'Message reçu'} : ${msg.content}. ${formatTime(msg.createdAt)}${isMe ? (msg.isRead ? ', lu' : ', envoyé') : ''}`}
+          accessibilityHint={isMe ? 'Appui long pour modifier ou supprimer ce message' : undefined}
+          onLongPress={() => { if (isMe) onMessageActions(msg); }}>
           <View style={[styles.messageBubble, isMe ? styles.messageBubbleMe : styles.messageBubbleOther]}>
-            <Text style={[styles.messageText, isMe && styles.messageTextMe]}>{msg.content}</Text>
+            <Text testID="chat-message-content" style={[styles.messageText, isMe && styles.messageTextMe]}>{msg.content}</Text>
             <View style={styles.messageFooter}>
               <Text style={[styles.messageTime, isMe && styles.messageTimeMe]}>{formatTime(msg.createdAt)}</Text>
               {isMe && <Ionicons name={msg.isRead ? 'checkmark-done' : 'checkmark'} size={14} color={Colors.white} style={styles.checkIcon} />}
@@ -67,10 +79,10 @@ export const ChatMessageList = memo(function ChatMessageList({
         </TouchableOpacity>
       </View>
     );
-  }, [userId, onMessageActions]);
+  }, [userId, onMessageActions, maxWidth]);
   return (
     <FlatList
-      inverted data={rows} keyExtractor={keyExtractor} renderItem={renderItem}
+      inverted data={rows} keyExtractor={keyExtractor} renderItem={renderItem} onLayout={onLayout}
       initialNumToRender={20} maxToRenderPerBatch={12} windowSize={7}
       maintainVisibleContentPosition={visibleContentPosition}
       removeClippedSubviews={Platform.OS === 'android'}
@@ -90,7 +102,11 @@ export const ChatMessageList = memo(function ChatMessageList({
       ListEmptyComponent={loading ? <ActivityIndicator color={Colors.primary} /> : error
         ? <TouchableOpacity onPress={onRefresh} accessibilityRole="button" style={{ padding: 16 }}>
           <Text style={{ color: Colors.gray[700] }}>Impossible de charger les messages. Appuyez pour réessayer.</Text>
-        </TouchableOpacity> : null}
+        </TouchableOpacity> : <View style={styles.emptyConversation}>
+          <Ionicons name="chatbubbles-outline" size={28} color={Colors.gray[600]} />
+          <Text style={styles.emptyTitle}>Commencez la conversation</Text>
+          <Text style={styles.emptyText}>Écrivez votre premier message.</Text>
+        </View>}
     />
   );
 });

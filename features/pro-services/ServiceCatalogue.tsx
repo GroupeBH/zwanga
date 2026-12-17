@@ -46,7 +46,7 @@ export function ServiceDirectory({
   return (
     <View style={c.directory} testID={secondary ? 'pro-other-services' : group ? `pro-${group}-services` : 'pro-main-services'}>
       {secondary && <Text accessibilityRole="header" style={c.sectionTitle}>Autres services</Text>}
-      {entries.map(entry => entry.code === 'fleet' ? <FleetServiceEntry key={entry.code} active={active}/> : entry.offering && entry.availability === 'open'
+      {entries.map(entry => entry.code === 'fleet' ? <FleetServiceEntry key={entry.code} active={active}/> : entry.offering && (entry.availability === 'open' || (entry.code === 'documents' && current))
         ? <OpenService
             key={entry.code}
             item={entry.offering}
@@ -66,9 +66,8 @@ export function OpenService({ item, current, checking = false, active = true }: 
   active?: boolean;
 }) {
   const copy = servicePresentation(item.code);
-  const disabled = checking || !active || item.availability !== 'open';
-  const action = checking ? 'Vérification du dossier…' : current
-    ? current.canEdit ? 'Modifier mon dossier' : 'Voir mon dossier' : 'Ouvrir le service';
+  const disabled = checking || !active || (!current && item.availability !== 'open');
+  const action = checking ? 'Vérification du dossier…' : current ? 'Suivre ma demande' : 'Ouvrir le service';
   return (
     <TouchableOpacity style={c.offering} activeOpacity={0.75} disabled={disabled}
       accessibilityRole="button" accessibilityLabel={`${copy.title}. ${copy.description} ${action}`}
@@ -76,7 +75,7 @@ export function OpenService({ item, current, checking = false, active = true }: 
       onPress={() => {
         if (disabled) return;
         if (current) {
-          router.push((current.canEdit ? `/services/edit?id=${current.id}` : `/services/${current.id}`) as Href);
+          router.push(`/services/${current.id}` as Href);
         } else {
           router.push({ pathname: '/services/new', params: { service: item.code } } as Href);
         }
