@@ -53,6 +53,19 @@ function validateIosDidit(lock, sdkPackage, variant) {
   return [];
 }
 
+// Verify the actual result of CocoaPods resolution. A line in the Podfile alone
+// cannot prove that the native implementation will be available to the JS bundle.
+function validateIosRuntimePods(lock, messagingEnabled) {
+  const installed = installedPodVersions(lock);
+  const required = ['ZwangaEnergy', 'ExpoImage', 'ExpoImagePicker', 'ExpoImageManipulator',
+    'ExpoClipboard', 'ExpoSharing', 'ExpoNetwork', 'ExpoStoreReview', 'react-native-chottulink-sdk', 'RNSVG'];
+  if (messagingEnabled) required.push('RNFBMessaging');
+  const missing = required.filter(name => !installed.has(name));
+  return missing.length ? [
+    `Modules iOS absents après résolution CocoaPods — ${missing.join(', ')}. Exécuter npm run prepare:ios-native sur macOS.`,
+  ] : [];
+}
+
 if (require.main === module) {
   if (!process.argv.includes('--eas') || process.env.EAS_BUILD_PLATFORM === 'ios') {
     const read = file => fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
@@ -62,9 +75,10 @@ if (require.main === module) {
     const errors = [
       ...validateIosCrashlytics(lock, read('ios/zwanga.xcodeproj/project.pbxproj'), read('ios/Pods/Pods.xcodeproj/project.pbxproj')),
       ...validateIosDidit(lock, sdkPackage, properties['didit.iosVariant'] || 'autodetection'),
+      ...validateIosRuntimePods(lock, process.env.EXPO_PUBLIC_IOS_FCM_ENABLED === 'true'),
     ];
     if (errors.length) { errors.forEach(error => console.error(`[ios-crashlytics] ${error}`)); process.exitCode = 1; }
     else console.log('[ios-crashlytics] Pods et phase de symboles présents. La réception réelle reste à vérifier sur une archive release.');
   }
 }
-module.exports = { validateIosCrashlytics, validateIosDidit };
+module.exports = { validateIosCrashlytics, validateIosDidit, validateIosRuntimePods };

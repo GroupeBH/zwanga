@@ -5,6 +5,7 @@ import { displayReadOptions, useDisplayRefetch } from '@/hooks/useDisplayReads';
 import { useNavigationReadData } from '@/hooks/navigation/useNavigationReadData';
 import {
   useCancelBookingMutation,
+  useCancelPassengerTripInterruptionMutation,
   useGetBookingByIdQuery,
   useRequestPassengerTripInterruptionMutation,
   useUpdatePassengerLocationMutation,
@@ -22,7 +23,8 @@ import { useDriverLocationFallback } from './useDriverLocationFallback';
 import { useSyncArrivedPaymentBooking } from '@/hooks/arrival-payment/useSyncArrivedPaymentBooking';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { applyDriverInterruptionResponse } from '@/store/api/trip/interruptionResponseCache';
-import type { Trip } from '@/types';
+import type { Booking, Trip } from '@/types';
+import { applyPassengerInterruptionCancellation } from '@/store/api/booking/passengerInterruptionCancellationCache';
 import { useCallback } from 'react';
 import { passengerNavigationAvailability } from '@/features/passenger-navigation/passengerNavigationAvailability';
 
@@ -65,6 +67,10 @@ export function usePassengerNavigationData() {
   }, [bookingId, dispatch, passengerId, tripId]);
 
   const [updatePassengerLocation] = useUpdatePassengerLocationMutation();
+  const [cancelPassengerTripInterruption] = useCancelPassengerTripInterruptionMutation();
+  const commitPassengerInterruptionCancellation = useCallback((response: Booking, source: Booking) => {
+    if (passengerId) dispatch(applyPassengerInterruptionCancellation(response, source, passengerId));
+  }, [dispatch, passengerId]);
   const [cancelBooking, { isLoading: isCancellingBooking }] = useCancelBookingMutation();
   const [requestPassengerTripInterruption, { isLoading: isRequestingPassengerInterruption }] =
     useRequestPassengerTripInterruptionMutation();
@@ -99,6 +105,8 @@ export function usePassengerNavigationData() {
     cancelBooking,
     isCancellingBooking,
     requestPassengerTripInterruption,
+    cancelPassengerTripInterruption,
+    commitPassengerInterruptionCancellation,
     isRequestingPassengerInterruption,
     confirmDriverTripInterruption,
     commitDriverInterruptionResponse,

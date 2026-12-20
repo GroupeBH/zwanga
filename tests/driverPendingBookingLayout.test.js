@@ -114,8 +114,8 @@ test('map controls use one row for pending booking and preserve their actions an
   let tree = render();
   assert.equal(flat(tree.props.style).flexDirection, 'row');
   const buttons = all(tree).filter(n => n.type === 'Button');
-  assert.equal(buttons.length, 2);
-  buttons[1].props.onPress(); tree = render();
+  assert.deepEqual(buttons.map(n => n.props.accessibilityLabel), ['Son du guidage', 'Ma position', 'Les arrêts', 'Options de navigation']);
+  buttons[3].props.onPress(); tree = render();
   all(tree).find(n => n.props.accessibilityLabel === 'Arrêter le trajet').props.onPress();
   assert.deepEqual(calls, ['pause']);
   render();

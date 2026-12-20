@@ -117,7 +117,22 @@ test('visible tracking refreshes at a bounded interval and disables reads/action
   assert.equal(offline.props.canAct, false); offline.props.onEdit(); assert.equal(routes.length, 1);
   assert.equal(reads.at(-1).pollingInterval, 0); assert.equal(reads.at(-1).skip, true);
   online = true; active = false; render(); assert.equal(reads.at(-1).skip, true);
-  active = true; render(); assert.equal(reads.at(-1).refetchOnMountOrArgChange, true); hooks.unmount();
+  active = true; render(); assert.equal(reads.at(-1).refetchOnMountOrArgChange, true);
+  assert.equal(render().some(n=>n.props?.title==='Créer une nouvelle demande'),false);
+  data.status='cancelled'; data.canCreateNew=true;
+  const fresh=render().find(n=>n.props?.title==='Créer une nouvelle demande');
+  assert.equal(fresh.props.disabled,false);
+  fresh.props.onPress();
+  assert.equal(routes.at(-1),'/services/new?service=documents');
+  online=false;
+  assert.equal(render().find(n=>n.props?.title==='Créer une nouvelle demande').props.disabled,true);
+  fresh.props.onPress();
+  assert.equal(routes.length,2);
+  online=true; data.currentDocumentId='current'; data.canCreateNew=false; data.canEdit=false;
+  assert.equal(render().some(n=>n.props?.title==='Créer une nouvelle demande'),false);
+  render().find(n=>n.props?.title==='Voir le dossier en cours').props.onPress();
+  assert.equal(routes.at(-1),'/services/current');
+  hooks.unmount();
 });
 
 test('a resumed draft with an existing dossier opens tracking, but its own pending receipt stays mounted', () => {

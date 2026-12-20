@@ -32,11 +32,16 @@ function fixture(screen, scale) {
   const tracking = screen.startsWith('tracking');
   const custom = screen !== 'tracking';
   if (custom) { delete application.documentPack; delete application.documentPackEstimate; }
-  if (screen === 'details' || screen.startsWith('review')) {
+  if (screen.startsWith('review')) {
     application.description = 'Précision de démonstration'; application.vehicleDescription = 'Véhicule de démonstration';
   }
   const additionsOnly = screen.startsWith('additions');
-  const step = { vehicle: 0, documents: 1, contact: 2, details: 3, review: 4, 'review-partial': 4, 'review-unavailable': 4, additions: 0, 'additions-review': 1 }[screen] ?? 0;
+  const trial = screen === 'trial';
+  if (trial) application.documents = ['nouveau-permis'];
+  const { serviceFormSteps } = loader()('features/pro-services/proServiceFormModel.ts');
+  const steps = serviceFormSteps(true, additionsOnly);
+  const stage = screen === 'vehicle' ? 'vehicle' : screen.endsWith('review') || screen.startsWith('review') ? 'review' : 'documents';
+  const step = steps.findIndex(item => item.id === stage);
   const dossier = { id: '00000000-0000-4000-8000-000000000001', serviceCode: 'documents', status: screen === 'tracking-submitted' ? 'submitted' : 'needs_info', canEdit: true,
     createdAt: '2026-12-09T10:00:00Z', updatedAt: '2026-12-10T09:00:00Z', application, quote: null, documents: [],
     customerMessage: 'Précisez le véhicule concerné dans votre demande.',
@@ -69,18 +74,25 @@ function fixture(screen, scale) {
     '@/hooks/useDisplayReads': { useDisplayReadsEnabled: () => true, displayReadOptions: () => ({}), useDisplayRefetch: () => noop },
     '@/store/hooks': { useAppSelector: fn => fn({ zwangaApi: { config: { online: true } } }) },
     '@/services/tokenSession': { getTokenSessionVersion: () => 1 },
-    './useProServiceForm': { useProServiceForm: () => ({ step, form: application, errors: {}, fixedDocuments: additionsOnly ? application.documents.slice(0, 5) : [],
+    '@/config/env': { API_BASE_URL: 'http://localhost' },
+    './useDocumentPages': { DOCUMENT_PAGE_SIZE: 4, useDocumentPages: () => ({ reviewed: stage === 'review', page: 0, last: false, change: noop }) },
+    './useProServiceForm': { useProServiceForm: () => ({ steps, step, form: application, errors: {}, fixedDocuments: additionsOnly ? application.documents.slice(0, 5) : [],
       additionsOnly, documentChoice: custom ? 'custom' : 'pack', goTo: noop, change: noop, choosePack: noop, next: noop, toggleConsent: noop }) },
-    '@/store/api/proServicesApi': { useGetDocumentPacksQuery: () => ({ currentData: { items: packs } }), useGetProCaseQuery: () => ({ currentData: dossier }), useGetProOfferingsQuery: () => ({ data: [offering] }),
+    '@/store/api/proServicesApi': { usePreviewIntakeMutation: () => [noop], useSignIntakeMutation: () => [noop],
+      useGetDocumentPacksQuery: () => ({ currentData: { items: packs } }), useGetProCaseQuery: () => ({ currentData: dossier }), useGetProOfferingsQuery: () => ({ data: [offering] }),
       useGetDocumentPricesQuery: vehicleType => ({ currentData: { vehicleType, items: codes.map((code, index) => ({ code, price: index % 2 ? null : { minMinor: 3850, maxMinor: 3850 } })) } }),
       useGetDocumentEstimateQuery: ({ documents, vehicleType }) => screen === 'review-unavailable' ? { isError: true } : ({ currentData: {
         documents, vehicleType, months: 12, items: documents.map(code => ({ code, label: documentPresentation(code).label, price: { minMinor: 5500, maxMinor: 5500 } })), complete: screen !== 'review-partial', missingCodes: screen === 'review-partial' ? documents.slice(0, 2) : [],
         knownDocuments: { minMinor: 38500, maxMinor: 38500 }, financedTotal: { minMinor: 54130, maxMinor: 54130 },
       } }),
       useAcceptProQuoteMutation: () => [noop, {}], useCancelProCaseMutation: () => [noop, {}] },
-  });
-  const Screen = tracking ? load('app/services/[id].tsx').default : load('features/pro-services/ServiceRequestForm.tsx').ServiceRequestForm;
-  const markup = renderToStaticMarkup(h(Screen, { offering, initial: {}, active: true, ...(additionsOnly ? { existing: dossier } : {}) }));
+  }, { dev: trial });
+  const Screen = tracking ? load('app/services/[id].tsx').default : trial
+    ? load('features/pro-services/SignedDocumentRequest.tsx').SignedDocumentRequest
+    : load('features/pro-services/ServiceRequestForm.tsx').ServiceRequestForm;
+  const markup = renderToStaticMarkup(h(Screen, trial
+    ? { application, active: true, onBack: noop, trial: { options: offering.documentOptions, additionsOnly: false, onComplete: noop } }
+    : { offering, initial: {}, active: true, ...(additionsOnly ? { existing: dossier } : {}) }));
   return `<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
     ${web.StyleSheet.getSheet().textContent}@font-face{font-family:DocumentIcons;src:url(data:font/ttf;base64,${font})}
     html,body{height:100%;margin:0;font-family:Arial,sans-serif}#root{height:100%;display:flex;flex-direction:column}
@@ -93,7 +105,7 @@ async function main() {
   fs.mkdirSync(directory, { recursive: true });
   const browser = await chromium(executable, fs.mkdtempSync(path.join(directory, 'session-'))), reports = [];
   try {
-    const screens = ['vehicle', 'documents', 'contact', 'details', 'review', 'review-partial', 'review-unavailable', 'additions', 'additions-review', 'tracking', 'tracking-submitted', 'tracking-needs-info', 'tracking-finance', 'tracking-finance-settled'];
+    const screens = ['vehicle', 'documents', 'trial', 'review', 'review-partial', 'review-unavailable', 'additions', 'additions-review', 'tracking', 'tracking-submitted', 'tracking-needs-info', 'tracking-finance', 'tracking-finance-settled'];
     for (const screen of screens.filter(name => !process.argv[3] || name.startsWith(process.argv[3]))) for (const scale of [1, 2]) {
       const width = scale === 1 ? 390 : 320, height = scale === 1 ? 844 : 568, name = `${screen}-${scale}`;
       const file = path.join(directory, `${name}.html`); fs.writeFileSync(file, fixture(screen, scale));

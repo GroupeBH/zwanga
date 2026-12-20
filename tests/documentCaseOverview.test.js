@@ -43,6 +43,21 @@ test('compact edit action preserves accessible labels, additions-only semantics 
   f.props.item.canEdit = false; assert.equal(f.edit(), false); f.close();
 });
 
+test('cancelled case keeps edit and explains fresh requests without repeating the automatic cancellation', () => {
+  const f=fixture();
+  Object.assign(f.props.item,{status:'cancelled',canCreateNew:true,customerMessage:'Annulée par le demandeur.'});
+  assert.doesNotMatch(f.words(),/Message de l’équipe/);
+  assert.equal(f.edit().props.accessibilityLabel,'Modifier ma demande');
+  f.props.item.customerMessage='Message de suivi';
+  assert.match(f.words(),/Message de suivi/);
+  const {DocumentCaseProgress}=loader({'react-native':native,'./DocumentIllustration':{}})('features/pro-services/DocumentCaseProgress.tsx');
+  const copy=()=>nodes(DocumentCaseProgress({item:f.props.item})).filter(n=>typeof n==='string').join(' ');
+  assert.match(copy(),/Demande annulée.*Modifiez.*créez/);
+  f.props.item.currentDocumentId='active';
+  assert.match(copy(),/autre dossier en cours/);
+  f.close();
+});
+
 test('terminal statuses do not imply completion', () => {
   const { DocumentCaseProgress } = loader({ 'react-native': native,
     './DocumentIllustration': { DocumentIllustration: 'Illustration' },

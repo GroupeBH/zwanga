@@ -71,7 +71,8 @@ export function useProServiceForm(
   const busy = mutation.isLoading || updating.isLoading || checking.isFetching;
   const additionsOnly = existing?.editMode === 'add_documents';
   const continuation = additionsOnly || existing?.editMode === 'renewal';
-  const steps = serviceFormSteps(offering.code === 'documents', additionsOnly);
+  const chooseVehicle = !!offering.intake && additionsOnly && !existing?.application.documentVehicleType && !existing?.application.documentPack;
+  const steps = serviceFormSteps(offering.code === 'documents', additionsOnly, chooseVehicle);
   const stepId = steps[step].id;
   const fixedDocuments = additionsOnly ? existing.application.documents : [];
   const locked = busy || uncertain || !!sent || mustReload || alreadyExists;
@@ -80,7 +81,7 @@ export function useProServiceForm(
     value: ProApplication[K],
   ) => {
     if (locked || inFlight.current) return;
-    if (additionsOnly && (key !== 'documents' || fixedDocuments.some(code => !(value as string[]).includes(code)))) return;
+    if (additionsOnly && !(chooseVehicle && key === 'documentVehicleType') && (key !== 'documents' || fixedDocuments.some(code => !(value as string[]).includes(code)))) return;
     setForm((previous) => ({ ...previous, [key]: value,
       ...((key === 'documents' || key === 'documentVehicleType') && !additionsOnly ? { documentPack: undefined, documentPackEstimate: undefined } : {}),
     }));
@@ -113,6 +114,17 @@ export function useProServiceForm(
   const next = () => {
     if (locked || inFlight.current || stepId === 'review') return;
     const invalid = validateProStep(form, offering, stepId, consent, !additionsOnly);
+    if (stepId === 'documents' && additionsOnly && !form.documents.some(code => !fixedDocuments.includes(code)))
+      invalid.documents = 'Choisissez un document à ajouter.';
+    if (stepId === 'documents' && offering.intake) {
+      const vehicle = form.documentVehicleType ?? form.documentPack?.code;
+      const selected = form.documents.filter(code => !fixedDocuments.includes(code));
+      const missing = selected.find(code => !offering.intake!.prices.some(row => row.vehicle === vehicle && row.code === code));
+      if (missing) {
+        const label = offering.documentOptions.find(doc => doc.code === missing)?.label ?? 'Document';
+        invalid.documents = `${label} indisponible pour ce véhicule. Retirez-le pour continuer.`;
+      }
+    }
     setErrors(invalid);
     if (!Object.keys(invalid).length) setStep((step + 1) as FormStep);
   };
@@ -123,6 +135,7 @@ export function useProServiceForm(
   };
   const submit = async () => {
     if (!activeRef.current || inFlight.current || busy || sent || mustReload || alreadyExists || stepId !== 'review') return;
+    if (!pending.current && offering.code === 'documents' && offering.intake) return;
     // An uncertain attempt must replay the exact payload/key, even if the catalogue changed.
     if (!pending.current) {
       if (!existing && offering.availability !== "open") {
@@ -139,7 +152,8 @@ export function useProServiceForm(
         if (invalid.documentVehicleType) setStep(0);
         else if (invalid.documents) setStep(Math.max(0, steps.findIndex(item => item.id === 'documents')));
         else if (invalid.description) setStep(0);
-        else if (invalid.fullName || invalid.phone) setStep(Math.max(0, steps.findIndex(item => item.id === 'contact')));
+        else if (offering.code !== 'documents' && (invalid.fullName || invalid.phone))
+          setStep(steps.findIndex(item => item.id === 'contact'));
         return;
       }
     }

@@ -17,6 +17,7 @@ function fixture() {
   const sharing = { isAvailableAsync: async () => app.available,
     shareAsync: async (uri, options) => { calls.push(['share', uri, options]); } };
   const service = loader({ 'react-native': { Platform: { OS: 'android' } },
+    'expo-modules-core': { Platform: { OS: 'ios' }, requireOptionalNativeModule: () => true },
     'expo-file-system/legacy': fileSystem, 'expo-sharing': sharing,
     'expo-crypto': { CryptoDigestAlgorithm: { SHA256: 'sha256' }, digestStringAsync: async (_, value) => createHash('sha256').update(value).digest('hex') },
   })('utils/shareReferralQr.ts');

@@ -11,7 +11,20 @@ export type ServiceStatus =
   | "completed"
   | "rejected"
   | "cancelled";
+export type Appointment = { id: string; startsAt: string; address: string; state: 'proposed' | 'confirmed' | 'reschedule' };
+export interface IntakeRevision {
+  id: string;
+  expectedUpdatedAt: string;
+  mode: 'full' | 'add_documents' | 'renewal';
+}
+export interface IntakeOptions {
+  version: string; city: string; repaymentInstructions: string; validityDays: number;
+  dossierRateBps: number; creditRateBps: number; taxRateBps: number;
+  prices: { vehicle: string; code: string; amountMinor: number; pieces: string[] }[];
+}
 export interface ProOffering {
+  intake?: IntakeOptions;
+  documentContractEnabled?: boolean;
   code: ServiceCode;
   name: string;
   description: string;
@@ -34,6 +47,9 @@ export interface ProApplication {
   description: string;
 }
 export interface ProCaseRow {
+  blockedByCommitment?: boolean;
+  awaitingSignatures?: boolean;
+  appointmentState?: Appointment['state'] | 'waiting' | 'ratified' | 'unavailable';
   id: string;
   serviceCode: ServiceCode;
   status: ServiceStatus;
@@ -41,7 +57,18 @@ export interface ProCaseRow {
   fullName: string;
   customerMessage: string;
 }
+export interface ContractProfile {
+  birthDate: string; birthPlace: string; address: string; identityType: string;
+  mobileMoney: string; vehicle: string; chassis: string; plate: string; usage: string; language: string;
+}
+export interface DocumentContractPreview {
+  digest: string;
+  sections: { title: string; body: string }[];
+}
 export interface ProQuote {
+  intake?: { signedName: string; signedAt: string; mention: string; appointment?: Appointment };
+  contractOffer?: { city: string; requiredPieces: string[] };
+  contract?: DocumentContractPreview & { approvedAt: string; verified?: { signedOn: string; verifiedAt: string } };
   costBreakdown?: { documents: { code: string; amountMinor: number }[]; feesMinor: number };
   repaymentInstructions?: string;
   version: number;
@@ -58,7 +85,9 @@ export interface ProQuote {
 export interface ProCase extends ProCaseRow {
   updatedAt: string;
   canEdit?: boolean;
-  editMode?: 'full' | 'add_documents' | 'renewal';
+  canCreateNew?: boolean;
+  currentDocumentId?: string;
+  editMode?: IntakeRevision['mode'];
   application: ProApplication;
   quote: ProQuote | null;
   canAccept: boolean;
@@ -88,5 +117,6 @@ export interface ProCase extends ProCaseRow {
   events: { id: string; action: string; createdAt: string }[];
 }
 export interface CurrentDocumentCase {
-  request: { id: string; status: ServiceStatus; canEdit: boolean } | null;
+  cancelledRequest?: { id: string; createdAt: string };
+  request: { id: string; status: ServiceStatus; appointmentState?: Appointment['state'] | 'waiting' | 'ratified' | 'unavailable'; canEdit: boolean } | null;
 }

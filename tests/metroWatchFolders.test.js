@@ -9,6 +9,22 @@ const defaults = getDefaultConfig(root);
 const isBlocked = (file) => config.resolver.blockList.some((pattern) => pattern.test(file));
 const inProject = (relative, separator) => `${root.replace(/[\\/]/g, separator)}${separator}${relative.replace(/\//g, separator)}`;
 
+test('Expo and React Native resolve the same runtime as the app, including from their own sources', () => {
+  const { packages } = require('../package-lock.json');
+  const runtimes = ['expo', 'react-native', 'react'];
+  const origins = runtimes.map(name => path.dirname(require.resolve(`${name}/package.json`)));
+  for (const name of runtimes) {
+    const entry = `node_modules/${name}`;
+    const copies = Object.keys(packages).filter(key => key === entry || key.endsWith('/' + entry));
+    assert.deepEqual(copies, [entry], `Duplicate ${name} runtime in package-lock.json: ${copies.join(', ')}`);
+    const manifest = require.resolve(`${name}/package.json`);
+    assert.equal(require(manifest).version, packages[entry].version);
+    for (const origin of origins) {
+      assert.equal(require.resolve(`${name}/package.json`, { paths: [origin] }), manifest);
+    }
+  }
+});
+
 test('Metro keeps Expo resolution, transforms, assets and watch configuration', () => {
   assert.deepEqual(config.resolver.sourceExts, defaults.resolver.sourceExts);
   assert.deepEqual(config.resolver.assetExts, defaults.resolver.assetExts);

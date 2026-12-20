@@ -183,7 +183,7 @@ export function usePassengerNavigationController() {
     refetchTrip: data.refetchTrip,
   });
 
-  usePassengerLocationSharing({
+  const locationSharing = usePassengerLocationSharing({
     booking: data.booking,
     isTripOngoing: data.isTripOngoing,
     passengerLocationSubscriptionRef: state.passengerLocationSubscriptionRef,
@@ -265,6 +265,9 @@ export function usePassengerNavigationController() {
   });
 
   const interruption = usePassengerNavigationInterruption({
+    cancellation: { passengerId: data.passengerId,
+      enabled: data.isOnline && !data.offlineBooking && !data.offlineTrip && !data.isRequestingPassengerInterruption,
+      cancel: data.cancelPassengerTripInterruption, commit: data.commitPassengerInterruptionCancellation },
     isScreenActive: data.isScreenActive,
     booking: data.booking,
     trip: data.trip,
@@ -316,6 +319,7 @@ export function usePassengerNavigationController() {
   });
 
   return {
+    locationSharing,
     pickupEstimate,
     data,
     state,

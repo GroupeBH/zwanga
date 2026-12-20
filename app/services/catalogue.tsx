@@ -8,6 +8,8 @@ import { useScreenIsActive } from '@/hooks/useAppIsActive';
 import { displayReadOptions, useDisplayReadsEnabled } from '@/hooks/useDisplayReads';
 import { CatalogueProductCard, CatalogueVehicleLink, catalogueCategoryLabel, catalogueIcon } from '@/features/pro-services/CommerceCatalogueParts';
 import { c, catalogueColors as color } from '@/features/pro-services/CommerceCatalogue.styles';
+import { canShowProduct } from '@/features/pro-services/commerceValidation';
+
 export default function Catalogue() {
   const enabled = useDisplayReadsEnabled(useScreenIsActive());
   const { width, fontScale } = useWindowDimensions();
@@ -17,8 +19,15 @@ export default function Catalogue() {
   const [categoryId, setCategory] = useState<string>(), [after, setAfter] = useState<string>();
   const categories = useCommerceCategoriesQuery(undefined, displayReadOptions(enabled));
   const products = useCommerceProductsQuery({ categoryId, after }, displayReadOptions(enabled));
-  const failed = products.isError || categories.isError;
-  const empty = products.currentData?.items.length === 0 && !products.isFetching && !failed;
+  const items = products.currentData?.items;
+  const groups = categories.currentData?.items;
+  const visible = Array.isArray(items) ? items.filter(canShowProduct) : [];
+  const validGroups = Array.isArray(groups) ? groups.filter(g => typeof g?.id === 'string' &&
+    typeof g.name === 'string' && typeof g.kind === 'string') : [];
+  const failed = products.isError || categories.isError ||
+    (products.currentData !== undefined && (!Array.isArray(items) || visible.length !== items.length)) ||
+    (categories.currentData !== undefined && (!Array.isArray(groups) || validGroups.length !== groups.length));
+  const empty = items?.length === 0 && !products.isFetching && !failed;
   const purchasesLink = <TouchableOpacity style={largeText ? [c.row, { minHeight: 48, paddingVertical: 8 }] : c.headerAction} accessibilityRole="button" accessibilityLabel="Mes achats et remboursements"
       onPress={() => router.push('/services/purchases' as Href)} activeOpacity={0.7}>
       <Ionicons name="receipt-outline" size={22} color={color.orange} accessible={false} />
@@ -32,7 +41,7 @@ export default function Catalogue() {
       <Text style={c.text}>Comparez les prix. Choisissez votre formule.</Text>
     </View>
     <View style={c.categoryGrid} testID="catalogue-categories">
-      {[{ id: '', name: 'Tout', code: '', kind: '' }, ...(categories.currentData?.items ?? [])].map(category => {
+      {[{ id: '', name: 'Tout', code: '', kind: '' }, ...validGroups].map(category => {
         const selected = (categoryId ?? '') === category.id;
         return <TouchableOpacity key={category.id} testID={`catalogue-category-${category.id || 'all'}`} accessibilityRole="button"
           accessibilityLabel={category.name} accessibilityState={{ selected }} activeOpacity={0.75}
@@ -50,7 +59,7 @@ export default function Catalogue() {
       <TouchableOpacity style={[c.retry, !enabled && c.disabled]} accessibilityRole="button" accessibilityState={{ disabled: !enabled }} disabled={!enabled}
         onPress={() => { if (enabled) { void products.refetch(); void categories.refetch(); } }}><Text style={c.retryText}>Réessayer</Text></TouchableOpacity>
     </View>}
-    {products.currentData?.items.map(p => <CatalogueProductCard key={p.id} product={p} stacked={width < 360 || fontScale > 1.2}
+    {visible.map(p => <CatalogueProductCard key={p.id} product={p} stacked={width < 360 || fontScale > 1.2}
       onPress={() => router.push((`/services/catalogue/${p.id}`) as Href)} />)}
     {empty && <View style={c.state} testID="catalogue-empty">
       <View style={c.stateIcon}><Ionicons name="bag-handle-outline" size={34} color={color.orange} accessible={false} /></View>

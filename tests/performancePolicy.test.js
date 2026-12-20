@@ -92,7 +92,12 @@ test('photo preparation caps both orientations without upscaling/cropping and re
   const image = { saveAsync: async () => ({ uri: 'file:///prepared.jpg' }), release: () => released++ };
   const context = { resize: (size) => { resized = size; }, renderAsync: async () => image, release: () => released++ };
   const { prepareProfilePhoto, getProfilePhotoSize, chooseProfilePictureSize } = loader({
-    'react-native': { Image: { getSize: async () => ({ width: 4000, height: 3000 }) } },
+    'expo-image': { Image: { loadAsync: async (uri, bounds) => {
+      assert.equal(uri, 'file:///original.jpg');
+      assert.deepEqual(bounds, { maxWidth: 1024, maxHeight: 1024 });
+      return { width: 4000, height: 3000, release: () => released++ };
+    } } },
+    'expo-modules-core': { Platform: { OS: 'ios' }, requireOptionalNativeModule: () => true },
     'expo-image-manipulator': { ImageManipulator: { manipulate: () => context }, SaveFormat: { JPEG: 'jpeg' } },
   })('utils/profilePhoto.ts');
   assert.deepEqual(getProfilePhotoSize(3000, 4000), { width: 768, height: 1024 });
@@ -103,10 +108,10 @@ test('photo preparation caps both orientations without upscaling/cropping and re
   assert.throws(() => getProfilePhotoSize(0, 100));
   assert.equal(await prepareProfilePhoto('file:///original.jpg'), 'file:///prepared.jpg');
   assert.deepEqual(resized, { width: 1024, height: 768 });
-  assert.equal(released, 2);
+  assert.equal(released, 3);
   image.saveAsync = async () => { throw new Error('disk full'); };
   await assert.rejects(prepareProfilePhoto('file:///original.jpg'), /disk full/);
-  assert.equal(released, 4);
+  assert.equal(released, 6);
 });
 
 test('foreground hooks share one native subscription and clean it after the last consumer', () => {

@@ -88,6 +88,29 @@ test('missing prices yield a partial subtotal or a pending quote, never a mislea
   output = text(f.render(props)); assert.match(output, /À confirmer/); assert.doesNotMatch(output, /0,00/); f.close();
 });
 
+test('the optional requirements show a shared piece once and follow the vehicle and new selections only', () => {
+  const f = fixture('DocumentSelectionStep');
+  const controller = {form:{documents:['old','a','b'],documentVehicleType:'moto'},fixedDocuments:['old'], additionsOnly:true};
+  const prices = [
+    {vehicle:'moto',code:'old',pieces:['Ancienne pièce']},
+    {vehicle:'moto',code:'a',pieces:['Identité']},
+    {vehicle:'moto',code:'b',pieces:['Identité','Photo']},
+    {vehicle:'taxi',code:'a',pieces:['Autre pièce']},
+  ];
+  const props = {active:true,controller,offering:{documentOptions:[],intake:{prices}}};
+  const tree = f.render(props);
+  assert.doesNotMatch(text(tree),/Identité|Photo/);
+  nodes(tree).find(n=>n.props?.accessibilityState?.expanded===false).props.onPress();
+  const list = text(f.render(props));
+  assert.equal((list.match(/Identité/g) ?? []).length,1);
+  assert.match(list,/Photo/);
+  assert.doesNotMatch(list,/Ancienne pièce|Autre pièce/);
+  controller.form.documentVehicleType='taxi';
+  assert.match(text(f.render(props)),/Autre pièce/);
+  assert.doesNotMatch(text(f.render(props)),/Identité|Photo/);
+  f.close();
+});
+
 test('selection passes the current vehicle and hides previous vehicle or legacy aggregate tariffs', () => {
   const f = fixture('DocumentSelectionStep');
   const props = { active: true, offering: { documentOptions: [{ code: 'a', label: 'Permis' }] },
@@ -159,4 +182,41 @@ test('published price changes can refresh the global estimate without resubmitti
   f.online(false); tree = f.render(props);
   const refresh = nodes(tree).find(n => n.props?.accessibilityLabel === 'Actualiser l’estimation');
   assert.equal(refresh.props.disabled, true); refresh.props.onPress(); assert.equal(f.retries.length, 1); f.close();
+});
+
+test('the personal draft displays all price lines, the monthly estimate and suggested pieces without transmitting profile fields', () => {
+  const f = fixture('DocumentEstimateReview');
+  const documents = ['assurance-auto','controle-technique','nouveau-permis'];
+  const application = {fullName:'Compte Test',phone:'000000000',documentVehicleType:'moto',documents};
+  const profile = {identityType:'Test',identityNumber:'TEST-1234',chassis:'DEMO-5678',
+    vehicle:'Moto fictive',plate:'EXEMPLE',language:'lingala',usage:'privé'};
+  const props = {active:true,documents,fixedDocuments:[],additionsOnly:false,vehicleType:'moto',application,profile};
+  f.state({currentData:{...estimate,vehicleType:'moto',months:12,documents,
+    items:documents.map((code,i)=>({code,price:{minMinor:(i+1)*1000,maxMinor:(i+1)*1000}}))}});
+  const draft = hookHarness();
+  const tree = () => {const wrapper=f.render(props);return draft.render(() => wrapper.type(wrapper.props));};
+  const render = () => text(tree());
+  const summary = render();
+  assert.match(summary, /Estimation hors frais/);
+  assert.match(summary, /Projet de contrat/);
+  assert.doesNotMatch(summary, /30,00 USD|Mensualité indicative|Remboursement|Confirmation du contrat/);
+  const expand = () => nodes(tree()).find(n=>n.props?.accessibilityState?.expanded === false);
+  expand().props.onPress();
+  assert.match(render(), /Voir mes 3 documents et prix/);
+  assert.match(render(), /Confirmation du contrat/);
+  assert.doesNotMatch(render(), /30,00 USD/);
+  expand().props.onPress();
+  const content = render();
+  for (const value of ['Masquer le projet de contrat','Compte Test','Moto fictive','lingala','10,00 USD','20,00 USD','30,00 USD',
+    'Mensualité indicative','Photo d’identité','Carte rose','Remboursement','Confirmation du contrat'])
+    assert.ok(content.includes(value),value);
+  assert.doesNotMatch(content,/TEST-1234|DEMO-5678/);
+  assert.deepEqual(f.reads.at(-1).arg,{documents,vehicleType:'moto'});
+  f.state({isError:true});
+  const unavailable = render();
+  assert.match(unavailable,/Estimation indisponible/);
+  assert.match(unavailable,/Masquer le projet de contrat/);
+  assert.doesNotMatch(unavailable,/Mensualité indicative|30,00 USD/);
+  draft.unmount();
+  f.close();
 });

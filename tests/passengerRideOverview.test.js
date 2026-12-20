@@ -37,9 +37,10 @@ test('the driver card names who is coming, the vehicle and the plate to check, w
   const props = { trip, beforeBoarding: true, onContact: () => calls.push('contact') };
   const render = () => hooks.render(() => PassengerRideDriverCard(props));
   let card = render();
-  assert.match(words(card), /Conducteur Test.*Gris.*AB 1234 CD.*à vérifier avant de monter.*Contacter/);
+  // The visible reminder stays short; the spoken label keeps the full instruction.
+  assert.match(words(card), /Conducteur Test.*Gris.*AB 1234 CD\s+à vérifier\s+Contacter/);
   const identity = all(card).find(node => node.props?.accessible);
-  assert.match(identity.props.accessibilityLabel, /^Votre conducteur : Conducteur Test\. Véhicule : .*Gris\. Plaque : AB 1234 CD\.$/);
+  assert.match(identity.props.accessibilityLabel, /^Votre conducteur : Conducteur Test\. Véhicule : .*Gris\. Plaque : AB 1234 CD\. À vérifier avant de monter\.$/);
   const contact = all(card).find(node => node.type === 'Button');
   assert.equal(contact.props.accessibilityLabel, 'Contacter le conducteur');
   assert.ok(flat(contact.props.style).minHeight >= 44);
@@ -50,7 +51,8 @@ test('the driver card names who is coming, the vehicle and the plate to check, w
   assert.equal(all(card).find(node => node.type === 'Image'), undefined, 'a failed photo falls back to the neutral avatar');
   // Onboard: the plate stays, the reminder to check it goes; contact can be disabled or absent.
   props.beforeBoarding = false; props.contactDisabled = true; card = render();
-  assert.doesNotMatch(words(card), /à vérifier avant de monter/); assert.match(words(card), /AB 1234 CD/);
+  assert.doesNotMatch(words(card), /à vérifier/); assert.match(words(card), /AB 1234 CD/);
+  assert.match(all(card).find(node => node.props?.accessible).props.accessibilityLabel, /Plaque : AB 1234 CD\.$/);
   assert.equal(all(card).find(node => node.type === 'Button').props.disabled, true);
   props.onContact = undefined;
   assert.equal(all(render()).find(node => node.type === 'Button'), undefined);
@@ -62,25 +64,32 @@ test('the driver card names who is coming, the vehicle and the plate to check, w
   hooks.unmount();
 });
 
-test('action tiles share one size and weight; a busy or disabled tile says so', () => {
-  const hooks = hookHarness(); const { RideActionTile, rideTileStyles } = load(hooks); const calls = [];
-  const tile = RideActionTile({ icon: 'pause-circle-outline', label: 'Faire un arrêt', accessibilityLabel: 'Demander un arrêt temporaire',
-    accessibilityHint: 'Indication', onPress: () => calls.push('stop') });
+test('ride actions share one size and weight in the quick row, and say what they do in the details', () => {
+  const hooks = hookHarness(); const { RideQuickAction, RideOptionRow, rideQuickStyles } = load(hooks); const calls = [];
+  const option = { key: 'stop', icon: 'pause-circle-outline', label: 'Arrêt', title: 'Faire un arrêt',
+    description: 'Le véhicule s’arrête et vous attend.', accessibilityLabel: 'Demander un arrêt temporaire', onPress: () => calls.push('stop') };
+  const tile = RideQuickAction({ option });
   assert.equal(tile.type, 'Button'); assert.equal(tile.props.accessibilityRole, 'button');
-  assert.equal(tile.props.accessibilityLabel, 'Demander un arrêt temporaire'); assert.equal(tile.props.accessibilityHint, 'Indication');
-  assert.equal(words(tile).trim(), 'Faire un arrêt');
-  assert.ok(flat(tile.props.style).minHeight >= 48); assert.equal(flat(tile.props.style).width, '48%');
-  assert.equal(flat(tile.props.style).flexBasis, 'auto'); assert.equal(flat(tile.props.style).flexGrow, 0);
+  assert.equal(tile.props.accessibilityLabel, 'Demander un arrêt temporaire'); assert.equal(tile.props.accessibilityHint, option.description);
+  assert.equal(words(tile).trim(), 'Arrêt');
+  assert.ok(flat(tile.props.style).minHeight >= 48); assert.equal(flat(tile.props.style).flex, 1, 'equal widths on a single row');
   assert.equal(flat(tile.props.style).height, undefined); assert.equal(flat(tile.props.style).maxHeight, undefined);
-  assert.equal(rideTileStyles.grid.flexWrap, 'wrap');
+  assert.equal(rideQuickStyles.row.flexDirection, 'row'); assert.equal(rideQuickStyles.row.flexWrap, undefined, 'never a second row of actions');
   const label = all(tile).find(node => node.type === 'Text');
-  assert.equal(label.props.numberOfLines, undefined, 'a long label wraps inside its tile');
+  assert.equal(label.props.numberOfLines, undefined, 'a long label or a large font wraps inside its tile');
   tile.props.onPress(); assert.deepEqual(calls, ['stop']);
-  assert.equal(RideActionTile({ icon: 'walk-outline', label: 'Descendre ici', onPress() {} }).props.accessibilityLabel, 'Descendre ici');
-  const danger = RideActionTile({ icon: 'walk-outline', label: 'Descendre ici', danger: true, onPress() {} });
+  const danger = RideQuickAction({ option: { ...option, key: 'leave', icon: 'walk-outline', label: 'Descendre', danger: true } });
   assert.deepEqual(flat(danger.props.style), flat(tile.props.style), 'a sensitive action is marked by its colour and icon, never by a bigger button');
   assert.notDeepEqual(flat(all(danger).find(node => node.type === 'Text').props.style), flat(label.props.style));
-  const busy = RideActionTile({ icon: 'walk-outline', label: 'Envoi…', busy: true, disabled: true, onPress() {} });
+  const busy = RideQuickAction({ option: { ...option, label: 'Envoi…', busy: true, disabled: true } });
   assert.deepEqual(busy.props.accessibilityState, { disabled: true, busy: true }); assert.equal(busy.props.disabled, true);
   assert.ok(all(busy).some(node => node.type === 'Spinner')); assert.equal(all(busy).some(node => node.type === 'Icon'), false);
+  assert.deepEqual(RideQuickAction({ option: { ...option, expanded: true } }).props.accessibilityState, { disabled: false, busy: false, expanded: true });
+  // In the details the same action shows its full name and what it does, with a 48 dp target at least.
+  const row = RideOptionRow({ option });
+  assert.match(words(row), /Faire un arrêt.*Le véhicule s’arrête et vous attend\./);
+  assert.equal(row.props.accessibilityLabel, 'Demander un arrêt temporaire'); assert.ok(flat(row.props.style).minHeight >= 48);
+  row.props.onPress(); assert.deepEqual(calls, ['stop', 'stop']);
+  const leaving = RideOptionRow({ option: { ...option, danger: true, disabled: true } });
+  assert.equal(leaving.props.disabled, true); assert.equal(leaving.props.accessibilityState.disabled, true);
 });

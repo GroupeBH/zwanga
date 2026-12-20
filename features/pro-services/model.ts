@@ -31,3 +31,7 @@ export function proError(error: unknown) {
   if (Array.isArray(data?.message)) return data.message.join("\n");
   return "Impossible de joindre le service. Réessayez sans créer une nouvelle demande.";
 }
+export const appointmentLabel = (state?: string) => state === 'confirmed' ? 'Rendez-vous confirmé' :
+  state === 'proposed' ? 'Rendez-vous à confirmer' : state === 'reschedule' ? 'Report demandé' :
+  state === 'waiting' ? 'Contrat signé' : state === 'ratified' ? 'Contrat entériné' :
+  state === 'unavailable' ? 'Contrat à vérifier' : undefined;

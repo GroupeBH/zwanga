@@ -165,6 +165,22 @@ for (const status of [403, 404, 410]) test(`HTTP ${status} reports an unavailabl
   assert.deepEqual(f.routes, []); assert.deepEqual(f.dismissals, []);
 });
 
+test('a stale notification distinguishes masked refusals from retryable proximity failures', async t => {
+  const f = fixture(t);
+  f.state.query.isError = true;
+  f.state.query.error = { data: { statusCode: 404, message: 'Commande introuvable.' } };
+  const unavailable = f.render();
+  assert.match(words(unavailable), /refusée/);
+  assert.doesNotMatch(words(unavailable), /Passager test|connexion|Réessayer|Accepter/);
+  f.state.query.error = { status: 404, data: { code: 'TRIP_REQUEST_OUT_OF_ZONE' } };
+  const outside = f.render();
+  assert.match(words(outside), /Actualisez votre position/);
+  all(outside).find(n => n.type === 'Button' && words(n) === 'Réessayer').props.onPress();
+  await tick();
+  assert.equal(f.state.retries, 1);
+  assert.deepEqual(f.routes, []); assert.deepEqual(f.actions, []); assert.deepEqual(f.dismissals, []);
+});
+
 test('a notification cleanup failure does not block access to confirmed command details', async t => {
   const f = fixture(t); f.state.dismissError = new Error('Native unavailable');
   f.state.query.currentData = { ...f.state.query.currentData, status: 'accepted', actionable: false };

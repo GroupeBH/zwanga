@@ -39,19 +39,39 @@ test('no fix stops GPS at the deadline and subsequent requests can recover', asy
 
 test('late native watch registration is removed and retries cannot accumulate unresolved registrations', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  let register, callback, starts = 0, removed = 0;
+  const pending = [];
+  let removed = 0;
   const f = fixture({ watchPositionAsync: (_options, onPosition) => {
-    starts++; callback = onPosition; return new Promise(resolve => { register = resolve; });
+    return new Promise(resolve => pending.push({ onPosition, register: () => resolve({ remove() { removed++; } }) }));
   } });
   const a = f.read(); await tick(); t.mock.timers.tick(f.CURRENT_POSITION_TIMEOUT_MS);
   assert.equal(await a, null);
+  const b = f.read(), c = f.read(); await tick();
+  assert.equal(pending.length, 2, 'concurrent retries share one recovery watch');
+  pending[0].onPosition(fix);
+  t.mock.timers.tick(f.CURRENT_POSITION_TIMEOUT_MS);
+  assert.deepEqual(await Promise.all([b, c]), [null, null], 'old fix is ignored');
   for (let i = 0; i < 5; i++) assert.equal(await f.read(), null);
-  assert.equal(starts, 1);
-  register({ remove() { removed++; } }); await tick(); assert.equal(removed, 1);
-  callback(fix);
-  const controller = new AbortController(), b = f.read(controller.signal); await tick();
-  assert.equal(starts, 2); controller.abort(); assert.equal(await b, null);
-  register({ remove() { removed++; } }); await tick(); assert.equal(removed, 2);
+  assert.equal(pending.length, 2, 'two hung handles bound further registrations');
+  pending[1].register(); await tick(); assert.equal(removed, 1);
+  const retry = f.read(); await tick();
+  pending[2].register(); await tick();
+  pending[2].onPosition(fix); assert.equal(await retry, fix);
+  pending[0].register(); await tick(); assert.equal(removed, 3);
+});
+
+test('aborted registration cannot block the next GPS fix or clean up another watch', async () => {
+  let late, removed = 0, callback;
+  const f = fixture({ watchPositionAsync: (_opts, cb) => {
+    if (!late) return new Promise(resolve => { late = resolve; });
+    callback = cb;
+    return Promise.resolve({ remove() { removed++; } });
+  } });
+  const controller = new AbortController(), first = f.read(controller.signal);
+  await tick(); controller.abort(); assert.equal(await first, null);
+  const second = f.read(); await tick(); callback(fix);
+  assert.equal(await second, fix); assert.equal(removed, 1);
+  late({ remove() { removed++; } }); await tick(); assert.equal(removed, 2);
 });
 
 test('a callback before registration completes is cleaned up, and invalid coordinates are ignored', async () => {

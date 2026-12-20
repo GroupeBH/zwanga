@@ -1,6 +1,19 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { validateIosCrashlytics, validateIosDidit } = require('../scripts/validate-ios-crashlytics.cjs');
+const { validateIosCrashlytics, validateIosDidit, validateIosRuntimePods } = require('../scripts/validate-ios-crashlytics.cjs');
+
+test('iOS checks require image processing and thermal monitoring pods and respect optional FCM', () => {
+  const lock = 'PODS:\n  - ZwangaEnergy (1.0.0)\n  - ExpoImage (3.0.0)\n  - ExpoImagePicker (17.0.0)\n  - ExpoImageManipulator (14.0.0)\n' +
+    ['ExpoClipboard', 'ExpoSharing', 'ExpoNetwork', 'ExpoStoreReview', 'react-native-chottulink-sdk', 'RNSVG']
+      .map(name => `  - ${name} (1.0.0)\n`).join('');
+  assert.deepEqual(validateIosRuntimePods(lock, false), []);
+  assert.match(validateIosRuntimePods(lock, true)[0], /RNFBMessaging/);
+  assert.deepEqual(validateIosRuntimePods(lock + '  - RNFBMessaging (23.8.8)\n', true), []);
+  for (const name of ['ZwangaEnergy','ExpoImageManipulator','ExpoImagePicker',
+    'ExpoClipboard','ExpoSharing','ExpoNetwork','ExpoStoreReview','react-native-chottulink-sdk','RNSVG']) {
+    assert.match(validateIosRuntimePods(lock.replace(name, 'Other'), false)[0], new RegExp(name));
+  }
+});
 const { ensureCrashlyticsPhase } = require('../plugins/withIosCrashlytics');
 const xcode = require('xcode');
 const lock = 'PODS:\n  - RNFBCrashlytics (23.8.8):\n  - FirebaseCrashlytics (12.10.0):';

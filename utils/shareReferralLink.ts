@@ -1,3 +1,4 @@
+import { clipboardModule } from '@/utils/expoCapabilities';
 import { Platform, Share } from 'react-native';
 
 export const buildReferralShareMessage = (shareLink: string) =>
@@ -43,7 +44,7 @@ export const copyReferralLink = async (value?: string | null) => {
   // Loading the module only when the user copies keeps Expo Router route
   // discovery working with a development client that predates this module.
   try {
-    const Clipboard = await import('expo-clipboard');
+    const Clipboard = clipboardModule();
     await Clipboard.setStringAsync(shareLink);
   } catch (error) {
     console.warn('[referrals] Presse-papiers natif indisponible:', error);

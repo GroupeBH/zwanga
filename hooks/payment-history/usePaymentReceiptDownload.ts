@@ -1,3 +1,4 @@
+import { sharingModule } from '@/utils/expoCapabilities';
 import { buildPaymentPdfBase64 } from '../../features/payment-history/paymentReceipt';
 import { sanitizeFileSegment, waitForNativePresentation } from '../../features/payment-history/paymentHistoryModel';
 import { useDialog } from '@/components/ui/DialogProvider';
@@ -5,7 +6,6 @@ import { useLazyGetPaymentDetailsQuery } from '@/store/api/paymentApi';
 import type { PaymentHistoryItem } from '@/types';
 import { getApiErrorMessage } from '@/utils/errorHelpers';
 import * as FileSystem from 'expo-file-system/legacy';
-import * as Sharing from 'expo-sharing';
 import React, { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { useAccountScreenScope } from '@/hooks/useAccountScreenScope';
@@ -56,6 +56,8 @@ export function usePaymentReceiptDownload({
       if (Platform.OS === 'web') {
         throw new Error('Pour télécharger ce reçu, utilisez l’application mobile.');
       }
+      const Sharing = await sharingModule();
+      if (!isCurrent()) return;
       const sharingAvailable = await Sharing.isAvailableAsync();
       if (!isCurrent()) return;
       if (!sharingAvailable) {

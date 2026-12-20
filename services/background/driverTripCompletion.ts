@@ -3,8 +3,7 @@ import { getRtkErrorStatus, shouldBackOffAfterBackgroundResponse } from './drive
 import * as Location from 'expo-location';
 import { getActiveDriverBackgroundTripSession, updateActiveDriverBackgroundTripSession } from '@/services/driverBackgroundLocationSession';
 import { hasRecoverableSession, handle401Error } from '@/services/tokenRefresh';
-import { store } from '@/store';
-import { tripApi } from '@/store/api/tripApi';
+import { driverRequests } from './rideRequests';
 import { MAX_ACCEPTABLE_GPS_ACCURACY_METERS } from '@/utils/navigation/routeProgress';
 import { DRIVER_TRIP_END_AUTO_COMPLETE_DISTANCE_METERS, DRIVER_TRIP_END_AUTO_COMPLETE_DWELL_MS, DRIVER_TRIP_END_DIRECT_COMPLETE_DISTANCE_METERS, DRIVER_TRIP_END_PARALLEL_COMPLETE_DISTANCE_METERS, evaluateDestinationAutoComplete, evaluateDestinationPassage } from '@/utils/navigation/tripCompletion';
 import { normalizeTripMapCoordinate } from '@/utils/tripCoordinates';
@@ -34,6 +33,7 @@ export async function completeTripFromBackground(tripId: string, observation: Lo
       !Number.isFinite(getLocationEventTimeMs(observation))) return false;
 
     const send = async () => {
+      const { store, tripApi } = driverRequests();
       const request = store.dispatch(tripApi.endpoints.completeTrip.initiate(tripId));
       const timeout = setTimeout(
         () => request.abort(),

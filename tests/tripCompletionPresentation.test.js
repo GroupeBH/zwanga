@@ -9,6 +9,7 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
 
 test('completion modal confirms closure without claiming automatic arrival or irrelevant boarding', () => {
   const { NavigationTripEndModal } = loader({
+    '@/features/navigation/RideInformationAutoDismiss': { RideInformationAutoDismiss: 'AutoDismiss' },
     'react-native': { View: 'View', Text: 'Text', TouchableOpacity: 'Button', ActivityIndicator: 'Spinner', StyleSheet: { create: value => value } },
     '@expo/vector-icons': { Ionicons: 'Icon' },
     '@/features/navigation/RideModal': { RideModal: 'Modal' },

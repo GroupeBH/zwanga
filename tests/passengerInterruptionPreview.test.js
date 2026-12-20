@@ -34,7 +34,8 @@ test('preview rejects wrong-booking, malformed and out-of-range quotes', () => {
 function previewEnvironment(state) {
   const hooks = hookHarness(), queries = []; let retries = 0;
   const { PassengerInterruptionFarePreview } = loader({ 'react-native': native, react: { ...React, ...hooks.react },
-    '@/store/api/bookingApi': { useGetPassengerInterruptionFarePreviewQuery: (arg, options) => {
+    '@expo/vector-icons': { Ionicons: 'Icon' },
+    '@/store/api/passengerStopEstimateApi': { useGetPassengerStopEstimateQuery: (arg, options) => {
       queries.push({ arg, options }); return { ...state, refetch: () => { retries++; } };
     } },
   })('features/passenger-navigation/PassengerInterruptionFarePreview.tsx');
@@ -78,6 +79,49 @@ test('network failure leaves the minimum and urgent request instructions visible
   assert.equal(env.retries(), 1);
 });
 
+test('a stored passenger fix is indicative only, includes waiting and refreshes without a new stop request', () => {
+  const estimate = { ...quote, estimateSource: 'passenger', originalPassengerAmount: 10500,
+    waitingFeeAmount: 500, minimumAmount: 2000, passengerAmount: 2500 };
+  const state = { currentData: estimate };
+  const env = previewEnvironment(state);
+  const tree = env.render();
+  assert.equal(env.queries[0].arg, 'booking');
+  assert.match(words(tree).replace(/\s/g, ''), /2500FC.*indicativeselonvotreposition.*2000FC.*500FCd’attentedéjàinclus/);
+  all(tree).find(node => node.type === 'Button').props.onPress();
+  assert.equal(env.retries(), 1);
+  state.currentData = { ...estimate, estimateSource: 'driver', passengerAmount: 3200 };
+  const refreshed = words(env.render()).replace(/\s/g, '');
+  assert.match(refreshed, /3200FC/);
+  assert.doesNotMatch(refreshed, /indicative|Actualiserlemontant|2500FC/);
+  for (const patch of [{ waitingFeeAmount: 0 }, { waitingFeeAmount: -1 }, { waitingFeeAmount: '500' },
+    { waitingFeeAmount: Infinity }, { minimumAmount: 1500 }, { estimateSource: 'unknown' }])
+    assert.equal(model.isValidPassengerFarePreview({ ...estimate, ...patch }, 'booking'), false);
+});
+
+test('missing GPS shows bounds only, protects prepaid passengers and never carries an old estimate across bookings', () => {
+  const range = { bookingId: 'booking', estimateSource: 'range', currency: 'CDF', isEstimate: true,
+    originalPassengerAmount: 10500, minimumAmount: 2000, waitingFeeAmount: 500, prepaidAmount: 10500 };
+  const env = previewEnvironment({ currentData: range });
+  const text = words(env.render()).replace(/\s/g, '');
+  assert.match(text, /2000FCà10500FC.*Distanceàconfirmer.*Actualiserlemontant.*aucunsecondpaiement/);
+  assert.doesNotMatch(text, /km|indisponible/);
+  assert.doesNotMatch(words(env.render({ ...booking, id: 'another' })), /Distance à confirmer|aucun second paiement/);
+  for (const patch of [{ passengerAmount: 2000 }, { originalPassengerAmount: 1000 }, { currency: 'USD' },
+    { waitingFeeAmount: 0 }, { waitingFeeAmount: NaN }, { bookingId: 'other' }])
+    assert.equal(model.isPassengerStopRange({ ...range, ...patch }, 'booking'), false);
+});
+
+test('the read-only stop endpoint never sends passenger GPS or requests a binding exit quote', () => {
+  let endpoint;
+  loader({ './baseApi': { baseApi: { injectEndpoints: ({ endpoints }) => {
+    endpoint = endpoints({ query: x => x }).getPassengerStopEstimate;
+    return {};
+  } } } })('store/api/passengerStopEstimateApi.ts');
+  assert.deepEqual(endpoint.query('b'), { url: '/bookings/b/interruption-request/preview',
+    method: 'POST', params: { purpose: 'early_stop' }, body: {} });
+  assert.equal(endpoint.keepUnusedDataFor, 0);
+});
+
 test('free bookings skip the distance request and keep their price at zero', () => {
   const env = previewEnvironment({}); const tree = env.render({ ...booking, paymentAmount: 0 });
   assert.match(words(tree), /Gratuit.*Aucun paiement maintenant/);
@@ -89,14 +133,54 @@ test('free bookings skip the distance request and keep their price at zero', () 
 test('urgency is optional and never sends a request on its own', () => {
   const reasons = [], env = previewEnvironment({ currentData: quote });
   const render = () => env.render(booking, reason => reasons.push(reason));
-  let control = all(render()).find(node => node.type === 'Switch');
-  assert.equal(control.props.value, false);
+  let control = all(render()).find(node => node.props?.accessibilityRole === 'switch');
+  assert.equal(control.props.accessibilityState.checked, false);
+  assert.equal(control.props['aria-checked'], false);
   assert.deepEqual(reasons, []);
-  control.props.onValueChange(true);
-  control = all(render()).find(node => node.type === 'Switch');
-  assert.equal(control.props.value, true);
-  control.props.onValueChange(false);
+  control.props.onPress();
+  control = all(render()).find(node => node.props?.accessibilityRole === 'switch');
+  assert.equal(control.props.accessibilityState.checked, true);
+  assert.equal(control.props['aria-checked'], true);
+  assert.match(words(control), /Sélectionné · à confirmer/);
+  assert.equal(all(control).find(node => node.type === 'Switch').props.value, true);
+  control.props.onPress();
   assert.deepEqual(reasons, ['emergency', 'other']);
+  control = all(render()).find(node => node.props?.accessibilityRole === 'switch');
+  assert.equal(control.props.accessibilityState.checked, false);
+  assert.match(words(control), /À signaler au conducteur/);
+  env.unmount();
+});
+
+test('emergency is the first content, with a full-row target and a single accessible switch', () => {
+  const env = previewEnvironment({ isFetching: true });
+  const tree = env.render(booking, () => {}), row = tree.props.children[0];
+  assert.equal(row.props.accessibilityRole, 'switch');
+  assert.equal(row.props.accessibilityLabel, 'Arrêt d’urgence');
+  assert.match(row.props.accessibilityHint, /motif uniquement.*Demander l’arrêt/);
+  assert.ok(flatStyle(row.props.style).minHeight >= 48);
+  assert.equal(all(tree).filter(node => node.props?.accessibilityRole === 'switch').length, 1);
+  const content = row.props.children;
+  assert.equal(content.props.pointerEvents, 'none', 'taps anywhere in the row share a single handler');
+  assert.equal(content.props.accessibilityElementsHidden, true);
+  assert.equal(content.props['aria-hidden'], true);
+  assert.equal(content.props.importantForAccessibility, 'no-hide-descendants');
+  const indicator = all(row).find(node => node.type === 'Switch');
+  assert.equal(indicator.props.accessible, false);
+  assert.equal(indicator.props.focusable, false);
+  assert.equal(indicator.props.onValueChange, undefined, 'no second handler can double-toggle');
+  assert.ok(all(row).some(node => node.type === 'Icon' && node.props.name === 'alert-circle-outline'));
+  assert.ok(all(row).filter(node => node.type === 'Text').every(node => node.props.numberOfLines === undefined), 'large text remains wrappable');
+  assert.match(words(tree), /Le conducteur doit confirmer.*lieu sûr.*Coût estimé/);
+  env.unmount();
+});
+
+test('no extra emergency control without a reason callback, including free rides', () => {
+  const env = previewEnvironment({});
+  assert.equal(all(env.render()).filter(node => node.props?.accessibilityRole === 'switch').length, 0);
+  const free = env.render({ ...booking, paymentAmount: 0 }, () => {});
+  assert.equal(all(free).filter(node => node.type === 'Button').length, 1, 'one option, no new submit button');
+  assert.match(words(free), /Arrêt d’urgence.*Gratuit/);
+  assert.equal(env.queries.at(-1).options.skip, true);
   env.unmount();
 });
 

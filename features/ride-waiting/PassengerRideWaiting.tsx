@@ -1,7 +1,7 @@
 import { Colors } from '@/constants/styles';
 import type { usePassengerRideWaiting } from '@/hooks/ride-waiting/usePassengerRideWaiting';
 import { Ionicons } from '@expo/vector-icons';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { formatFare, runningWaitText, termsSentence, waitFeeOutcome } from './rideWaitingModel';
 
@@ -85,6 +85,10 @@ export function PassengerRideWaitingStatus({ model }: Props) {
  */
 export function PassengerRideWaitingActions({ model }: Props) {
   const [note, setNote] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => {
+    if (!model.confirming) { setNote(null); setExpanded(false); }
+  }, [model.confirming]);
   const { waiting, busy } = model;
   const terms = waiting?.terms;
   const working = busy !== null;
@@ -93,20 +97,27 @@ export function PassengerRideWaitingActions({ model }: Props) {
   return <View testID="passenger-ride-waiting-actions" style={styles.container}>
     {model.canRequest && model.confirming && terms && <View style={[styles.card, styles.confirm]}>
       <View style={styles.copy}>
-        <Text style={styles.title}>Demander un arrêt temporaire</Text>
-        <Text style={styles.text}>Le conducteur arrête le véhicule et vous attend : {termsSentence(terms)} ajoutés à votre prix
-          {terms.maxBillableMinutes > 0 ? ` (au plus ${formatFare(terms.maxBillableMinutes * terms.ratePerMinute)})` : ''}.
-          Le compteur démarre quand le conducteur démarre l’arrêt.</Text>
-        <Text style={styles.text}>Motif (facultatif)</Text>
-        <View style={styles.notes}>
+        <Text style={styles.stopTitle}>Arrêt temporaire</Text>
+        <Text style={styles.title}>
+          {terms.maxBillableMinutes && terms.ratePerMinute
+            ? `${terms.freeMinutes ? `${terms.freeMinutes} min gratuite${terms.freeMinutes > 1 ? 's' : ''}, puis ` : ''}${formatFare(terms.ratePerMinute)}/min · max. ${formatFare(terms.maxBillableMinutes * terms.ratePerMinute)}`
+            : 'Sans frais d’attente'}
+        </Text>
+        <Text style={styles.text}>Le conducteur lance le compteur à l’arrêt.</Text>
+        <TouchableOpacity accessibilityRole="button" disabled={working} style={styles.reason}
+          accessibilityState={{ expanded, disabled: working }} onPress={() => setExpanded(value => !value)}>
+          <Text style={styles.reasonText}>{note ? `Motif · ${note}` : 'Ajouter un motif (facultatif)'}</Text>
+          <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={Colors.gray[700]} />
+        </TouchableOpacity>
+        {expanded && <View style={styles.notes}>
           {PASSENGER_STOP_NOTES.map(item => <TouchableOpacity key={item} accessibilityRole="radio" disabled={working}
             accessibilityState={{ checked: note === item, disabled: working }} style={[styles.note, note === item && styles.noteSelected]}
-            onPress={() => setNote(current => current === item ? null : item)}>
+            onPress={() => { setNote(current => current === item ? null : item); setExpanded(false); }}>
             <Text style={styles.noteText}>{item}</Text>
           </TouchableOpacity>)}
-        </View>
+        </View>}
         <View style={styles.actions}>
-          <TouchableOpacity accessibilityRole="button" disabled={working} style={[styles.secondary, styles.action, working && styles.disabled]}
+          <TouchableOpacity accessibilityRole="button" disabled={working} style={[styles.back, working && styles.disabled]}
             onPress={model.closeRequest}>
             <Text style={styles.neutralText}>Retour</Text>
           </TouchableOpacity>
@@ -114,7 +125,7 @@ export function PassengerRideWaitingActions({ model }: Props) {
             accessibilityState={{ disabled: working, busy: busy === 'request' }} disabled={working}
             style={[styles.primary, styles.action, working && styles.disabled]} onPress={() => { void model.confirmRequest(note ?? undefined); }}>
             {busy === 'request' && <ActivityIndicator size="small" color={Colors.white} />}
-            <Text style={styles.primaryText}>{busy === 'request' ? 'Envoi…' : 'Envoyer la demande'}</Text>
+            <Text style={styles.primaryText}>{busy === 'request' ? 'Envoi…' : 'Demander l’arrêt'}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -135,7 +146,11 @@ const styles = StyleSheet.create({
   info: { borderColor: Colors.warning + '44', backgroundColor: Colors.warning + '12' },
   paid: { borderColor: Colors.danger + '44', backgroundColor: Colors.danger + '0D' },
   success: { borderColor: Colors.success + '44', backgroundColor: Colors.success + '12' },
-  confirm: { borderColor: Colors.primary + '55', backgroundColor: Colors.white },
+  confirm: { borderColor: Colors.gray[200], backgroundColor: Colors.white, padding: 12 },
+  stopTitle: { fontSize: 17, fontWeight: '700', color: Colors.gray[900], marginBottom: 3 },
+  reason: { flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 6 },
+  reasonText: { flex: 1, fontSize: 14, color: Colors.gray[700] },
+  back: { minHeight: 44, marginTop: 4, paddingHorizontal: 14, justifyContent: 'center', alignItems: 'center' },
   copy: { flex: 1, minWidth: 0, gap: 3 },
   title: { color: Colors.gray[900], fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
   text: { color: Colors.gray[700], fontSize: 13, lineHeight: 18 },
@@ -144,11 +159,11 @@ const styles = StyleSheet.create({
   link: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   linkText: { color: Colors.primaryDark, fontSize: 14, fontWeight: '700' },
   notes: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  note: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: Colors.gray[300] },
+  note: { minHeight: 44, maxWidth: '100%', justifyContent: 'center', paddingHorizontal: 12, borderRadius: 12, borderWidth: 1, borderColor: Colors.gray[300] },
   noteSelected: { borderColor: Colors.primary, backgroundColor: Colors.primary + '14' },
   noteText: { color: Colors.gray[800], fontSize: 13 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
-  action: { flex: 1, minWidth: 110 },
+  action: { flex: 1, minWidth: 145, backgroundColor: '#C34412' },
   primary: { minHeight: 44, marginTop: 4, borderRadius: 12, backgroundColor: Colors.primary, paddingHorizontal: 12,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   primaryText: { color: Colors.white, fontSize: 14, fontWeight: '700', flexShrink: 1 },

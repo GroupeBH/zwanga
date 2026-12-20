@@ -98,7 +98,7 @@ export function DriverNavigationPassengersBar({
         <Text style={compact.address}>{next.address || 'Contactez le passager pour connaître le lieu.'}</Text>
       </View> : allStopsCompleted ? <Text style={compact.address}>
         {foundation.data.trip?.arrival?.address || foundation.data.trip?.arrival?.name || 'Suivez la carte jusqu’à l’arrivée.'}
-      </Text> : <Text style={compact.address}>Dans « Plus », ouvrez « Les arrêts ».</Text>}
+      </Text> : <Text style={compact.address}>Appuyez sur « Arrêts », en bas de l’écran.</Text>}
 
       {foundation.passengers.activeDriverInterruptionRequest && (
         <View style={styles.driverInterruptionStatusCard}>

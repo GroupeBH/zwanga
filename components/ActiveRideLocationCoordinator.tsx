@@ -20,6 +20,7 @@ import { sharedTripsOptions, sharedBookingsOptions } from '@/features/activity/a
 import { useActivityTrackingSignal } from '@/hooks/useActivityTrackingSignal';
 import { usePathname } from 'expo-router';
 import { useAppIsActive } from '@/hooks/useAppIsActive';
+import { readLocationNative } from '@/services/locationNativeDeadline';
 import { subscribeBootstrappedRideLocation } from '@/services/rideLocationBootstrap';
 import { useLocationAccessRevision } from '@/hooks/useLocationAccessRevision';
 
@@ -204,12 +205,12 @@ export function ActiveRideLocationCoordinator() {
     };
 
     const startForegroundFallback = async () => {
-      let permission = await Location.getForegroundPermissionsAsync();
+      let permission = await readLocationNative(Location.getForegroundPermissionsAsync());
       if (permission.status !== Location.PermissionStatus.GRANTED) {
         // The background starter owns the permission dialog; never present a second one.
         await passengerStartRef.current;
         if (cancelled) return;
-        permission = await Location.getForegroundPermissionsAsync();
+        permission = await readLocationNative(Location.getForegroundPermissionsAsync());
       }
       if (permission.status !== Location.PermissionStatus.GRANTED || cancelled) return;
 

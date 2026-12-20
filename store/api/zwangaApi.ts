@@ -6,9 +6,9 @@
  * 
  * Structure modulaire :
  * - baseApi.ts : Configuration de base (baseQuery, tagTypes)
- * - authApi.ts : Authentification (login, register, verifyPhone, verifyKYC)
- * - userApi.ts : Utilisateurs (getCurrentUser, updateUser, getUserById)
- * - tripApi.ts : Trajets (getTrips, createTrip, updateTrip, bookTrip, etc.)
+ * - authApi.ts : Authentification (login, register, logout)
+ * - userApi.ts : Utilisateurs (getCurrentUser, updateUser, getPublicUserInfo)
+ * - tripApi.ts : Trajets (getTrips, createTrip, updateTrip, etc.)
  * - messageApi.ts : Messages (getConversations, getMessages, sendMessage)
  * - reviewApi.ts : Avis et signalements (createReview, reportUser, getReviews)
  * - notificationApi.ts : Notifications (getNotifications, markAsRead)
@@ -43,8 +43,6 @@ export {
   // Auth
   useLoginMutation,
   useRegisterMutation,
-  useVerifyKYCMutation,
-  useVerifyPhoneMutation,
   useGoogleMobileMutation,
   useAppleMobileMutation,
 } from './authApi';
@@ -53,7 +51,6 @@ export {
   // User
   useGetProfileSummaryQuery,
   useGetCurrentUserQuery,
-  useGetUserByIdQuery,
   useUpdateUserMutation,
   useDeleteAccountMutation,
   useUploadKycMutation,
@@ -63,7 +60,6 @@ export {
 } from './userApi';
 
 export {
-  useBookTripMutation,
   useCreateTripMutation,
   useDeleteTripMutation,
   useGetTripByIdQuery,
@@ -141,16 +137,6 @@ export {
   useGetEmergencyContactsQuery,
   useUpdateEmergencyContactMutation,
   useDeleteEmergencyContactMutation,
-  useStartTripSecurityTrackingMutation,
-  useNotifyTripSecurityTrustedContactsMutation,
-  useConfirmTripSecurityParticipantMutation,
-  useUpdateTripSecurityConfigurationMutation,
-  useEscalateTripSecurityParticipantMutation,
-  useCancelTripSecurityTrackingMutation,
-  useGetTripSecurityParticipantQuery,
-  useGetTripSecurityParticipantHistoryQuery,
-  useGetTripSecurityTripParticipantsQuery,
-  useGetTripSecurityTripHistoryQuery,
   useCreateSafetyAlertMutation,
   useUpdateLocationMutation,
   useGetSafetyAlertsQuery,

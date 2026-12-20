@@ -142,6 +142,8 @@ test('passenger header contact/SOS stays available with the expanded map and use
   all(tree).filter(node => node.type === 'Button').forEach(button => button.props.onPress());
   assert.equal(all(tree).some(node => ['ShareAction', 'PaymentNotice', 'CoPassengersAccess'].includes(node.type)), false);
   assert.deepEqual(calls, ['back']);
+  model.locationSharing = { gpsSignalLost: true };
+  assert.equal(words(PassengerNavigationHeader({ model, assistance })), 'En routeVotre GPS en attente');
   model.data.offlineTrip = true;
   assert.equal(words(PassengerNavigationHeader({ model, assistance })), 'En routeHors connexion', 'never « Connecté » on a cached ride');
 });
@@ -167,7 +169,7 @@ test('passenger map top offset follows actual header height, including larger te
   hooks.unmount();
 });
 
-test('stop and sharing move into Plus while retaining guards and touch bounds', () => {
+test('the dock keeps sound, position and stops one tap away while rarer options stay in Plus with their guards', () => {
   const hooks = hookHarness(); const calls = [];
   const { DriverNavigationControls } = loader({ ...defaults, react: { ...React, ...hooks.react },
     '../screen-styles/app/trip/navigate/detail/index': { styles: {} },
@@ -183,34 +185,66 @@ test('stop and sharing move into Plus while retaining guards and touch bounds', 
   let tree; const render = () => { tree = hooks.render(() => DriverNavigationControls(props)); };
   const button = label => all(tree).find(node => node.type === 'Button' && node.props.accessibilityLabel === label);
   const open = () => { (button('Options de navigation') ?? button('Fermer les options')).props.onPress(); render(); };
+  props.onDockHeight = height => { props.dockHeight = height; };
   render();
-  assert.equal(all(tree).filter(node => node.type === 'Button').length, 2);
-  assert.match(words(tree), /Ma position.*Plus/);
+  const dock = all(tree).find(node => node.props?.onLayout);
+  for (const height of [72.4, 0, NaN]) dock.props.onLayout({ nativeEvent: { layout: { height } } });
+  assert.equal(props.dockHeight, 73, 'ignore zero or invalid intermediate measurements');
+  const directButtons = all(tree).filter(node => node.type === 'Button');
+  assert.deepEqual(directButtons.map(node => node.props.accessibilityLabel), ['Son du guidage', 'Ma position', 'Les arrêts', 'Options de navigation']);
+  assert.match(words(tree), /Muet.*Position.*Arrêts.*Plus/);
   assert.equal(button('Arrêter le trajet'), undefined);
   assert.equal(button('Partager le trajet'), undefined);
-  const directButtons = all(tree).filter(node => node.type === 'Button');
   const directStyles = directButtons.map(button => flatStyle(button.props.style));
   assert.ok(directStyles.every(style => style.width >= 44 && style.minHeight >= 44));
-  assert.equal(directStyles.reduce((sum, style) => sum + style.width, 0) + 8, flatStyle(tree.props.style).width);
+  assert.equal(new Set(directStyles.map(style => style.width)).size, 1, 'four equal targets, found without looking twice');
+  assert.equal(directStyles.reduce((sum, style) => sum + style.width, 0) + 3 * 8, flatStyle(tree.props.style).width);
   assert.ok(flatStyle(tree.props.style).width + flatStyle(tree.props.style).right <= 320 - 12);
   assert.equal(button('Mettre le trajet en pause'), undefined);
   assert.equal(button('Actualiser la route'), undefined);
-  assert.equal(button('Activer le son'), undefined);
+  // The voice guidance is a switch: its state is seen (« Muet ») and announced.
+  assert.equal(button('Son du guidage').props.accessibilityRole, 'switch');
+  assert.equal(button('Son du guidage').props.accessibilityState.checked, false);
+  assert.match(button('Son du guidage').props.accessibilityHint, /Réactive/);
   open(); button('Arrêter le trajet').props.onPress(); render();
   assert.equal(calls.pop(), 'pause', 'stop still uses the existing confirmation handler');
   open(); button('Partager le trajet').props.onPress(); render();
   assert.equal(calls.pop(), 'share', 'sharing still uses the trip sharing handler');
-  open(); button('Activer le son').props.onPress(); render();
+  open(); button('Son du guidage').props.onPress(); render();
+  assert.equal(button('Fermer les options'), undefined, 'a direct command closes the options first');
   button('Ma position').props.onPress();
   assert.equal(calls[0], 'voice');
   assert.deepEqual(calls[1][0], [{ latitude: -4.3, longitude: 15.2 }]);
   assert.equal(calls[1][1].logContext, 'recenter-driver');
+  foundation.mapState.isVoiceGuidanceEnabled = true; render();
+  assert.equal(button('Son du guidage').props.accessibilityState.checked, true);
+  assert.equal(words(button('Son du guidage')), 'Son');
+  assert.match(button('Son du guidage').props.accessibilityHint, /Coupe/);
   for (const [label, result] of [['Modifier le trajet', 'edit'],
     ['Passagers sur la carte', 'passengers'], ['Actualiser la route', 'recalculate']]) {
     open(); button(label).props.onPress(); render();
     assert.equal(calls.at(-1), result); assert.equal(button(label), undefined);
   }
-  open(); button('Les arrêts').props.onPress(); render(); assert.deepEqual(calls.at(-1), ['stops', true]);
+  button('Les arrêts').props.onPress(); render(); assert.deepEqual(calls.at(-1), ['stops', true]);
+  assert.equal(button('Les arrêts').props.accessibilityValue, undefined, 'no counter once every stop is done');
+  foundation.mapState.waypoints = [{ completed: true }, { completed: false }, { completed: false }]; render();
+  assert.deepEqual(button('Les arrêts').props.accessibilityValue, { text: '2 restants' });
+  assert.ok(all(button('Les arrêts')).some(node => node.type === 'Text' && node.props.children === 2), 'the count is seen on the button');
+  foundation.mapState.waypoints = [];
+  // Options hold only the rarer actions; stopping the ride stays last, set apart, and the directions stay readable.
+  open();
+  const menu = all(tree).find(node => node.props?.testID === 'driver-options-menu');
+  assert.deepEqual(all(menu).filter(node => node.type === 'Button').map(node => node.props.accessibilityLabel),
+    ['Partager le trajet', 'Actualiser la route', 'Modifier le trajet', 'Passagers sur la carte', 'Arrêter le trajet']);
+  assert.equal(all(all(menu).find(node => node.type === 'ScrollView')).some(node => node.props?.accessibilityLabel === 'Arrêter le trajet'), false,
+    'stopping the ride is pinned below the scrolling options, never out of sight');
+  const { getDriverNavigationLayout } = loader({})('features/driver-navigation/driverNavigationLayout.ts');
+  const layout = getDriverNavigationLayout(700, insets.top, insets.bottom);
+  const menuStyle = flatStyle(menu.props.style);
+  assert.equal(menuStyle.bottom, props.dockHeight + 8, 'the menu clears the measured row');
+  assert.equal(menuStyle.bottom + flatStyle(tree.props.style).bottom + menuStyle.maxHeight + 8,
+    700 - layout.guidanceTop - layout.guidanceMaxHeight, 'the open menu ends below the next turn');
+  button('Fermer les options').props.onPress(); render();
   props.passengerPresentation.passengerStats.inVehicle = 1;
   render(); assert.equal(button('Mettre le trajet en pause'), undefined);
   open(); button('Arrêter le trajet').props.onPress(); render(); assert.equal(calls.at(-1), 'pause');
@@ -236,7 +270,9 @@ test('stop and sharing move into Plus while retaining guards and touch bounds', 
   const count = calls.length;
   foundation.refs.currentLocationRef.current = null; foundation.mapState.currentLocation = null;
   button('Ma position').props.onPress(); assert.equal(calls.length, count);
+  render(); open();
   const staleRecenter = button('Ma position').props.onPress;
+  const staleVoice = button('Son du guidage').props.onPress;
   const staleReroute = button('Actualiser la route').props.onPress;
   const staleStop = button('Voir la demande d’arrêt').props.onPress;
   const staleShare = button('Partager le trajet').props.onPress;
@@ -245,7 +281,7 @@ test('stop and sharing move into Plus while retaining guards and touch bounds', 
   assert.equal(button('Partager le trajet'), undefined);
   assert.equal(button('Ma position').props.disabled, true);
   assert.equal(button('Voir la demande d’arrêt'), undefined);
-  staleRecenter(); staleReroute(); staleStop(); staleShare(); assert.equal(calls.length, count);
+  staleRecenter(); staleVoice(); staleReroute(); staleStop(); staleShare(); assert.equal(calls.length, count);
   hooks.unmount();
 });
 
@@ -304,11 +340,13 @@ test('driver navigation wires contacts to this trip and defers automatic notice 
   const components = ['DriverNavigationControls', 'DriverNavigationMap', 'NavigationLocationDisclosure', 'NavigationPassengersModal', 'NavigationPickupBypassModal', 'NavigationSecurityModal', 'NavigationWaypointModal', 'NavigationPickupNoticeModal', 'NavigationTripEndModal'];
   components.forEach(name => { mocked[`../../../features/driver-navigation/${name}`] = { [name]: name }; });
   mocked['@/hooks/useMainScreenReady'] = { useMainScreenReady: () => () => {} };
+  const hooks = hookHarness();
+  mocked.react = { ...React, ...hooks.react };
   const screen = loader(mocked)('app/trip/navigate/[id].tsx').default;
   const guarded = screen();
   assert.equal(guarded.type, 'DriverAccessGuard');
   assert.equal(received.length, 0, 'driver controllers do not run before the access guard');
-  const tree = guarded.props.children.type();
+  const tree = hooks.render(guarded.props.children.type);
   const next = all(tree).find(node => node.type === 'NextRequest');
   assert.equal(next.props.trip, model.session.foundation.data.trip);
   assert.equal(next.props.active, model.session.foundation.data.isScreenActive);
@@ -322,9 +360,15 @@ test('driver navigation wires contacts to this trip and defers automatic notice 
   assert.equal(all(tree).find(node => node.type === 'DriverNavigationControls').props.canToggleRouteSections, true);
   assert.equal(completionInputs[0].model, model); assert.equal(completionInputs[0].blocked, true);
   assert.equal(all(tree).find(node => node.type === 'PaidRequestCompletion').props.prompt, paidCompletion);
-  assert.equal(all(tree).find(node => node.type === 'DriverNavigationControls').props.onCompleteTrip, undefined);
+  assert.equal(all(tree).find(node => node.type === 'TopPanel').props.onCompleteTrip, undefined);
   paidCompletion.available = true;
-  assert.equal(all(guarded.props.children.type()).find(node => node.type === 'DriverNavigationControls').props.onCompleteTrip, paidCompletion.reopen);
+  all(tree).find(node => node.type === 'DriverNavigationControls').props.onDockHeight(78);
+  const eligible = all(hooks.render(guarded.props.children.type));
+  assert.equal(eligible.find(node => node.type === 'TopPanel').props.dockHeight, 78);
+  assert.equal(eligible.find(node => node.type === 'DriverNavigationControls').props.dockHeight, 78);
+  hooks.unmount();
+  assert.equal(eligible.find(node => node.type === 'TopPanel').props.onCompleteTrip, paidCompletion.reopen, 'the end of the trip is shown in the panel');
+  assert.equal(eligible.find(node => node.type === 'DriverNavigationControls').props.onCompleteTrip, undefined, 'never hidden in Options');
   assert.equal(all(tree).find(node => node.type === 'Guidance').props.getManeuverIcon, model.routeFormatting.getManeuverIcon);
   for (const type of ['NavigationPassengersModal', 'NavigationPickupBypassModal', 'NavigationWaypointModal', 'NavigationPickupNoticeModal', 'NavigationTripEndModal']) {
     assert.equal(all(tree).find(node => node.type === type).props.securityModalVisible, true);

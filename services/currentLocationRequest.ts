@@ -11,7 +11,10 @@ type PositionRead = {
   onIdle?: () => void;
 };
 const pendingReads = new Map<string, PositionRead>();
-const startingWatches = new Set<string>();
+// One orphaned native promise may outlive its cancelled/timed-out caller.
+// Allow one recovery registration on a NEW read, never an automatic retry loop.
+const startingWatches = new Map<string, number>();
+const MAX_REGISTERING_PER_KEY = 2;
 const freshKey = (accuracy: Location.Accuracy, requiredAccuracy: number) => `fresh:${accuracy}:${requiredAccuracy}`;
 
 // Cached reads have no cancellation handle: share them until the native call settles.
@@ -36,9 +39,8 @@ function sharedFreshRead(accuracy: Location.Accuracy, requiredAccuracy: number):
   const key = freshKey(accuracy, requiredAccuracy);
   const current = pendingReads.get(key);
   if (current) return current;
-  // If registration itself hangs in the native bridge, do not accumulate watchers.
-  // A late subscription is removed below; the next attempt can then register again.
-  if (startingWatches.has(key)) return { listeners: new Set(), settled: true, value: null };
+  const starting = startingWatches.get(key) ?? 0;
+  if (starting >= MAX_REGISTERING_PER_KEY) return { listeners: new Set(), settled: true, value: null };
   const request: PositionRead = { listeners: new Set(), settled: false, value: null };
   let subscription: Location.LocationSubscription | undefined;
   const remove = (watch: Location.LocationSubscription | undefined) => {
@@ -55,7 +57,7 @@ function sharedFreshRead(accuracy: Location.Accuracy, requiredAccuracy: number):
   };
   request.onIdle = () => finish(null);
   pendingReads.set(key, request);
-  startingWatches.add(key);
+  startingWatches.set(key, starting + 1);
   void Promise.resolve().then(async () => {
     if (request.settled) return;
     subscription = await Location.watchPositionAsync({
@@ -65,7 +67,11 @@ function sharedFreshRead(accuracy: Location.Accuracy, requiredAccuracy: number):
     }, () => finish(null));
     // The callback/timeout can run BEFORE the native subscription promise resolves.
     if (request.settled) remove(subscription);
-  }).catch(() => finish(null)).finally(() => { startingWatches.delete(key); });
+  }).catch(() => finish(null)).finally(() => {
+    const remaining = (startingWatches.get(key) ?? 1) - 1;
+    if (remaining) startingWatches.set(key, remaining);
+    else startingWatches.delete(key);
+  });
   return request;
 }
 

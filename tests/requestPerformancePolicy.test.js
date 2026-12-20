@@ -81,10 +81,24 @@ test('request hook restores fast fallback and keeps valid decisions available du
   state.online = false; assert.equal(render().canRespondToRequest, false); assert.equal(poll(), 0);
   state.online = true; state.error = { status: 403 }; assert.equal(render().canRespondToRequest, false);
   state.error = undefined; state.active = false; assert.equal(render().canRespondToRequest, false);
-  state.active = true; assert.equal(render().canRespondToRequest, true);
+  state.active = true;
+  assert.equal(render().canRespondToRequest, false, 'wait for a successful read after a 403');
+  state.fetching = false; assert.equal(render().canRespondToRequest, true);
   state.request = { ...state.request, status: 'driver_selected', tripId: 'trip' }; render(); render();
   assert.equal(poll(), 15000);
   assert.equal(reads.filter(read => read.name === 'bookings').at(-1).options.pollingInterval, 5000,
     'confirmed booking/navigation handoff keeps its existing fast recovery');
+  state.request = { id: 'request', passengerId: 'other', status: 'pending' };
+  render(); render();
+  assert.equal(poll(), 30000);
+  state.error = { status: 404 };
+  assert.equal(render().tripRequest, undefined, 'do not expose currentData left over after a refusal');
+  render(); assert.equal(poll(), 0);
+  state.error = undefined; state.online = false;
+  assert.equal(render().tripRequest, undefined, 'going offline must not restore a refused request');
+  state.online = true; state.fetching = true;
+  assert.equal(render().tripRequest, undefined, 'a pending revalidation has no fresh authorization yet');
+  state.fetching = false;
+  assert.equal(render().canRespondToRequest, true, 'a later successful server read can restore access');
   hooks.unmount();
 });

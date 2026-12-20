@@ -16,6 +16,7 @@ const errors = {
   isPassengerKycRequiredError: () => false, isExtraSeatsIdentityError: () => false,
 };
 const mocks = {
+  'expo-router': { useLocalSearchParams: () => ({}) },
   'react-native': native, '@expo/vector-icons': { Ionicons: 'Ionicons' },
   '@/components/forms/FormLayout': { FormModal: 'FormModal' },
   '@/utils/reanimated': { default: { View: 'AnimatedView' }, FadeInDown: motion },
@@ -43,6 +44,7 @@ function text(tree) {
 function driverActionsHook(propose = () => { throw Error('Unexpected conditional offer'); }) {
   const hooks = hookHarness();
   const { useRequestDriverActions } = loader({
+    'expo-router': { useLocalSearchParams: () => ({}) },
     ...mocks, react: { ...React, ...hooks.react },
     '@/hooks/useAppIsActive': { useScreenIsActive: () => true },
     '@/store/hooks': { useAppDispatch: () => noop },

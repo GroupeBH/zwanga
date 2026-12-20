@@ -22,6 +22,20 @@ test('request error screen keeps a guarded working trip link for both parties, w
     isFetchingRequest: false, canOpenAssignedTrip: true, goHome() {}, refetch() {} };
   const calls = [], ready = [];
   model.handleViewTrip = id => calls.push(id);
+  const { screen, words, nodes } = requestErrorFixture(model, ready);
+  for (const role of ['driver', 'passenger']) for (const status of ['FETCH_ERROR', 503, 403, 404]) {
+    Object.assign(model, { userId: role, isOwner: role === 'passenger', isDriverAccount: role === 'driver', error: { status } });
+    model.driverTripId = getAssignedDriverTripId('request', request, role, model.error);
+    model.passengerTripId = getAssignedPassengerTripId('request', request, role, model.error);
+    const tree = screen(), link = nodes(tree).find(n => n.type === 'Button' && words(n).includes('Voir mon trajet'));
+    assert.equal(Boolean(link), status === 'FETCH_ERROR' || status === 503);
+    if (link) { link.props.onPress(); tree.props.onLayout(); assert.equal(ready.at(-1), true); }
+    assert.doesNotMatch(words(tree), /Accepter/);
+  }
+  assert.deepEqual(calls, ['trip', 'trip', 'trip', 'trip']);
+});
+
+function requestErrorFixture(model, ready = []) {
   const native = { View: 'View', Text: 'Text', TouchableOpacity: 'Button', Pressable: 'Button', ActivityIndicator: 'Spinner',
     ScrollView: 'Scroll', RefreshControl: 'Refresh', StyleSheet: { create: x => x }, useWindowDimensions: () => ({ width: 390, height: 844 }) };
   const mocks = { react: React, 'react-native': native, '@expo/vector-icons': { Ionicons: 'Icon' },
@@ -50,14 +64,38 @@ test('request error screen keeps a guarded working trip link for both parties, w
     ? tree.flatMap(nodes) : [tree, ...nodes(tree.props?.children)];
   const words = tree => typeof tree === 'string' ? tree : Array.isArray(tree)
     ? tree.map(words).join(' ') : words(tree?.props?.children ?? '');
-  for (const role of ['driver', 'passenger']) for (const status of ['FETCH_ERROR', 503, 403, 404]) {
-    Object.assign(model, { userId: role, isOwner: role === 'passenger', isDriverAccount: role === 'driver', error: { status } });
-    model.driverTripId = getAssignedDriverTripId('request', request, role, model.error);
-    model.passengerTripId = getAssignedPassengerTripId('request', request, role, model.error);
-    const tree = screen(), link = nodes(tree).find(n => n.type === 'Button' && words(n).includes('Voir mon trajet'));
-    assert.equal(Boolean(link), status === 'FETCH_ERROR' || status === 503);
-    if (link) { link.props.onPress(); tree.props.onLayout(); assert.equal(ready.at(-1), true); }
-    assert.doesNotMatch(words(tree), /Accepter/);
+  return { screen, words, nodes };
+}
+
+test('a driver opening an old request cannot act on cached details after a masked refusal', () => {
+  const model = { isScreenActive: true, isDriverAccount: true, isOwner: false, isError: true,
+    tripRequest: { id: 'request', status: 'pending', passengerId: 'other' }, userId: 'driver' };
+  let exits = 0, retries = 0;
+  model.goHome = () => { exits++; };
+  model.refetch = () => { retries++; };
+  const { screen, words, nodes } = requestErrorFixture(model);
+  for (const error of [{ status: 404, data: { message: 'Commande introuvable.' } },
+    { data: { statusCode: '404' } }, { status: 410 }]) {
+    model.error = error;
+    const tree = screen();
+    assert.match(words(tree), /Commande indisponible/);
+    assert.match(words(tree), /refusée/);
+    assert.doesNotMatch(words(tree), /Erreur|Réessayer|Accepter|Voir mon trajet|Commande introuvable/);
+    const exit = nodes(tree).find(n => n.type === 'Button' && words(n).includes('Retour à l’accueil'));
+    assert.equal(exit.props.accessibilityRole, 'button');
+    exit.props.onPress();
+    model.tripRequest = undefined;
   }
-  assert.deepEqual(calls, ['trip', 'trip', 'trip', 'trip']);
+  assert.equal(exits, 3);
+  assert.equal(retries, 0);
+  for (const error of [{ status: 404, data: { code: 'TRIP_REQUEST_OUT_OF_ZONE' } },
+    { status: 404, data: { message: 'Cette commande est hors de votre zone de prise en charge. Actualisez votre position.' } },
+    { status: 'FETCH_ERROR' }, { status: 503 }]) {
+    model.error = error;
+    const tree = screen();
+    assert.doesNotMatch(words(tree), /refusée/);
+    if (error.status === 404) assert.match(words(tree), /Actualisez votre position/);
+    nodes(tree).find(n => n.type === 'Button' && words(n).includes('Réessayer')).props.onPress();
+  }
+  assert.equal(retries, 4);
 });

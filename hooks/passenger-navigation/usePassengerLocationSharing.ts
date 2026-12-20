@@ -10,6 +10,7 @@ import {
 } from '@/constants/rideProgress';
 import { trackingSocket } from '@/services/trackingSocket';
 import { recordLocationDelivery } from '@/services/locationDelivery';
+import { readLocationNative } from '@/services/locationNativeDeadline';
 import { subscribeBootstrappedRideLocation } from '@/services/rideLocationBootstrap';
 import {
   startPassengerBackgroundLocationTracking,
@@ -22,7 +23,7 @@ import {
   type NavigationCoordinate,
 } from '@/utils/navigation/routeProgress';
 import * as Location from 'expo-location';
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import type { Booking } from '@/types';
 
@@ -79,6 +80,7 @@ export function usePassengerLocationSharing({
   refetchTrip,
   showDialog,
 }: Params) {
+  const [silentBooking, setSilentBooking] = useState<string | null>(null);
   useEffect(() => {
     const canShareLocation =
       booking?.status === 'accepted' || booking?.status === 'no_show';
@@ -259,6 +261,10 @@ export function usePassengerLocationSharing({
         { accuracy: Location.Accuracy.High, timeInterval: PASSENGER_LOCATION_SEND_INTERVAL_MS,
           distanceInterval: PASSENGER_LOCATION_DISTANCE_INTERVAL_METERS },
         location => { void sendLocation(location); },
+        undefined, undefined,
+        lost => {
+          if (!isCancelled && isMountedRef.current && !isExitingRef.current) setSilentBooking(lost ? booking.id : null);
+        },
       );
       // Keep the shared channel alive when refreshing its bounded cache bootstrap.
       passengerLocationSubscriptionRef.current?.remove();
@@ -270,7 +276,7 @@ export function usePassengerLocationSharing({
       checkingPermission = true;
       try {
         const permission = await (requestPermission
-          ? Location.requestForegroundPermissionsAsync() : Location.getForegroundPermissionsAsync());
+          ? Location.requestForegroundPermissionsAsync() : readLocationNative(Location.getForegroundPermissionsAsync()));
         if (isCancelled || !isMountedRef.current || isExitingRef.current) return;
         if (permission.status !== 'granted') {
           if (!requestPermission) return;
@@ -342,6 +348,6 @@ export function usePassengerLocationSharing({
   ]);
 
   return {
-
+    gpsSignalLost: isTripOngoing && isFocused && !booking?.droppedOff && !!booking?.id && silentBooking === booking.id,
   };
 }

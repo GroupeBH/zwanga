@@ -15,6 +15,7 @@ function uiLoader(enabled = true, os = 'android') {
     './OtpCodeInput': otpComponent,
     '../PasswordCodeInput': { PasswordCodeInput: 'PasswordInput' },
     '@/components/auth/OtpCodeInput': otpComponent,
+    'expo-modules-core': { Platform: { OS: 'ios' }, requireOptionalNativeModule: () => true },
     'expo-clipboard': { getStringAsync: async () => '' },
     'react-native': {
       View: 'View', Text: 'Text', TextInput: 'TextInput', Image: 'Image',

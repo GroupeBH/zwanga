@@ -40,6 +40,26 @@ const load = loader({
   '@/store/hooks': { useAppSelector: selector => selector(state()) },
   '@/store/api/rideRecoveryApi': { useGetRideDeclarationsQuery: () => ({ refetch: noop }) },
   '@/services/rideOutbox': { rideOutbox: {} },
+  // This fixture has no pending destination change, stop request or payment prompt.
+  // Keep these adapters offline so importing the real panels never starts Expo or RTK.
+  '@/store/api/bookingApi': {
+    useGetBookingPaymentRequestQuery: () => ({}),
+    useRequestBookingPaymentMutation: () => [noop],
+  },
+  '@/services/tokenSession': { getTokenSessionVersion: () => 0 },
+  '@/store/api/driverFinanceApi': { useBookingPaymentOptionsQuery: () => ({}) },
+  '@/hooks/useDisplayReads': { displayReadOptions: () => ({ skip: true }), useDisplayReadsEnabled: () => false },
+  '@/features/destination-change/DriverDestinationChangeRequests': { DriverDestinationChangeRequests: () => null },
+  '@/features/destination-change/PassengerDestinationChange': { PassengerDestinationChange: () => null },
+  '@/hooks/destination-change/usePassengerDestinationChange': { usePassengerDestinationChange: () => ({}) },
+  '@/components/trip/TripShareAction': { useTripShareAction: () => ({}) },
+  './PassengerCoPassengersAccess': { PassengerCoPassengersAccess: () => null },
+  '@/features/ride-waiting/DriverRideWaiting': { DriverRideWaiting: () => null },
+  '@/features/ride-waiting/PassengerRideWaiting': {
+    PassengerRideWaitingStatus: () => null,
+    PassengerRideWaitingActions: () => null,
+  },
+  '@/hooks/ride-waiting/usePassengerRideWaiting': { usePassengerRideWaiting: () => ({}) },
   '@/features/driver-payments/DriverBookingRevenue': { DriverBookingRevenue: () => null },
   './DriverDropoffReceipts': { DriverDropoffReceipts: () => null },
   './DriverDropoffReceiptsSheet': { DriverDropoffReceiptsSheet: () => null },

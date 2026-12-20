@@ -40,6 +40,10 @@ export function documentProgress(status: ServiceStatus) {
 }
 
 const eventLabels: Record<string, string> = {
+  contract_replaced: 'Version précédente archivée',
+  contract_signed: 'Contrat signé par le demandeur', appointment_proposed: 'Rendez-vous proposé',
+  appointment_reschedule: 'Report demandé', appointment_confirmed: 'Rendez-vous confirmé',
+  contract_approved: 'Accord de principe enregistré', contract_verified: 'Signatures vérifiées',
   submitted: 'Demande reçue', application_updated: 'Demande mise à jour', quoted: 'Devis proposé',
   accepted: 'Devis accepté', status_changed: 'Dossier mis à jour', ledger_recorded: 'Versement enregistré',
   document_receive: 'Original pris en garde', document_return: 'Original restitué',

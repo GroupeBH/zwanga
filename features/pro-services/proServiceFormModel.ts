@@ -2,19 +2,21 @@ import type { ProApplication, ProOffering } from "@/types/proServices";
 import { documentVehicleTypes } from './documentVehicleTypes';
 
 export type FormStep = number;
-export type FormStepId = 'vehicle' | 'need' | 'documents' | 'contact' | 'details' | 'review';
+export type FormStepId = 'vehicle' | 'need' | 'documents' | 'contact' | 'review';
 export type FormErrors = Partial<
   Record<keyof ProApplication | "consent", string>
 >;
-export function serviceFormSteps(documents: boolean, additionsOnly = false): { id: FormStepId; label: string }[] {
+export function serviceFormSteps(documents: boolean, additionsOnly = false, chooseVehicle = false): { id: FormStepId; label: string }[] {
   if (!documents) return [
     { id: 'need', label: 'Votre besoin' }, { id: 'contact', label: 'Coordonnées' }, { id: 'review', label: 'Vérification' },
   ];
-  if (additionsOnly) return [{ id: 'documents', label: 'Documents à ajouter' }, { id: 'review', label: 'Vérification' }];
+  if (additionsOnly) return [
+    ...(chooseVehicle ? [{ id: 'vehicle' as const, label: 'Véhicule' }] : []),
+    { id: 'documents', label: 'Documents à ajouter' }, { id: 'review', label: 'Vérification' }];
   return [
     { id: 'vehicle', label: 'Véhicule' },
     { id: 'documents', label: 'Documents' },
-    { id: 'contact', label: 'Coordonnées' }, { id: 'details', label: 'Précisions' }, { id: 'review', label: 'Vérification' },
+    { id: 'review', label: 'Vérification' },
   ];
 }
 

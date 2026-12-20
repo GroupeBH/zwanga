@@ -4,6 +4,8 @@ function bookingDomainProviders(load) {
   const get = (file, name) => load(`src/${file}.ts`)[name];
   const services = [
     ['bookings/bookings.service', 'BookingsService'],
+    ['bookings/destination-changes/typeorm-destination-exit-quote.repository', 'DestinationExitQuoteRepository'],
+    ['bookings/destination-changes/destination-exit-quotes.service', 'DestinationExitQuotesService'],
     ['bookings/queries/booking-reads.service', 'BookingReadsService'],
     ['bookings/commands/create-booking.service', 'CreateBookingService'],
     ['bookings/booking-creation-location.service', 'BookingCreationLocationService'],

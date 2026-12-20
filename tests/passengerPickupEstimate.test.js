@@ -197,7 +197,8 @@ test('compact pickup panel keeps recovery without duplicate live state or mislea
   assert.ok(elements(tree).some(node => node.type === 'Recovery'));
   props.data.booking = { ...props.data.booking, pickedUp: true, pickedUpConfirmedByPassenger: true };
   const onboard = words(render());
-  assert.match(onboard, /En route vers votre destination.*Environ 5 min.*1,2 km.*restants.*Destination/, 'time left first, then the distance and the destination');
+  assert.match(onboard, /Environ 5 min.*1,2 km.*restants.*Destination/, 'time left first, then the distance and the destination');
+  assert.doesNotMatch(onboard, /En route vers votre destination/, 'the header and the steps already say it');
   assert.doesNotMatch(onboard, /Avant prise en charge/);
   const order = () => elements(render()).map(node => node.type === 'Recovery' ? 'confirmation' : node.props?.accessibilityLabel === 'Détails du trajet' ? 'summary' : null).filter(Boolean);
   assert.deepEqual(order(), ['summary', 'confirmation'], 'onboard: progress before the arrival confirmation');
@@ -210,7 +211,7 @@ test('compact pickup panel keeps recovery without duplicate live state or mislea
   assert.doesNotMatch(words(render()), /Environ 5 min|restants/, 'no time left once arrived');
   props.data.booking = { ...booking, passengerOrigin: 'Départ', passengerDestination: 'Destination' };
   props.presentation.remainingDistanceMeters = 1200;
-  assert.deepEqual(order(), ['confirmation', 'summary'], 'before boarding the boarding confirmation comes first');
+  assert.deepEqual(order(), ['confirmation'], 'before boarding the boarding confirmation comes first; the destination is in the details');
   assert.equal(elements(render()).find(node => node.type === 'Recovery').props.subdued, true, 'quiet while the driver is still on the way');
   props.data.booking = { ...props.data.booking, driverPickupArrivedAt: '2026-12-05T10:00:00.000Z' };
   assert.equal(elements(render()).find(node => node.type === 'Recovery').props.subdued, false, 'the vehicle is at the pickup point: boarding is the main action');

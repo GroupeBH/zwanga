@@ -46,6 +46,20 @@ function quoteFixture() {
     setId: value => { id = value; }, setActive: value => { active = value; } };
 }
 
+test('personalized contract replaces direct acceptance, including after paper verification', () => {
+  const f = quoteFixture();
+  const item = f.result.currentData;
+  item.quote.contractOffer = { city: 'Test' };
+  assert.equal(f.accept(), undefined);
+  assert.ok(f.render().some(n => n.props?.title === 'Préparer mon contrat'));
+  item.canAccept = false;
+  item.quote.contract = { verified: { signedOn: '2026-12-17' } };
+  item.status = 'accepted';
+  assert.ok(f.render().some(n => n.props?.title === 'Relire mon contrat'));
+  assert.equal(f.accept(), undefined);
+  f.hooks.unmount();
+});
+
 test('quote mutation failure remains visible during loading and can be retried', async () => {
   const f = quoteFixture(); f.consent(); const first = f.accept().props.onPress();
   f.setBusy(true); f.render(); f.fail(); await first;

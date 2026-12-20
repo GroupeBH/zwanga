@@ -37,22 +37,20 @@ function formFixture(existing) {
   return { calls, render: () => hooks.render(() => useProServiceForm(offering, initial, existing)), close: hooks.unmount };
 }
 
-test('vehicle-first flow has five short steps, optional details, no intermediate POST and explicit consent', async () => {
+test('vehicle-first flow reaches review in two transitions, validates contacts inline and requires consent', async () => {
   const f = formFixture();
-  assert.deepEqual(f.render().steps.map(s => s.id), ['vehicle', 'documents', 'contact', 'details', 'review']);
+  assert.deepEqual(f.render().steps.map(s => s.id), ['vehicle', 'documents', 'review']);
   assert.equal(f.render().stepId, 'vehicle');
   f.render().next(); assert.equal(f.render().stepId, 'vehicle'); assert.ok(f.render().errors.documentVehicleType);
   f.render().change('documentVehicleType', 'taxi'); f.render().next();
   f.render().next(); assert.equal(f.render().stepId, 'documents'); assert.ok(f.render().errors.documents);
   f.render().change('documents', ['doc-0', 'doc-12']);
   await f.render().submit(); assert.equal(f.calls.length, 0);
-  f.render().next(); assert.equal(f.render().stepId, 'contact');
-  f.render().change('phone', 'invalid'); f.render().next();
-  assert.equal(f.render().stepId, 'contact'); assert.ok(f.render().errors.phone);
-  f.render().change('phone', initial.phone); f.render().next();
-  assert.equal(f.render().stepId, 'details');
-  await f.render().submit(); assert.equal(f.calls.length, 0);
   f.render().next(); assert.equal(f.render().stepId, 'review');
+  f.render().change('phone', 'invalid'); f.render().toggleConsent(); await f.render().submit();
+  assert.equal(f.render().stepId, 'review'); assert.ok(f.render().errors.phone);
+  assert.equal(f.calls.length, 0);
+  f.render().change('phone', initial.phone); assert.equal(f.render().consent, false);
   await f.render().submit(); assert.equal(f.calls.length, 0);
   f.render().toggleConsent(); await f.render().submit();
   assert.equal(f.calls.length, 1); assert.deepEqual(f.calls[0].application.documents, ['doc-0', 'doc-12']);
@@ -67,11 +65,12 @@ test('back, corrections and invalid step indices cannot lose draft information o
   f.render().goTo(1); f.render().next();
   assert.equal(f.render().form.vehicleDescription, 'Véhicule test'); assert.equal(f.render().form.description, 'Commentaire test');
   for (const index of [-1, 50, 1.5, NaN]) f.render().goTo(index);
-  assert.equal(f.render().stepId, 'contact');
-  f.render().goTo(4); f.render().toggleConsent(); f.render().goTo(2);
+  assert.equal(f.render().stepId, 'review');
+  f.render().toggleConsent(); f.render().goTo(1); f.render().next();
   f.render().change('fullName', 'N'); assert.equal(f.render().consent, false);
-  f.render().goTo(4); await f.render().submit();
-  assert.equal(f.calls.length, 0); assert.equal(f.render().stepId, 'contact'); f.close();
+  await f.render().submit();
+  assert.equal(f.calls.length, 0); assert.equal(f.render().stepId, 'review');
+  assert.ok(f.render().errors.fullName); f.close();
 });
 
 test('adding documents to an engaged dossier skips contact/details and preserves its terms and pack', async () => {
@@ -121,11 +120,12 @@ test('manual selection pages cover all documents without losing choices and keep
   hooks.unmount();
 });
 
-test('review uses a single priced selection and sends edits to the correct steps', () => {
+test('review keeps details and contact editing inline while selection edits reopen the catalogue', () => {
   const hooks = hookHarness(), destinations = [];
   const { ServiceFormReview } = loader({ react: hooks.react, 'react-native': native,
     '@expo/vector-icons': { Ionicons: 'Icon' }, './ServiceLayout': { s: {} },
     './DocumentEstimateReview': { DocumentEstimateReview: 'Estimate' },
+    './ServiceFormFields': { ServiceContactStep: 'Contact', DocumentDetailsFields: 'Details' },
   })('features/pro-services/ServiceFormReview.tsx');
   const c = { form: { ...initial, documents: options.map(o => o.code), description: 'Commentaire test' },
     errors: {}, goTo: s => destinations.push(s), toggleConsent() {} };
@@ -134,8 +134,26 @@ test('review uses a single priced selection and sends edits to the correct steps
   const pricedList = render().find(n => n.type === 'Estimate');
   assert.deepEqual(pricedList.props.documents, options.map(o => o.code));
   assert.deepEqual(pricedList.props.options, options);
+  assert.ok(!render().some(n => n.type === 'Contact' || n.type === 'Details'));
   render().find(n => n.props?.accessibilityLabel === 'Modifier mes coordonnées').props.onPress();
-  render().find(n => n.props?.accessibilityLabel === 'Vérifier mes précisions').props.onPress();
+  assert.equal(render().find(n => n.type === 'Contact').props.controller, c);
+  render().find(n => n.props?.accessibilityState?.expanded === false).props.onPress();
+  assert.equal(render().find(n => n.type === 'Details').props.controller.form.description, 'Commentaire test');
   render().find(n => n.props?.accessibilityLabel === 'Modifier mon besoin').props.onPress();
-  assert.deepEqual(destinations, [2, 3, 0]); hooks.unmount();
+  assert.deepEqual(destinations, [1]); hooks.unmount();
+});
+
+test('an invalid saved phone automatically opens the editor with the validation message', () => {
+  const h = hookHarness();
+  const { ServiceFormReview } = loader({ react: h.react, 'react-native': native,
+    '@expo/vector-icons': { Ionicons: 'Icon' }, './ServiceLayout': { s: {} },
+    './DocumentEstimateReview': { DocumentEstimateReview: 'Estimate' },
+    './ServiceFormFields': { ServiceContactStep: 'Contact', DocumentDetailsFields: 'Details' },
+  })('features/pro-services/ServiceFormReview.tsx');
+  const controller = { form: { ...initial, documents: ['doc-0'], phone: '' }, errors: {} };
+  const contactErrors = { phone: 'Numéro invalide' };
+  const tree = nodes(h.render(() => ServiceFormReview({ offering, controller, contactErrors })));
+  assert.equal(tree.find(n => n.type === 'Contact').props.inlineErrors, contactErrors);
+  assert.ok(!tree.some(n => n.type === 'Details'));
+  h.unmount();
 });

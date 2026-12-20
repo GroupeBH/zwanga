@@ -1,3 +1,4 @@
+import { DocumentAppointment } from '@/features/pro-services/DocumentAppointment';
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams, type Href } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
@@ -83,7 +84,7 @@ export default function ServiceCaseScreen() {
     const isCurrent = () => mounted.current && current.current.id === id && current.current.version === quote?.version;
     if (!canAct || !current.current.canAct || !isCurrent() || actionInFlight.current ||
       completedAction.current === key || !item) return;
-    if (kind === "accept" && (!quote || !consent)) return;
+    if (kind === "accept" && (!quote || !consent || quote.contractOffer)) return;
     actionInFlight.current = true;
     setError("");
     try {
@@ -136,8 +137,30 @@ export default function ServiceCaseScreen() {
             </View>
           )}
           </>}
+          {item.serviceCode === 'documents' && item.status === 'cancelled' && (item.currentDocumentId || item.canCreateNew) && (
+            <ServiceButton title={item.currentDocumentId ? 'Voir le dossier en cours' : 'Créer une nouvelle demande'}
+              disabled={!canAct} onPress={() => {
+                if (!canAct || !current.current.canAct || current.current.id !== item.id) return;
+                router.push((item.currentDocumentId ? `/services/${item.currentDocumentId}` : '/services/new?service=documents') as Href);
+              }} />
+          )}
           {item.serviceCode === 'documents' && <DocumentFinanceSummary key={`${item.id}:${quote?.version ?? 0}`} item={item} active={enabled}
-            options={catalogue.data?.find(service => service.code === 'documents')?.documentOptions} />}
+            options={catalogue.data?.find(service => service.code === 'documents')?.documentOptions}>
+            {quote?.contractOffer && <View style={{ gap: 8 }}>
+              {item.status !== 'cancelled' && <Text style={s.text}>{quote.contract?.verified
+                ? `Signatures vérifiées · signé le ${quote.contract.verified.signedOn.split('-').reverse().join('/')}`
+                : item.blockedByCommitment ? 'Votre signature est enregistrée. La validation reste en attente.'
+                : quote.intake && item.awaitingSignatures ? quote.intake.appointment ? 'Contrat signé · rendez-vous avec Zwanga' : 'Contrat signé. Zwanga vous proposera un rendez-vous à ' + quote.contractOffer.city + '.'
+                : item.awaitingSignatures ? `Accord enregistré. Signez les deux exemplaires avec Zwanga à ${quote.contractOffer.city}.`
+                : item.canAccept ? 'Vérifiez vos informations et les montants avant de donner votre accord de principe.'
+                : 'Projet indisponible. Contactez l’équipe pour la suite.'}</Text>}
+              {quote.intake && <DocumentAppointment key={quote.intake.appointment?.id} item={item} active={canAct} />}
+              {(item.canAccept || quote.contract) && <ServiceButton secondary={!!quote.contract} disabled={!canAct}
+                title={quote.contract ? 'Relire mon contrat' : 'Préparer mon contrat'}
+                onPress={() => { if (current.current.canAct && current.current.id === id)
+                  router.push(`/services/document-contract?id=${encodeURIComponent(id)}` as Href); }} />}
+            </View>}
+          </DocumentFinanceSummary>}
           {item.application.relatedDocumentCaseId && <ServiceButton secondary title="Voir le dossier initial"
             disabled={!canAct} onPress={() => {
               if (current.current.canAct) router.push(`/services/${item.application.relatedDocumentCaseId}` as Href);
@@ -148,7 +171,7 @@ export default function ServiceCaseScreen() {
             <RequestedDocuments codes={item.application.documents}
               options={catalogue.data?.find(service => service.code === item.serviceCode)?.documentOptions} />
           </View>}
-          {quote ? (
+          {quote && !quote.contractOffer ? (
             <>
               <CaseContract collapsed={item.serviceCode === 'documents' && item.status !== 'quoted'} version={quote.version}>
               <View style={s.section}>

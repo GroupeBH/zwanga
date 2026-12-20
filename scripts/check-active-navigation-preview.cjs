@@ -13,6 +13,7 @@ async function main() {
   const dir = path.resolve(__dirname, '../.expo/active-navigation-preview');
   const browser = await chromium(browserPath, fs.mkdtempSync(path.join(dir, 'session-')));
   const reports = [];
+  const failures = [];
   try {
     for (const width of [320, 390]) for (const fontScale of [1, 2]) for (const mode of ['pickup', 'dropoff', 'cruising', 'pending', 'offline', 'empty']) {
       const name = `driver-${mode}-${width}-${fontScale}`;
@@ -35,7 +36,8 @@ async function main() {
           const reachable=actions.every(e=>{e.scrollIntoView({block:'nearest'});const r=e.getBoundingClientRect();return r.height>=44&&r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight;});
           panel.querySelectorAll('div').forEach(e=>{e.scrollTop=0});
           const guidance=document.querySelector('[data-testid="driver-navigation-guidance"]').getBoundingClientRect();
-          return {width:innerWidth,height:box.height,overlap:box.bottom>controls.getBoundingClientRect().top||box.top<guidance.bottom,mapVisibleHeight:box.top-guidance.bottom,horizontalOverflow:overflow,reachable,assistanceInitiallyVisible,actions:actions.length,
+          const controlsGap = controls.getBoundingClientRect().top - box.bottom;
+          return {width:innerWidth,height:box.height,controlsGap,overlap:controlsGap<0||box.top<guidance.bottom,mapVisibleHeight:box.top-guidance.bottom,horizontalOverflow:overflow,reachable,assistanceInitiallyVisible,actions:actions.length,
             confirms:panel.textContent.includes('Confirmer l’arrivée'),passengerSummary:!!panel.querySelector('[aria-label^="Arrivée :"]')};})()` });
         report = result.result?.value;
         if (report) break;
@@ -43,11 +45,12 @@ async function main() {
       }
       const png = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
       fs.writeFileSync(path.join(dir, name + '.png'), Buffer.from(png.data, 'base64'));
-      if (!report || report.width !== width || report.overlap || report.horizontalOverflow > 1 || !report.reachable || !report.assistanceInitiallyVisible || (mode === 'cruising' && report.confirms)) throw Error(`${name}: ${JSON.stringify(report)}`);
-      reports.push({ name, ...report }); console.log(name, report);
+      if (!report || report.width !== width || report.overlap || report.horizontalOverflow > 1 || !report.reachable || !report.assistanceInitiallyVisible || (mode === 'cruising' && report.confirms)) failures.push(name);
+      reports.push({ name, ...report, failed: failures.includes(name) }); console.log(name, report);
       await browser.send('Target.closeTarget', { targetId });
     }
     fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify(reports, null, 2));
+    if (failures.length) throw Error('Layout checks failed for ' + failures.join(', '));
   } finally { await browser.close(); }
 }
 main().catch(error => { console.error(error.message); process.exitCode = 1; });

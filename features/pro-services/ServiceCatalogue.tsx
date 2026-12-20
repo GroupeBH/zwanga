@@ -8,7 +8,7 @@ import type {
   ServiceStatus,
   CurrentDocumentCase,
 } from "@/types/proServices";
-import { serviceNames, statusNames } from "./model";
+import { serviceNames, appointmentLabel, statusNames } from "./model";
 import { s } from "./ServiceLayout";
 import {
   buildServiceCatalogue,
@@ -144,14 +144,14 @@ export function ServiceCaseLink({ item }: { item: ProCaseRow }) {
     <TouchableOpacity
       accessibilityRole="button"
       activeOpacity={0.7}
-      accessibilityLabel={`${serviceNames[item.serviceCode]}, ${statusNames[item.status]}. Voir le dossier`}
+      accessibilityLabel={`${serviceNames[item.serviceCode]}, ${appointmentLabel(item.appointmentState) ?? statusNames[item.status]}. Voir le dossier`}
       style={c.caseRow}
       onPress={() => router.push(`/services/${item.id}` as any)}
     >
       <View style={s.flex}>
         <View style={c.caseMeta}>
           <Text style={[c.status, attention && c.attention, done && c.done]}>
-            {statusNames[item.status]}
+            {appointmentLabel(item.appointmentState) ?? statusNames[item.status]}
           </Text>
           <Text style={c.date}>
             {new Date(item.createdAt).toLocaleDateString("fr-FR")}

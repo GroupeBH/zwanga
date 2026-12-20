@@ -169,13 +169,14 @@ test('the passenger ride screen preserves the recovery entry after dropoff, with
   const panel = patch => all(hooks.render(() => PassengerNavigationInfoCard({ data: { ...data, ...patch }, state: {}, presentation: {}, interruption: {},
     tripActions: {} })));
   const mounted = patch => panel(patch).find(node => node.type === 'DestinationChange');
-  const tile = patch => panel(patch).find(node => node.type === 'Tile' && node.props.accessibilityLabel === 'Modifier ma destination');
+  const tile = patch => panel(patch).find(node => node.type === 'QuickAction' && node.props.option.accessibilityLabel === 'Modifier ma destination')?.props.option;
   const live = mounted({});
   assert.equal(live.props.active, true); assert.equal(live.props.booking.id, 'b'); assert.equal(live.props.bottomInset, 24);
   // One instance of the hook, owned by the panel, feeds the cards and the tile that starts a request.
   assert.equal(live.props.model.params.active, true); assert.equal(live.props.model.params.booking.id, 'b');
   assert.equal(live.props.model.params.refetchBooking, data.refetchBooking); assert.equal(live.props.model.params.refetchTrip, data.refetchTrip);
-  assert.equal(tile({}).props.onPress, destination.openPicker); assert.equal(tile({}).props.label, 'Changer de destination');
+  assert.equal(tile({}).onPress, destination.openPicker); assert.equal(tile({}).label, 'Destination');
+  assert.equal(tile({}).title, 'Changer de destination', 'its full name in the ride details');
   for (const patch of [{ isOnline: false }, { isScreenActive: false }, { offlineBooking: true }, { offlineTrip: true }]) {
     assert.equal(mounted(patch).props.active, false, 'never acts on a booking restored from the offline cache');
     assert.equal(mounted(patch).props.model.params.active, false);

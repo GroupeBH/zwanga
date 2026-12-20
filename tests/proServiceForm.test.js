@@ -25,7 +25,7 @@ test('vehicle changes retain selections, invalidate reviewed consent and remove 
 
 test('review cannot bypass vehicle validation and uncertain retries cannot change the selected tariff', async () => {
   const f = setup(async (_body, n) => { if (n === 1) throw { status: 'TIMEOUT_ERROR' }; return { id: 'case' }; });
-  f.render().change('documents', ['permis']); f.render().goTo(4); f.render().toggleConsent(); await f.render().submit();
+  f.render().change('documents', ['permis']); f.render().goTo(2); f.render().toggleConsent(); await f.render().submit();
   assert.equal(f.calls.length, 0); assert.equal(f.render().stepId, 'vehicle');
   assert.ok(f.render().errors.documentVehicleType);
   f.render().change('documentVehicleType', 'invalid'); f.render().next(); assert.equal(f.render().step, 0);
@@ -128,6 +128,41 @@ function setup(respond = async () => ({ id: 'case-test' }), service = offering, 
     setActive: value => { active = value; }, setCurrent: value => { currentCase = value; }, setOffering: value => { currentOffering = value; } };
 }
 
+test('signed supplements collect a missing vehicle and require a new document while preserving the initial lines', async () => {
+  const intake = { prices: [{code:'assurance',vehicle:'moto'}] };
+  const existing = { id:'source', editMode:'add_documents', application:{...validForm,documentVehicleType:undefined} };
+  const env = setup(undefined,{...offering,intake},existing);
+  assert.equal(env.render().stepId,'vehicle');
+  env.render().next();
+  assert.ok(env.render().errors.documentVehicleType);
+  env.render().change('documentVehicleType','moto');
+  env.render().next();
+  assert.equal(env.render().stepId,'documents');
+  env.render().next();
+  assert.match(env.render().errors.documents,/ajouter/);
+  env.render().change('documents',['assurance']);
+  assert.deepEqual(env.render().form.documents,['permis']);
+  env.render().change('documents',['permis','assurance']);
+  env.advance();
+  env.render().toggleConsent();
+  await env.render().submit();
+  assert.deepEqual(env.updates,[]);
+  assert.deepEqual(env.calls,[]);
+  env.unmount();
+});
+
+test('a legacy selection without a published tariff is identified before signing the revision', () => {
+  const intake = { prices: [{code:'assurance',vehicle:'moto'}] };
+  const env = setup(undefined,{...offering,intake},{id:'source',editMode:'full',application:validForm});
+  env.render().next();
+  env.render().next();
+  assert.equal(env.render().stepId,'documents');
+  assert.match(env.render().errors.documents,/Permis indisponible/);
+  env.render().change('documents',['assurance']);
+  env.advance();
+  env.unmount();
+});
+
 test('editing prefills the same dossier and retries the same mutation after a lost response', async () => {
   const existing = { id: 'existing', updatedAt: '2026-11-09T12:00:00.000Z', application: validForm };
   const env = setup(async (_body, count) => { if (count === 1) throw { status: 'TIMEOUT_ERROR' }; return { id: 'existing' }; }, offering, existing);
@@ -151,7 +186,10 @@ test('a dossier already financed only allows adding documents, not rewriting val
   env.render().change('fullName', 'Must not replace');
   env.render().change('documents', []);
   assert.deepEqual(env.render().form, validForm);
-  env.advance(); env.render().toggleConsent();
+  env.render().next();
+  assert.equal(env.render().stepId, 'documents');
+  assert.match(env.render().errors.documents, /ajouter/);
+  env.render().goTo(1); env.render().toggleConsent();
   await env.render().submit();
   assert.equal(env.updates.length, 0);
   env.render().change('documents', ['permis', 'assurance']);
@@ -230,7 +268,7 @@ test('the wizard validates before advancing and does not post until review and c
   assert.ok(env.render().errors.documentVehicleType);
   env.render().change('documentVehicleType', 'moto'); env.render().next();
   env.render().next(); assert.ok(env.render().errors.documents);
-  assert.equal(env.review().step, 4);
+  assert.equal(env.review().stepId, 'review');
   await env.render().submit();
   assert.equal(env.calls.length, 0);
   assert.ok(env.render().errors.consent);
@@ -247,13 +285,13 @@ test('back and review edits preserve draft values and require consent again afte
   const env = setup();
   env.review();
   env.render().toggleConsent();
-  env.render().goTo(3);
+  env.render().goTo(1);
   env.render().change('vehicleDescription', 'Véhicule test');
   assert.equal(env.render().consent, false);
   assert.deepEqual(env.render().form.documents, ['permis']);
   env.render().next();
   assert.equal(env.render().form.vehicleDescription, 'Véhicule test');
-  assert.equal(env.render().step, 4);
+  assert.equal(env.render().stepId, 'review');
   assert.equal(env.calls.length, 0);
 });
 
@@ -299,7 +337,7 @@ test('uncertain retries retain exact payload and key, even after a 429 and a cat
   env.render().change('fullName', 'Must not change');
   env.render().goTo(0);
   env.render().toggleConsent();
-  assert.equal(env.render().step, 4);
+  assert.equal(env.render().stepId, 'review');
   assert.equal(env.render().form.fullName, initial.fullName);
   assert.equal(env.render().consent, true);
   await env.render().submit();

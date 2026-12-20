@@ -76,6 +76,7 @@ test('actual backend emergency payloads route to the recipient’s trip view, ne
     ['driver_trip_interruption_passenger_confirmed', 'driver'],
     ['driver_trip_interruption_passenger_rejected', 'driver'],
     ['passenger_trip_interruption_requested', 'driver'],
+    ['passenger_trip_interruption_cancelled', 'driver'],
     ['passenger_trip_interruption_confirmed', 'passenger'],
     ['passenger_trip_interruption_rejected', 'passenger'],
   ];

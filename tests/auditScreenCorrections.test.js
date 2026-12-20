@@ -323,6 +323,7 @@ test('receipt: an old download cannot replace a detail; late account response ca
     const params = { isDownloadingRef: { current: false }, setDownloadingPaymentId: noop, selectedPayment: null,
       getPaymentDetails: () => ({ unwrap: () => flight.promise }), closeDetails: id => events.push(['close', id]), showDialog: d => events.push(['dialog', d.title]) };
     const { usePaymentReceiptDownload } = loader({ ...f.mocks, 'react-native': native,
+      'expo-modules-core': { Platform: { OS: 'ios' }, requireOptionalNativeModule: () => true },
       'expo-sharing': { isAvailableAsync: async () => true, shareAsync: async (uri, options) => events.push(['share', options.dialogTitle]) },
       'expo-file-system/legacy': { documentDirectory: '/test/', EncodingType: { Base64: 'base64' }, writeAsStringAsync: async () => events.push(['file']) },
       '../../features/payment-history/paymentReceipt': { buildPaymentPdfBase64: d => { events.push(['pdf', d.id]); return 'test'; } },

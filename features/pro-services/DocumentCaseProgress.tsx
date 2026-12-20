@@ -6,6 +6,34 @@ import { DocumentIllustration } from './DocumentIllustration';
 
 export function DocumentCaseProgress({ item, action }: { item: ProCase; action?: React.ReactNode }) {
   const progress = documentProgress(item.status);
+  if (item.status === 'cancelled' && item.currentDocumentId) {
+    progress.next = 'Vous avez un autre dossier en cours.';
+  } else if (item.status === 'cancelled' && item.canCreateNew) {
+    progress.next = item.canEdit
+      ? 'Modifiez cette demande ou créez-en une autre. La nouvelle aura sa propre référence.'
+      : 'Cette demande reste dans votre historique. Vous pouvez en créer une autre.';
+  }
+  if (item.status === 'quoted' && item.quote?.contractOffer) {
+    progress.title = item.awaitingSignatures ? 'Signature sur papier' : item.canAccept ? 'Contrat à préparer' : 'Devis à vérifier';
+    progress.next = item.awaitingSignatures ? 'Contactez Zwanga pour convenir de la signature.' :
+      item.canAccept ? 'Vérifiez le devis, puis préparez votre contrat.' : 'Contactez Zwanga pour la suite du dossier.';
+  }
+  if (item.quote?.intake) {
+    progress.stages = ['Demande', 'Signature', 'Rendez-vous', 'Démarches', 'Remise'];
+    if (item.status === 'accepted') progress.title = 'Contrat entériné';
+    if (item.status === 'quoted' && !item.awaitingSignatures) progress.title = 'Contrat à vérifier';
+    if (item.blockedByCommitment) {
+      progress.title = 'Contrat signé';
+      progress.next = 'Le rendez-vous attend la clôture et le règlement du dossier en cours.';
+    }
+    if (item.status === 'rejected') progress.next = 'Consultez la réponse de l’équipe avant toute nouvelle demande.';
+  }
+  if (item.awaitingSignatures && item.quote?.intake) {
+    const status = item.quote.intake.appointment?.state;
+    progress.title = status === 'confirmed' ? 'Rendez-vous confirmé' : status === 'proposed' ? 'Rendez-vous proposé' : status === 'reschedule' ? 'Report demandé' : 'Contrat signé';
+    progress.next = status === 'confirmed' ? 'Présentez les originaux au rendez-vous.' : status === 'proposed'
+      ? 'Confirmez le créneau ou demandez un report.' : 'Zwanga prépare votre rendez-vous.';
+  }
   return <View style={d.summary} testID="document-case-progress">
     <View style={d.statusRow}>
       <Text accessibilityRole="header" style={d.title}>{progress.title}</Text>

@@ -27,8 +27,9 @@ test('passenger copy distinguishes travel, pending confirmation and confirmed ar
   const render = patch => words(hooks.render(() => PassengerNavigationInfoCard({ data: {
     booking: { ...booking, ...patch }, trip: { status: 'ongoing' }, insets: { bottom: 0 },
   }, state: {}, presentation: {}, interruption: {}, tripActions: {} })));
-  assert.match(render({}), /En route vers votre destination/);
-  assert.doesNotMatch(render({}), /Arrivée à destination confirmée|Trajet terminé/);
+  // In transit the header title and the steps say « En route »; the panel no longer repeats it in a sentence.
+  assert.doesNotMatch(render({}), /En route vers votre destination|Arrivée à destination confirmée|Trajet terminé/);
+  assert.match(render({}), /Destination/);
   const pending = render({ droppedOffConfirmedByPassenger: true });
   assert.match(pending, /Votre arrivée est enregistrée/);
   assert.doesNotMatch(pending, /Arrivée à destination confirmée|Trajet terminé/);

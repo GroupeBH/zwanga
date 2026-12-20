@@ -82,6 +82,18 @@ test('old contracts never acquire invented line prices or a payment method and r
   }
   assert.deepEqual(f.routes, ['/support', '/support']); f.close();
 });
+test('cancelled quotes and pending contracts retain historical prices without repayment prompts', () => {
+  const f=ui(), item={...dossier(),status:'cancelled',acceptedAt:null,ledger:[]};
+  for (const signed of [false,true]) {
+    if (signed) item.quote={...item.quote,intake:{},contract:{}};
+    const tree=f.render(item);
+    assert.match(text(tree),signed ? /Contrat archivé/ : /Devis archivé/);
+    assert.match(text(tree),/Aucun paiement attendu/);
+    assert.doesNotMatch(text(tree),/Remboursement|échéances|devis à jour/);
+    assert.equal(costList(tree).prices['carte-rose'],'85 USD');
+  }
+  f.close();
+});
 test('cancelled noncontractual requests do not fetch indicative prices; processing without quote still shows an estimate', () => {
   const f = ui(), item = dossier(); item.quote = null; item.acceptedAt = null; item.status = 'submitted';
   assert.ok(nodes(f.render(item)).some(n => n.type === 'Estimate'));

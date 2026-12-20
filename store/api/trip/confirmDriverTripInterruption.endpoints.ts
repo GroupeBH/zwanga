@@ -105,19 +105,6 @@ rejectDriverTripInterruption: builder.mutation<
       query: (tripId: string) => `/trips/${tripId}/driver-location`,
       providesTags: (_result, _error, tripId: string) => [{ type: 'Trip', id: tripId }],
     }),
-// Réserver des places sur un trajet
-    bookTrip: builder.mutation<void, { tripId: string; seats: number }>({
-      query: ({ tripId, seats }: { tripId: string; seats: number }) => ({
-        url: `/trips/${tripId}/book`,
-        method: 'POST',
-        body: { seats },
-        timeout: CRITICAL_MUTATION_TIMEOUT_MS,
-      }),
-      invalidatesTags: (_result, _error, { tripId }: { tripId: string }) => [
-        { type: 'Trip', id: tripId },
-        tripListTag,
-      ],
-    }),
 setDriverEmergencyContacts: builder.mutation<
       DriverEmergencyContactsResponse,
       { tripId: string; emergencyContactIds: string[] }

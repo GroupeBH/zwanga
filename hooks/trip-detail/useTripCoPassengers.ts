@@ -3,12 +3,9 @@ import { useGetTripCoPassengersQuery } from '@/store/api/tripApi';
 import { displayReadOptions, useDisplayRefetch } from '@/hooks/useDisplayReads';
 import { getTokenSessionVersion } from '@/services/tokenSession';
 import type { Booking, Trip } from '@/types';
+import { canSeeCoPassengers } from '@/features/trip-detail/coPassengerEligibility';
 
-export function canSeeCoPassengers(trip: Trip | undefined, booking: Booking | null, userId?: string) {
-  return Boolean(userId && trip && booking && trip.driverId !== userId && !trip.tripRequestId && !trip.isPrivate &&
-    ['upcoming', 'ongoing', 'completed'].includes(trip.status) && !trip.isExpired &&
-    booking.tripId === trip.id && booking.passengerId === userId && ['accepted', 'completed'].includes(booking.status));
-}
+export { canSeeCoPassengers };
 
 export function useTripCoPassengers(trip: Trip | undefined, booking: Booking | null, active: boolean, expanded: boolean) {
   const userId = useAppSelector(state => state.auth.user?.id);

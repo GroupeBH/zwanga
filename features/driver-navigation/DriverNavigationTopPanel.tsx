@@ -3,8 +3,9 @@ import { NavigationAssistanceButtons } from '@/features/navigation/NavigationAss
 import { RideRecoveryControl } from '@/features/ride-recovery/RideRecoveryControl';
 import type { useNavigationAssistance } from '@/hooks/navigation/useNavigationAssistance';
 import type { useDriverNavigationController } from '@/hooks/driver-navigation/useDriverNavigationController';
+import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { DriverNavigationPassengersBar } from './DriverNavigationPassengersBar';
 import { DriverDropoffReceipts } from './DriverDropoffReceipts';
 import { getDriverPendingBookingLayout } from './driverPendingBookingLayout';
@@ -24,9 +25,12 @@ const EMPTY_BOOKINGS: NonNullable<Props['model']['session']['foundation']['data'
 interface Props {
   model: ReturnType<typeof useDriverNavigationController>;
   assistance: ReturnType<typeof useNavigationAssistance>;
+  /** Every passenger is dropped off and paid, and the driver chose to continue: the end of the trip is one tap away. */
+  onCompleteTrip?: () => void;
+  dockHeight?: number;
 }
 
-export function DriverNavigationTopPanel({ model, assistance }: Props) {
+export function DriverNavigationTopPanel({ model, assistance, onCompleteTrip, dockHeight }: Props) {
   const { height, fontScale } = useWindowDimensions();
   const { data, mapState, passengers } = model.session.foundation;
   const offline = data.offlineTrip || data.offlineBookings;
@@ -34,14 +38,15 @@ export function DriverNavigationTopPanel({ model, assistance }: Props) {
   const [stopOpen, setStopOpen] = useState(false);
   const hasUrgentDropoff = Boolean(passengers.activePassengerInterruptionBooking);
   const hasPendingBooking = data.isTripOngoing && !hasUrgentDropoff && Boolean(passengers.activePendingBooking);
-  const pendingLayout = getDriverPendingBookingLayout(height, data.insets.top, data.insets.bottom, fontScale);
-  const layout = getDriverNavigationLayout(height, data.insets.top, data.insets.bottom, fontScale);
+  const pendingLayout = getDriverPendingBookingLayout(height, data.insets.top, data.insets.bottom, fontScale, dockHeight);
+  const layout = getDriverNavigationLayout(height, data.insets.top, data.insets.bottom, fontScale, dockHeight);
   const nextStop = mapState.waypoints[mapState.currentWaypointIndex];
   const nextPaymentBooking = !nextStop?.completed && nextStop?.booking
     ? data.bookings?.find(booking => booking.id === nextStop.booking!.id) : undefined;
   const cashToCollect = requestCashToCollect(data.trip, data.driverId, data.bookings);
-  const panelMaxHeight = hasPendingBooking || hasUrgentDropoff || destinationChangePending || stopOpen || cashToCollect
-    ? pendingLayout.panelMaxHeight : layout.panelMaxHeight;
+  // A decision or the end of the trip gets the room it needs; ordinary driving keeps a clear band of map.
+  const panelMaxHeight = hasPendingBooking || hasUrgentDropoff || destinationChangePending || stopOpen || cashToCollect ||
+    (data.isTripOngoing && onCompleteTrip) ? pendingLayout.panelMaxHeight : layout.panelMaxHeight;
   const hidePassengerPanel = usePassengerPanelVisibility(data.tripId, nextStop, mapState.currentLocation,
     data.isTripOngoing && data.isScreenActive && !offline && !hasPendingBooking && !hasUrgentDropoff &&
     !passengers.activeDriverInterruptionRequest);
@@ -60,6 +65,9 @@ export function DriverNavigationTopPanel({ model, assistance }: Props) {
       fix={mapState.currentLocation ? { ...mapState.currentLocation.coords, recordedAt: mapState.currentLocation.timestamp, accuracy: mapState.currentLocation.coords.accuracy ?? undefined } : null}
       destination={data.tripArrivalCoordinate} />
   </View> : null;
+  const paymentNamed = hidePassengerPanel || !data.isTripOngoing;
+  const paymentNotice = nextPaymentBooking ? <RidePaymentNotice compact warningsOnly={nextStop?.type === 'pickup'}
+    booking={nextPaymentBooking} active={data.isScreenActive} offline={Boolean(offline)} /> : null;
   const urgent = data.isTripOngoing && (hasUrgentDropoff || hasPendingBooking) ? <DriverNavigationPassengersBar
     onContact={assistance.openContact} foundation={model.session.foundation}
     passengerPresentation={model.passengerPresentation} bookingActions={model.bookingActions} /> : null;
@@ -91,16 +99,28 @@ export function DriverNavigationTopPanel({ model, assistance }: Props) {
         compact contactDisabled={!assistance.enabled}
         onContact={assistance.openContact}
         foundation={model.session.foundation} passengerPresentation={model.passengerPresentation} bookingActions={model.bookingActions} />}
+      {data.isTripOngoing && onCompleteTrip && <TouchableOpacity testID="driver-finish-trip" style={styles.finish}
+        disabled={!data.isScreenActive} onPress={() => { if (data.isScreenActive) onCompleteTrip(); }}
+        accessibilityRole="button" accessibilityLabel="Terminer le trajet"
+        accessibilityHint="Confirmer la fin après la dépose et le paiement de tous les passagers."
+        accessibilityState={{ disabled: !data.isScreenActive }}>
+        <Ionicons name="checkmark-done" size={22} color={Colors.white} />
+        <Text style={styles.finishLabel}>Terminer le trajet</Text>
+      </TouchableOpacity>}
     </View>}
     {recovery}
     {!recovery && !rowContact && <View style={styles.actions}>{contactActions}</View>}
-    {!hasUrgentDropoff && !hasPendingBooking && nextPaymentBooking && <View>
-      {/* The passenger row above already names this passenger. */}
-      {(hidePassengerPanel || !data.isTripOngoing) && <Text style={styles.collectionTitle}>{nextPaymentBooking.passengerName || 'Prochain passager'}</Text>}
-      <RidePaymentNotice booking={nextPaymentBooking} active={data.isScreenActive} offline={Boolean(offline)} />
-    </View>}
-    {model.session.locationTracking?.backgroundTrackingUnavailable && data.isTripOngoing &&
-      <Text accessibilityLiveRegion="polite" style={styles.gpsWarning}>Suivi en veille à vérifier. Gardez Zwanga ouvert et vérifiez l’autorisation de localisation « Toujours ».</Text>}
+    {/* One line while driving; a payment problem keeps its full explanation. The fare is settled at the dropoff:
+        on the way to a pickup, only a payment problem is shown (and no empty space is left when there is none). */}
+    {!hasUrgentDropoff && !hasPendingBooking && nextPaymentBooking && (paymentNamed ? <View>
+      {/* Without the passenger row, the reminder says whose payment it is. */}
+      <Text style={styles.collectionTitle}>{nextPaymentBooking.passengerName || 'Prochain passager'}</Text>
+      {paymentNotice}
+    </View> : paymentNotice)}
+    {data.isTripOngoing && (model.session.locationTracking?.gpsSignalLost ?
+      <Text accessibilityLiveRegion="polite" style={styles.gpsWarning}>Signal GPS en attente</Text> :
+      model.session.locationTracking?.backgroundTrackingUnavailable &&
+      <Text accessibilityLiveRegion="polite" style={styles.gpsWarning}>Suivi en veille à vérifier. Gardez Zwanga ouvert et vérifiez l’autorisation de localisation « Toujours ».</Text>)}
     {data.trip?.tripRequestId && <TripDriverWithdrawal trip={data.trip} bookings={data.bookings}
       active={data.isScreenActive && !offline && !data.isRestartingTrip && !data.isPausingTrip &&
         !data.isCancellingPickupBypassBooking && !data.isRequestingDriverInterruption && !data.isCancellingDriverInterruption}
@@ -121,5 +141,9 @@ const styles = StyleSheet.create({
   confirmation: { flexShrink: 0, minWidth: 130 },
   details: { gap: 6, paddingBottom: 2 },
   gpsWarning: { color: Colors.dangerDark, fontSize: 12, lineHeight: 17 },
+  // Same action orange as the boarding and arrival confirmations (white label above 4.5:1).
+  finish: { minHeight: 52, borderRadius: 16, backgroundColor: '#D1430F', flexDirection: 'row', alignItems: 'center',
+    justifyContent: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 10 },
+  finishLabel: { color: Colors.white, fontSize: 16, lineHeight: 21, fontWeight: '700', flexShrink: 1, textAlign: 'center' },
   collectionTitle: { color: Colors.gray[800], fontSize: 13, fontWeight: '700' },
 });

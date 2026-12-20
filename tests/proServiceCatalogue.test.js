@@ -106,6 +106,7 @@ test('pausing new document applications never hides existing tracking', () => {
 
 test('dashboard preserves tab space and retry, moves cases to a dedicated history entry', () => {
   const hooks = hookHarness();
+  const routes = [];
   let reloads = 0;
   const queries = {
     catalogue: { isError: true, error: { data: { message: 'Connexion indisponible' } }, refetch() { reloads++; } },
@@ -116,7 +117,7 @@ test('dashboard preserves tab space and retry, moves cases to a dedicated histor
     '@/store/hooks': { useAppSelector: fn => fn({ zwangaApi: { config: { online: true } } }) },
     '@/store/selectors': { selectUser: () => ({ id: 'fixture-driver', isDriver: true }) },
     '@/store/api/assetCreditApi': { useGetAssetCreditsQuery: () => ({ currentData: { items: [] }, refetch() {} }), useGetAssetCreditQuery: () => ({}) },
-    'expo-router': { router: {push() {}} },
+    'expo-router': { router: {push(path) { routes.push(path); }} },
     react: hooks.react, 'react-native': native, '@expo/vector-icons': { Ionicons: 'Icon' },
     '@/hooks/useAppIsActive': { useScreenIsActive: () => true },
     '@/features/pro-services/ServiceLayout': { ServiceLayout: 'Layout', ServiceButton: 'Action', s: {} },
@@ -140,6 +141,15 @@ test('dashboard preserves tab space and retry, moves cases to a dedicated histor
   tree.find(node => node.props?.title === 'Recharger les services').props.onPress();
   assert.equal(reloads, 1);
   assert.equal(tree.filter(node => typeof node.type === 'function' && node.type.name === 'ServicesDashboard').length, 1);
+  queries.current.currentData={ request:null, cancelledRequest:{id:'cancelled'} };
+  const dashboard=()=>nodes(hooks.render(()=>ServicesScreen({embedded:true}))).find(n=>n.type===main.type).props;
+  assert.equal(dashboard().documentStatus,'Demande annulée');
+  assert.equal(dashboard().documentCancelled,true);
+  dashboard().onDocuments();
+  queries.current.currentData.request={id:'active',status:'submitted'};
+  assert.equal(dashboard().documentCancelled,false);
+  dashboard().onDocuments();
+  assert.deepEqual(routes,['/services/cancelled','/services/active']);
   hooks.unmount();
 });
 

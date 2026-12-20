@@ -92,7 +92,6 @@ export const {
   useRequestDriverOnboardingMutation,
   useActivateDriverMutation,
   useDeleteAccountMutation,
-  useGetUserByIdQuery,
   useGetPublicUserInfoQuery,
   useUploadKycMutation,
   useGetKycStatusQuery,

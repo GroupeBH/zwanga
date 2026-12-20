@@ -76,7 +76,7 @@ export function AuthWelcome() {
           <Ionicons name={showLocationDetail ? 'chevron-up' : 'chevron-down'} size={14} color={c.muted} />
         </TouchableOpacity>
         {showLocationDetail && <Text style={styles.locationDetail} accessibilityLiveRegion="polite">
-          Avec votre autorisation, Zwanga utilise votre position pendant un trajet, même en arrière-plan. Pour les conducteurs disponibles, elle sert aussi à recevoir les commandes proches, même en veille. Vous pouvez accepter ou refuser l’autorisation et désactiver le suivi en veille dans votre profil.
+          Avec votre autorisation, Zwanga utilise votre position pendant un trajet, même en arrière-plan. Pour les conducteurs disponibles, elle sert aussi à recevoir les commandes proches, même en veille. Vous pouvez accepter ou refuser l’autorisation et désactiver le suivi en veille dans votre profil. Si un agent terrain vous a parrainé, il peut voir votre position approximative dans sa zone de 5 km pendant deux minutes après chaque envoi.
         </Text>}
         <View style={styles.actions}>
           {error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}

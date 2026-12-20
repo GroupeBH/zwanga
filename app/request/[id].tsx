@@ -13,6 +13,7 @@ import LocationPickerModal from '@/components/LocationPickerModal';
 import { Colors } from '@/constants/styles';
 import { formatDateWithRelativeLabel } from '@/utils/dateHelpers';
 import { getApiErrorMessage } from '@/utils/errorHelpers';
+import { requestReadIssue } from '@/features/trip-request/requestReadIssue';
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, Text, TouchableOpacity, View } from 'react-native';
@@ -33,7 +34,8 @@ import { RequestConfirmedScreen } from '@/features/request-detail/RequestConfirm
 export default function TripRequestDetailsScreen() {
   const model = useRequestDetailController();
   const readsEnabled = useDisplayReadsEnabled(model.isScreenActive);
-  const requestOpen = Boolean(model.tripRequest && isRequestUnassigned(model.tripRequest));
+  const issue = model.isDriverAccount && !model.isOwner ? requestReadIssue(model.error) : undefined;
+  const requestOpen = Boolean(!issue && model.tripRequest && isRequestUnassigned(model.tripRequest));
   const { currentData: sharedContext } = useSharedTripContextQuery(model.tripRequest?.id ?? '',
     displayReadOptions(readsEnabled && requestOpen && model.isDriverAccount && !model.isOwner, 15_000));
   const sharing = sharedContext?.hasOngoingTrip === true;
@@ -61,7 +63,7 @@ export default function TripRequestDetailsScreen() {
   }
 
   if ((model.isError || model.error) && !cachedSearchUsable) {
-    const errorMessage = getApiErrorMessage(
+    const errorMessage = issue?.message ?? getApiErrorMessage(
       model.error,
       'Impossible de charger la commande pour le moment. Réessayez dans un instant.',
     );
@@ -75,21 +77,23 @@ export default function TripRequestDetailsScreen() {
           <View style={styles.headerSpacer} />
         </View>
         <View style={styles.emptyContainer}>
-          <Ionicons name="alert-circle-outline" size={64} color={Colors.danger} />
-          <Text style={styles.emptyTitle}>Erreur</Text>
-          <Text style={styles.emptyText}>{errorMessage}</Text>
-          {assignedTripId && (
+          <Ionicons name={issue ? 'information-circle-outline' : 'alert-circle-outline'} size={64}
+            color={issue ? Colors.primary : Colors.danger} />
+          <Text style={styles.emptyTitle}>{issue ? 'Commande indisponible' : 'Erreur'}</Text>
+          <Text accessibilityLiveRegion="polite" style={styles.emptyText}>{errorMessage}</Text>
+          {!issue && assignedTripId && (
             <TouchableOpacity style={styles.retryButton} onPress={() => model.handleViewTrip(assignedTripId)}>
               <Ionicons name="navigate-outline" size={20} color={Colors.white} />
               <Text style={styles.retryButtonText}>Voir mon trajet</Text>
             </TouchableOpacity>
           )}
           <TouchableOpacity
+            accessibilityRole="button"
             style={styles.retryButton}
-            onPress={() => model.refetch()}
+            onPress={issue?.retry === false ? model.goHome : () => model.refetch()}
           >
-            <Ionicons name="refresh" size={20} color={Colors.white} />
-            <Text style={styles.retryButtonText}>Réessayer</Text>
+            <Ionicons name={issue?.retry === false ? 'home-outline' : 'refresh'} size={20} color={Colors.white} />
+            <Text style={styles.retryButtonText}>{issue?.retry === false ? 'Retour à l’accueil' : 'Réessayer'}</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>

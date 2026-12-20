@@ -1,12 +1,11 @@
 import { FETCH_TIMEOUT_MS } from './passengerTrackingPolicy';
 import { getRtkErrorStatus } from './passengerTrackingErrors';
 import { handle401Error } from '@/services/tokenRefresh';
-import { store } from '@/store';
-import { bookingApi } from '@/store/api/bookingApi';
-import { tripApi } from '@/store/api/tripApi';
+import { driverRequests, passengerRequests } from './rideRequests';
 
 export const getBookingSnapshot = async (bookingId: string, timeoutMs = FETCH_TIMEOUT_MS, retryAuth = true) => {
   const dispatchRequest = async () => {
+    const { store, bookingApi } = passengerRequests();
     const request = store.dispatch(
       bookingApi.endpoints.getBookingById.initiate(bookingId, {
         forceRefetch: true,
@@ -33,6 +32,7 @@ export const getBookingSnapshot = async (bookingId: string, timeoutMs = FETCH_TI
 
 export const getTripSnapshot = async (tripId: string, timeoutMs = FETCH_TIMEOUT_MS, retryAuth = true) => {
   const dispatchRequest = async () => {
+    const { store, tripApi } = driverRequests();
     const request = store.dispatch(
       tripApi.endpoints.getTripById.initiate(tripId, {
         forceRefetch: true,

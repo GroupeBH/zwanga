@@ -73,12 +73,12 @@ export const isFreshLocationObject = (
     return false;
   }
 
-  if (!normalizeTripMapCoordinate(location.coords.latitude, location.coords.longitude)) {
+  if (!location.coords || !normalizeTripMapCoordinate(location.coords.latitude, location.coords.longitude)) {
     return false;
   }
 
   const timestamp = Number(location.timestamp);
-  return Number.isFinite(timestamp) && Date.now() - timestamp <= maxAgeMs;
+  return isFreshLocationTimestamp(timestamp, Date.now(), maxAgeMs);
 };
 
 export const normalizeDriverLocationObject = (
@@ -119,7 +119,7 @@ export const isFreshLivePassengerLocation = (
   }
 
   const timestamp = new Date(location.updatedAt).getTime();
-  return Number.isFinite(timestamp) && Date.now() - timestamp <= maxAgeMs;
+  return isFreshLocationTimestamp(timestamp, Date.now(), maxAgeMs);
 };
 
 export const hasFreshBookingPassengerLocation = (booking: Booking) => {

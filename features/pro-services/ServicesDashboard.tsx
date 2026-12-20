@@ -7,6 +7,7 @@ import { creditDashboard, creditNextInstallment, serviceMatches } from './servic
 import { dashboardStyles as d } from './ServicesDashboard.styles';
 
 type Props = {
+  documentCancelled?: boolean;
   driver: boolean; stacked?: boolean; documentStatus?: string; documentAction: string; documentsEnabled: boolean;
   credits: AssetCredit[]; creditDetail?: AssetCredit; creditsReady: boolean;
   enabled: boolean; search: string; onDocuments: () => void; onCredits: () => void;
@@ -55,7 +56,7 @@ export function ServicesDashboard(p: Props) {
     {!p.search && p.documentStatus && !focus && <View style={d.hero} testID="services-document-tracking">
       <Text style={d.eyebrow}>Ma demande de documents</Text>
       <Text style={d.heroTitle}>{p.documentStatus}</Text>
-      {button('Suivre ma demande', p.onDocuments, p.documentsEnabled)}
+      {button(p.documentCancelled ? 'Voir mes options' : 'Suivre ma demande', p.onDocuments, p.documentsEnabled)}
     </View>}
     {!p.search && newDriver && <View style={d.hero} testID="services-onboarding">
       <Text style={d.eyebrow}>Première étape</Text><Text style={d.heroTitle}>Préparez votre dossier conducteur</Text>

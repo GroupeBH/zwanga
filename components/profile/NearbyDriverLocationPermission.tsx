@@ -52,7 +52,7 @@ export function NearbyDriverLocationPermission({ available }: { available: boole
       {deliveryMessage ? <Text accessibilityLiveRegion="polite" style={styles.status}>{deliveryMessage}</Text> : null}
     </> : flow.loaded && !flow.loadError ? <>
       {!flow.enabled && <Text style={styles.status}>Vous avez désactivé le partage hors trajet.</Text>}
-      <Text style={styles.copy}>Hors trajet, Zwanga collecte et envoie votre position au serveur environ toutes les 3 minutes pour trouver les commandes proches, même quand l’écran est éteint ou dans une autre application. Le téléphone peut retarder ces envois.</Text>
+      <Text style={styles.copy}>Hors trajet, Zwanga collecte et envoie votre position au serveur environ toutes les 3 minutes pour trouver les commandes proches, même quand l’écran est éteint ou dans une autre application. Le téléphone peut retarder ces envois. Si un agent terrain vous a parrainé, il peut voir votre position approximative dans sa zone de 5 km pendant deux minutes après chaque envoi.</Text>
       <BackgroundLocationConsent checked={flow.consent} disabled={flow.busy || !available}
         onChange={flow.setConsent} />
       <Text style={styles.copy}>{flow.permission
@@ -85,7 +85,7 @@ export function NearbyDriverLocationPermission({ available }: { available: boole
         style={styles.optOut} onPress={() => setShowUsage(value => !value)}>
         <Text style={styles.usageText}>{showUsage ? 'Masquer les détails' : 'Utilisation de ma position'}</Text>
       </TouchableOpacity>
-      {showUsage && <Text style={styles.copy}>Hors trajet, Zwanga collecte et envoie votre position au serveur environ toutes les 3 minutes pour trouver les commandes proches, même en veille. Le téléphone peut retarder ces envois. Désactiver ce partage ne coupe pas le suivi d’un trajet en cours.</Text>}
+      {showUsage && <Text style={styles.copy}>Hors trajet, Zwanga collecte et envoie votre position au serveur environ toutes les 3 minutes pour trouver les commandes proches, même en veille. Le téléphone peut retarder ces envois. Désactiver ce partage ne coupe pas le suivi d’un trajet en cours. Si un agent terrain vous a parrainé, il peut voir votre position approximative dans sa zone de 5 km pendant deux minutes après chaque envoi.</Text>}
     </> : <Text style={styles.footnote}>Facultatif et modifiable à tout moment. L’application reste accessible sans cette autorisation.</Text>}
     {flow.message ? <Text accessibilityLiveRegion="polite" style={styles.copy}>{flow.message}</Text> : null}
   </View>;

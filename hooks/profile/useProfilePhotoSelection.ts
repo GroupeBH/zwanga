@@ -1,7 +1,7 @@
 import { useDialog } from '@/components/ui/DialogProvider';
 import { ProfilePhotoCameraCapture } from '@/components/profile/ProfilePhotoCameraCapture';
 import type { DialogOptions } from '@/features/dialogs/dialogTypes';
-import { claimProfileImageUri, releaseProfileImageUri, type ProfilePhotoSelection, type ProfilePhotoSource } from '@/features/profile/profilePhotoRecovery';
+import { claimProfileImageUri, launchProfileGallery, releaseProfileImageUri, type ProfilePhotoSelection, type ProfilePhotoSource, type ProfilePickerScope } from '@/features/profile/profilePhotoRecovery';
 import { prepareProfilePhoto } from '@/utils/profilePhoto';
 import { useIsFocused } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
@@ -11,7 +11,7 @@ import { ActivityIndicator } from 'react-native';
 type SelectionFlow = { cancelled: boolean; dialog: boolean; finishWait?: () => void };
 
 /** Shared local selection only: signup must never call an authenticated profile endpoint. */
-export function useProfilePhotoSelection({ enabled = true }: { enabled?: boolean } = {}) {
+export function useProfilePhotoSelection({ enabled = true, scope = 'profile' }: { enabled?: boolean; scope?: ProfilePickerScope } = {}) {
   const { showDialog, hideDialog } = useDialog();
   const focused = useIsFocused();
   const allowed = useRef(enabled && focused);
@@ -87,9 +87,8 @@ export function useProfilePhotoSelection({ enabled = true }: { enabled?: boolean
                 message: 'Autorisez les photos dans les réglages du téléphone, ou utilisez la caméra dans Zwanga.' });
               return null;
             }
-            const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', allowsEditing: false,
-              quality: 0.65, base64: false, exif: false });
-            if (!result.canceled) uri = result.assets?.[0]?.uri ?? null;
+            const result = await launchProfileGallery(scope);
+            if (result && !result.canceled) uri = result.assets?.[0]?.uri ?? null;
           }
           if (!uri || !valid()) return null;
           selection = { uri, source };
@@ -137,7 +136,7 @@ export function useProfilePhotoSelection({ enabled = true }: { enabled?: boolean
         if (mounted.current) setIsSelecting(false);
       }
     }
-  }, [hideDialog, showDialog]);
+  }, [hideDialog, showDialog, scope]);
 
   return { choosePhoto, isSelecting };
 }

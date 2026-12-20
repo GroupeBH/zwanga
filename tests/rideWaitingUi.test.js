@@ -45,26 +45,47 @@ test('the stop is requested in two steps: the conditions and the price rule are 
   assert.equal(f.status(), null, 'nothing open: no empty card above the actions');
   assert.equal(f.actions(), null, 'the request starts from the action tile of the ride panel: nothing is laid out here before');
   assert.deepEqual(f.calls, []);
-  assert.equal(button(tree, 'Envoyer la demande'), undefined, 'nothing can be sent before the conditions are displayed');
+  assert.equal(button(tree, 'Demander l’arrêt'), undefined, 'nothing can be sent before the conditions are displayed');
 
   f.hook.confirming = true; tree = f.render();
-  assert.match(plain(tree), /5 minutes gratuites, puis 100 FC par minute ajoutés à votre prix \(au plus 5 500 FC\)/);
-  assert.match(plain(tree), /Le compteur démarre quand le conducteur démarre l’arrêt/);
-  button(tree, 'Envoyer la demande').props.onPress();
+  assert.match(plain(tree), /5 min gratuites, puis 100 FC\/min · max. 5 500 FC/);
+  assert.match(plain(tree), /Le conducteur lance le compteur à l’arrêt/);
+  assert.equal(button(tree, f.notes[0]), undefined);
+  button(tree, 'Demander l’arrêt').props.onPress();
   assert.deepEqual(f.calls.at(-1), ['confirmRequest', undefined], 'the reason is optional');
-  all(tree).find(node => node.type === 'Button' && plain(node).trim() === f.notes[0]).props.onPress();
+  button(tree, 'Ajouter un motif (facultatif)').props.onPress();
+  button(f.render(), f.notes[0]).props.onPress();
   tree = f.render();
-  assert.equal(all(tree).find(node => node.type === 'Button' && plain(node).trim() === f.notes[0]).props.accessibilityState.checked, true);
-  button(tree, 'Envoyer la demande').props.onPress();
+  assert.equal(button(tree, 'Motif · ' + f.notes[0]).props.accessibilityState.expanded, false);
+  button(tree, 'Demander l’arrêt').props.onPress();
   assert.deepEqual(f.calls.at(-1), ['confirmRequest', f.notes[0]]);
+  button(tree, 'Motif · ' + f.notes[0]).props.onPress();
+  assert.equal(button(f.render(), f.notes[0]).props.accessibilityState.checked, true);
+  button(f.render(), f.notes[0]).props.onPress();
+  assert.ok(button(f.render(), 'Ajouter un motif (facultatif)'));
   button(tree, 'Retour').props.onPress();
   assert.deepEqual(f.calls.at(-1), ['closeRequest']);
 
   f.hook.busy = 'request'; tree = f.render();
   assert.equal(button(tree, 'Envoyer la demande d’arrêt au conducteur').props.disabled, true);
   f.hook.busy = null; f.hook.canRequest = false; tree = f.render();
-  assert.equal(button(tree, 'Envoyer la demande'), undefined, 'hidden when the server would refuse it');
+  assert.equal(button(tree, 'Demander l’arrêt'), undefined, 'hidden when the server would refuse it');
   assert.equal(f.actions(), null, 'no empty block among the actions');
+});
+
+test('compact stop shows server terms, including zero fees, and clears an old reason on reopening', () => {
+  const f = passengerFixture();
+  f.hook.confirming = true;
+  f.hook.waiting = waiting({ terms: { freeMinutes: 0, ratePerMinute: 250, maxBillableMinutes: 8 } });
+  assert.match(plain(f.render()), /250 FC\/min · max. 2 000 FC/);
+  button(f.render(), 'Ajouter un motif (facultatif)').props.onPress();
+  button(f.render(), f.notes[1]).props.onPress();
+  f.hook.confirming = false; f.render();
+  f.hook.confirming = true;
+  f.hook.waiting = waiting({ terms: { ...TERMS, maxBillableMinutes: 0 } });
+  assert.match(plain(f.render()), /Sans frais d’attente/);
+  button(f.render(), 'Demander l’arrêt').props.onPress();
+  assert.deepEqual(f.calls, [['confirmRequest', undefined]]);
 });
 
 test('the passenger sees the request waiting, then the running stop with its timer, fee and the way back', () => {

@@ -17,7 +17,7 @@ export function DocumentCaseOverview({ item, canAct, onEdit }: {
       <Ionicons name="create-outline" size={17} color="#B33D10" />
       <Text style={v.editText}>{item.editMode === 'renewal' ? 'Renouveler' : item.editMode === 'add_documents' ? 'Ajouter' : item.status === 'needs_info' ? 'Compléter' : 'Modifier'}</Text>
     </TouchableOpacity>} />
-    {!!item.customerMessage && <View style={v.message}>
+    {!!item.customerMessage && !(item.status === 'cancelled' && item.customerMessage === 'Annulée par le demandeur.') && <View style={v.message}>
       <Text style={v.caption}>Message de l’équipe</Text>
       <Text selectable style={v.body}>{item.customerMessage}</Text>
     </View>}

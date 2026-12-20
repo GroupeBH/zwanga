@@ -1,3 +1,4 @@
+import { sharingModule } from '@/utils/expoCapabilities';
 import { normalizeDriverQrLink } from '@/features/driver-qr/driverQrModel';
 import { referralQrPng, type ReferralQrSvg } from './shareReferralQr';
 
@@ -6,7 +7,7 @@ export async function shareDriverQr(svg: ReferralQrSvg, value: string, isCurrent
   const link = normalizeDriverQrLink(value);
   if (!link) throw new Error('Invalid driver URL');
   const [FileSystem, Sharing, Crypto] = await Promise.all([
-    import('expo-file-system/legacy'), import('expo-sharing'), import('expo-crypto'),
+    import('expo-file-system/legacy'), sharingModule(), import('expo-crypto'),
   ]);
   if (!isCurrent()) return false;
   if (!FileSystem.cacheDirectory || !(await Sharing.isAvailableAsync())) throw new Error('Sharing unavailable');

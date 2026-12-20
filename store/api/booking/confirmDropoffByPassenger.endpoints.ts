@@ -68,16 +68,16 @@ requestPassengerTripInterruption: builder.mutation<
         myTripsListTag,
       ],
     }),
-cancelPassengerTripInterruption: builder.mutation<Booking, string>({
-      query: (bookingId: string) => ({
-        url: `/bookings/${bookingId}/interruption-request/cancel`,
+cancelPassengerTripInterruption: builder.mutation<Booking, string | { bookingId: string; requestId: string }>({
+      query: (arg) => ({
+        url: `/bookings/${typeof arg === 'string' ? arg : arg.bookingId}/interruption-request/cancel`,
         method: 'PUT',
-        body: {},
+        body: typeof arg === 'string' ? {} : { requestId: arg.requestId },
         timeout: CRITICAL_MUTATION_TIMEOUT_MS,
       }),
       transformResponse: (response: ServerBooking) => mapServerBookingToClient(response),
-      invalidatesTags: (result, _error, bookingId) => [
-        { type: 'Booking', id: result?.id ?? bookingId },
+      invalidatesTags: (result, _error, arg) => [
+        { type: 'Booking', id: result?.id ?? (typeof arg === 'string' ? arg : arg.bookingId) },
         ...(result?.tripId ? [{ type: 'Trip' as const, id: result.tripId }] : []),
         bookingListTag,
         tripListTag,

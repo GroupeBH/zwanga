@@ -56,7 +56,9 @@ export function PublicMemberContent({ id, viewerId, session }: { id: string; vie
         </View>
         <View style={s.facts}>
           <Ionicons name="star-outline" size={22} color={c.orange} />
-          <Text style={s.fact}>{profile.totalRatings > 0 && profile.averageRating != null ? `${profile.averageRating.toFixed(1)} / 5 · ${profile.totalRatings} avis` : 'Pas encore d’avis'}</Text>
+          <Text style={s.fact}>{profile.totalRatings > 0 && typeof profile.averageRating === 'number' &&
+            profile.averageRating >= 0 && profile.averageRating <= 5
+            ? `${profile.averageRating.toFixed(1)} / 5 · ${profile.totalRatings} avis` : 'Pas encore d’avis'}</Text>
         </View>
         <View style={s.facts}><Ionicons name="car-outline" size={22} color={c.ink} /><Text style={s.fact}>{profile.passengerBookings} réservation{profile.passengerBookings > 1 ? 's' : ''} comme passager</Text></View>
         {profile.isPhoneVerified && <View style={s.facts}><Ionicons name="shield-checkmark-outline" size={22} color={c.ink} /><Text style={s.fact}>Téléphone vérifié</Text></View>}
