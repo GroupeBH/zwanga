@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loader } = require('./helpers/loadTypeScript.cjs');
-const { driverScheduleConflictDialog } = loader()('features/request-detail/scheduleConflict.ts');
+const { driverScheduleConflictDialog, schedulePreview } = loader()('features/request-detail/scheduleConflict.ts');
 const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const conflict = { kind: 'trip', id: id(2), driverId: id(1), departure: 'Départ de test',
   arrival: 'Arrivée de test', departureDate: '2099-01-02T14:00:00Z', status: 'upcoming' };
@@ -34,6 +34,22 @@ test('missing, malformed and foreign details fall back safely without disclosing
     assert.doesNotMatch(dialog.message, /Départ de test/);
     dialog.actions[0].onPress(); assert.deepEqual(routes, ['/(tabs)/trips']);
   }
+});
+
+test('driver previews validate ownership and only offer schedule editing for planned trips', () => {
+  for (const value of [null, { ...conflict, id: id(4) }, { ...conflict, status: 'cancelled' },
+      { ...conflict, id: 'bad' }, { ...conflict, departureDate: '?' }, { ...conflict, driverId: id(9) }])
+    assert.equal(schedulePreview(value, id(1), id(4)), undefined);
+  const review = schedulePreview(conflict, id(1), id(4));
+  assert.match(review.time, /2099/);
+  assert.equal(review.edit.params.openEdit, '1');
+  assert.equal(review.manage.params.replyAsDriverId, id(1));
+  for (const status of ['driver_selected', 'preparing']) {
+    const pending = schedulePreview({ ...conflict, kind: 'request', status }, id(1), id(4));
+    assert.equal(pending.edit, undefined);
+    assert.equal(pending.manage.pathname, '/request-details/[id]');
+  }
+  assert.equal(schedulePreview({ ...conflict, status: 'ongoing' }, id(1), id(4)).edit, undefined);
 });
 
 test('unrelated failures are not turned into schedule conflicts', () => {

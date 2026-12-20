@@ -1,6 +1,7 @@
-import type { TripPaymentMode, TripRequestVehicleType, UserGender } from '@/types';
+import type { TripRequest, TripPaymentMode, TripRequestVehicleType, UserGender } from '@/types';
 
 export type ServerTripRequest = {
+  driverScheduleConflict?: TripRequest['driverScheduleConflict'];
   responseWindow?: { phase: 'driver' | 'passenger' | 'accepting'; expiresAt: string; serverNow: string };
   targetDriverId?: string | null;
   targetDriverName?: string | null;

@@ -31,6 +31,7 @@ interface Params {
   editRequiresPassengerKyc: boolean;
   updateTripMutation: ReturnType<typeof useUpdateTripMutation>[0];
   closeEditModal: () => void;
+  returnToRequest?: () => void;
   refetchTrip: ReturnType<typeof useGetTripByIdQuery>['refetch'];
 }
 
@@ -56,6 +57,7 @@ export function useTripDetailEditSubmission({
   updateTripMutation,
   closeEditModal,
   refetchTrip,
+  returnToRequest,
 }: Params) {
   const [reprogramTrip] = useReprogramTripMutation();
   const router = useRouter();
@@ -243,6 +245,11 @@ export function useTripDetailEditSubmission({
         id: trip.id,
         updates,
       }).unwrap();
+      if (returnToRequest) {
+        closeEditModal();
+        returnToRequest();
+        return;
+      }
       showDialog({ variant: 'success', title: 'Succès', message: 'Le trajet a été mis à jour.' });
       closeEditModal();
       refetchTrip();

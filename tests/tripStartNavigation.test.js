@@ -133,6 +133,30 @@ test('refusal failure keeps the current request available to retry, with no fals
   assert.deepEqual(app.routes, ['/(tabs)']);
 });
 
+for (const action of ['edit', 'manage']) test(`schedule preview ${action} is scoped to this request and never commits a decision`, t => {
+  const app = fixture(t);
+  const id = '00000000-0000-4000-8000-000000000001', tripId = '00000000-0000-4000-8000-000000000002';
+  app.props.id = id;
+  app.props.userId = 'driver';
+  app.props.tripRequest = { ...request, id, passengerId: 'passenger', driverScheduleConflict: {
+    kind: 'trip', id: tripId, driverId: 'driver', departure: 'Gombe', arrival: 'Lemba',
+    status: 'upcoming', departureDate: '2099-01-01T10:00:00Z',
+  } };
+  const preview = app.render();
+  assert.equal(preview.scheduleConflict.route, 'Gombe → Lemba');
+  preview.openScheduleConflict(action);
+  preview.openScheduleConflict(action);
+  assert.equal(app.routes.length, 1);
+  assert.deepEqual(app.routes[0].params, { id: tripId, replyToRequestId: id, replyAsDriverId: 'driver',
+    ...(action === 'edit' ? { openEdit: '1' } : { section: 'cancel' }) });
+  app.state.active = false; app.render();
+  app.state.active = true; app.props.tripRequest = { ...request, id, passengerId: 'passenger' };
+  assert.equal(app.render().scheduleConflict, undefined);
+  preview.openScheduleConflict(action);
+  assert.equal(app.routes.length, 1);
+  assert.deepEqual(app.calls, []);
+});
+
 test('inline acceptance stays on the confirmed request, without a second modal or an automatic departure', async t => {
   const app = fixture(t); app.props.refetch = () => { app.state.refreshes++; return Promise.resolve({}); };
   await app.render().handleDirectAcceptTripRequest(false, true);

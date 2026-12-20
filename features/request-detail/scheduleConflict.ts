@@ -11,6 +11,38 @@ const label = (value: unknown) => {
   return text.length > 96 ? `${text.slice(0, 95)}…` : text;
 };
 
+function ownConflict(value: unknown, userId: string | undefined) {
+  const conflict = record(value);
+  if (!userId || conflict?.driverId !== userId || !isInvitationId(conflict.id) ||
+      (conflict.kind !== 'trip' && conflict.kind !== 'request') ||
+      typeof conflict.departureDate !== 'string' || !Number.isFinite(Date.parse(conflict.departureDate))) return;
+  return { id: conflict.id, kind: conflict.kind, status: conflict.status, departureDate: conflict.departureDate,
+    departure: label(conflict.departure) || 'Départ non renseigné', arrival: label(conflict.arrival) || 'Arrivée non renseignée' };
+}
+
+/** A preview may navigate to management. It must never perform a mutation. */
+export function schedulePreview(value: unknown, userId: string | undefined, requestId: string | undefined) {
+  const conflict = ownConflict(value, userId);
+  if (!conflict || !userId || !isInvitationId(requestId) || conflict.id === requestId) return;
+  const params = { id: conflict.id, replyToRequestId: requestId, replyAsDriverId: userId };
+  const time = formatDateWithRelativeLabel(conflict.departureDate, true);
+  const route = `${conflict.departure} → ${conflict.arrival}`;
+  if (conflict.kind === 'trip' && conflict.status === 'upcoming') {
+    const pathname = '/trip/manage/[id]' as const;
+    return { route, time, title: 'Trajet déjà prévu',
+      manage: { pathname, params: { ...params, section: 'cancel' } } satisfies Href,
+      edit: { pathname, params: { ...params, openEdit: '1' } } satisfies Href };
+  }
+  if (conflict.kind === 'request' && (conflict.status === 'preparing' || conflict.status === 'driver_selected')) {
+    return { route, time, title: conflict.status === 'preparing' ? 'Prise en charge en préparation' : 'Prise en charge prévue',
+      manage: { pathname: '/request-details/[id]', params } satisfies Href };
+  }
+  if (conflict.kind === 'trip' && conflict.status === 'ongoing') {
+    return { route, time, title: 'Trajet en cours', ongoing: true,
+      manage: { pathname: '/trip/manage/[id]', params } satisfies Href };
+  }
+}
+
 /** Use the rejected operation's server result, never guess a conflict from stale lists. */
 export function driverScheduleConflictDialog(
   error: unknown, userId: string | undefined, open: (href: Href) => void,
@@ -20,14 +52,10 @@ export function driverScheduleConflictDialog(
   const body = [data, record(data?.error), record(root?.error), root].find(value =>
     value?.code === 'DRIVER_SCHEDULE_CONFLICT' || value?.code === 'SHARED_TRIP_OFFER_REQUIRED');
   if (!body) return null;
-  const conflict = record(body.conflict);
-  const own = Boolean(userId && conflict?.driverId === userId);
-  const valid = own && isInvitationId(conflict?.id) &&
-    (conflict?.kind === 'trip' || conflict?.kind === 'request') &&
-    typeof conflict.departureDate === 'string' && Number.isFinite(Date.parse(conflict.departureDate));
-  const ongoing = valid && conflict?.status === 'ongoing';
-  const description = valid
-    ? `${ongoing ? 'En cours' : conflict?.status === 'preparing' ? 'Prise en charge en préparation' : 'Déjà prévu'} · ${formatDateWithRelativeLabel(conflict!.departureDate as string, true)}\n\nDépart : ${label(conflict!.departure) || 'Lieu non renseigné'}\nArrivée : ${label(conflict!.arrival) || 'Lieu non renseigné'}`
+  const conflict = ownConflict(body.conflict, userId);
+  const ongoing = conflict?.status === 'ongoing';
+  const description = conflict
+    ? `${ongoing ? 'En cours' : conflict.status === 'preparing' ? 'Prise en charge en préparation' : 'Déjà prévu'} · ${formatDateWithRelativeLabel(conflict.departureDate, true)}\n\nDépart : ${conflict.departure}\nArrivée : ${conflict.arrival}`
     : 'Une autre course vous empêche d’accepter cette commande. Retrouvez-la dans « Mes trajets ».';
   const explanation = body.code === 'SHARED_TRIP_OFFER_REQUIRED'
     ? 'Un partage nécessite l’accord du passager. Sinon, gérez d’abord la course en cours.'
@@ -35,9 +63,9 @@ export function driverScheduleConflictDialog(
       : 'Horaires incompatibles, temps d’approche compris. Modifiez ou annulez la course existante avant de réessayer.';
   const reply = response && isInvitationId(response.requestId) && response.requestId !== conflict?.id && userId
     ? { replyToRequestId: response.requestId, replyAsDriverId: userId } : {};
-  const target: Href = !valid ? '/(tabs)/trips' : conflict?.kind === 'request'
-    ? { pathname: '/request-details/[id]', params: { id: conflict.id as string, ...reply } }
-    : { pathname: '/trip/manage/[id]', params: { id: conflict!.id as string, ...reply } };
+  const target: Href = !conflict ? '/(tabs)/trips' : conflict.kind === 'request'
+    ? { pathname: '/request-details/[id]', params: { id: conflict.id, ...reply } }
+    : { pathname: '/trip/manage/[id]', params: { id: conflict.id, ...reply } };
   const session = getTokenSessionVersion();
   let acted = false;
   const once = (action: () => unknown) => () => {
@@ -49,7 +77,7 @@ export function driverScheduleConflictDialog(
     message: `${description}\n\n${explanation}`,
     variant: 'warning', icon: 'calendar-outline',
     actions: [
-      { label: !valid ? 'Mes trajets' : ongoing ? 'Gérer le trajet en cours'
+      { label: !conflict ? 'Mes trajets' : ongoing ? 'Gérer le trajet en cours'
         : conflict?.kind === 'request' ? 'Gérer ma prise en charge' : 'Modifier / annuler ce trajet',
         variant: 'primary', onPress: once(() => open(target)) },
       ...(response?.refuse ? [{ label: 'Refuser la nouvelle demande', variant: 'danger' as const,

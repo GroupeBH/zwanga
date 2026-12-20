@@ -36,6 +36,7 @@ test('optional field opens and can revert to public price, with explicit per-sea
   const props = { listedPrice: 3000, seats: 2, value: '', disabled: false, onChange: v => changes.push(v) };
   const render = () => h.render(() => BookingPriceProposalField(props));
   assert.equal(all(render()).some(n => n.type === 'Input'), false);
+  assert.match(words(render()), /Négocier le prix par place/);
   all(render()).find(n => n.type === 'Button').props.onPress();
   let tree = render(); assert.match(words(tree), /par place/); assert.match(words(tree), /Aucun paiement maintenant/);
   all(tree).find(n => n.type === 'Input').props.onChangeText('2000'); assert.equal(changes.at(-1), '2000');

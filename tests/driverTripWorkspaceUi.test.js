@@ -101,6 +101,17 @@ test('conflicting upcoming trip offers edit/cancel and a return link without sta
   assert.equal(nodes(f.bar()).find(n => n.type === Return).props.disabled, true);
 });
 
+test('the cancellation link focuses review, never cancelling automatically or starting a trip', () => {
+  const f = fixture();
+  f.w.returnToRequest = () => f.calls.push('return');
+  f.w.state.reviewCancellation = true;
+  const buttons = nodes(f.bar()).filter(n => n.type === 'Button');
+  assert.deepEqual(buttons.map(text), ['Annuler ce trajet']);
+  assert.deepEqual(f.calls, []);
+  buttons[0].props.onPress();
+  assert.deepEqual(f.calls, ['handleCancelTrip']);
+});
+
 test('conflict return preserves the guarded withdrawal and never offers upcoming cancellation during a ride', () => {
   const request = fixture({ tripRequestId: 'request' });
   request.w.returnToRequest = () => request.calls.push('return');

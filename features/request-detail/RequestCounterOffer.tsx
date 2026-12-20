@@ -7,6 +7,7 @@ import { acknowledgeRideAlerts } from '@/services/rideAlertSession';
 import { getApiErrorMessage } from '@/utils/errorHelpers';
 import type { useRequestDetailController } from '@/hooks/request-detail/useRequestDetailController';
 import { requestTotalPrice, requestUnitPriceInput, requestTotalInputHint } from '@/features/trip-request/requestPriceDisplay';
+import { negotiationStyles as negotiate } from '@/features/trip-request/negotiationStyles';
 import { counterOfferPrice } from './counterOfferPolicy';
 import { formatCdfPrice } from './requestDetailModel';
 
@@ -22,6 +23,8 @@ export function RequestCounterOffer({ model, disabled }: { model: ReturnType<typ
     || (unitInput && amount === null ? `Prix maximum du trajet : ${formatCdfPrice(1000000 * (request?.numberOfSeats ?? 1))}.` : '');
   const pending = model.myOffer?.status === 'pending';
   if (!request || pending || !model.isIdentityVerified || !model.canAcceptDirectly) return null;
+  const budget = requestTotalPrice(request.maxPricePerSeat, request.numberOfSeats);
+  const locked = disabled || !model.directAcceptVehicle;
   const submit = async () => {
     if (!request || !amount || disabled || busy.current || !model.directAcceptVehicle || !model.isScreenActive) return;
     busy.current = true; setError('');
@@ -41,18 +44,21 @@ export function RequestCounterOffer({ model, disabled }: { model: ReturnType<typ
     } finally { busy.current = false; }
   };
   return <>
-    <Pressable accessibilityRole="button" disabled={disabled || !model.directAcceptVehicle} style={s.link}
-      onPress={() => { setPrice(String(requestTotalPrice(request.maxPricePerSeat, request.numberOfSeats) ?? '')); setError(''); setVisible(true); }}>
-      <Text style={[s.linkText, (disabled || !model.directAcceptVehicle) && s.disabled]}>Proposer un autre prix</Text>
+    <Pressable accessibilityRole="button" disabled={locked} accessibilityState={{ disabled: locked }}
+      accessibilityHint="Proposez un autre prix total au passager."
+      style={[negotiate.button, locked && negotiate.disabled]}
+      onPress={() => { setPrice(String(budget ?? '')); setError(''); setVisible(true); }}>
+      <Text style={negotiate.label}>Négocier le prix</Text>
     </Pressable>
     <RideModal inApp transparent visible={visible && model.isScreenActive && !pending} animationType="fade"
       onRequestClose={() => { if (!busy.current) setVisible(false); }}>
       <KeyboardAvoidingView style={s.overlay} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView keyboardShouldPersistTaps="handled" style={s.scroll} contentContainerStyle={s.panel}>
         <Text style={s.title}>Votre prix pour le trajet</Text>
-        <Text style={s.hint}>Le passager recevra une alerte. Il devra accepter votre prix avant la prise en charge.</Text>
+        {budget !== null && <Text style={negotiate.budget}>Budget du passager · {formatCdfPrice(budget)}</Text>}
+        <Text style={s.hint}>Le passager pourra accepter, négocier ou refuser.</Text>
         {model.directAcceptRequiresPassengerKyc && <Text style={s.hint}>Votre proposition exige aussi une identité vérifiée. Le passager reste libre de choisir un autre conducteur.</Text>}
-        <TextInput accessibilityLabel="Prix total proposé en francs congolais" keyboardType="number-pad" value={price}
+        <TextInput accessibilityLabel="Prix total proposé en francs congolais" keyboardType="number-pad" selectTextOnFocus value={price}
           onChangeText={setPrice} maxLength={9} editable={!sending.isLoading} style={s.input} placeholder="Prix total en FC" />
         {amount !== null && <Text style={s.hint}>Total du trajet : {formatCdfPrice(amount * request.numberOfSeats)} pour {request.numberOfSeats} passager(s)</Text>}
         {!!priceHint && <Text accessibilityLiveRegion="polite" style={s.error}>{priceHint}</Text>}

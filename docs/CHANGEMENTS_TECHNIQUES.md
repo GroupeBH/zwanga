@@ -1,5 +1,10 @@
 # Journal des changements techniques
 
+## 2026-12-20 — Planning du conducteur et négociation du prix
+
+- Le conducteur voit la course qui bloque une nouvelle demande et peut en modifier l’horaire ou en confirmer l’annulation avant de revenir à la demande. La négociation du prix est plus visible pour les deux parties.
+- [Changements mobile et backend, précautions, tests et limites](demandes-planning-negociation-2026-12-20.md).
+
 ## 2026-12-20 — Correctifs après la recette croisée
 
 - La navigation conducteur ajuste le panneau et le menu à la hauteur des commandes. Les variantes de développement Android prennent en charge les changements de densité et de plus petite largeur pendant le démarrage.

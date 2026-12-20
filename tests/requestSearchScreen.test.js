@@ -85,7 +85,19 @@ test('a new price restores the top of the panel and exposes the decision instead
   assert.equal(scroll.key, initialScroll.key, 'do not remount decision controls or lose an in-flight mutation');
   assert.deepEqual(scrolls, [{ y: 0, animated: true }]);
   assert.equal(scroll.props.children[0].type, 'PriceOffers');
-  app.render(); assert.equal(scrolls.length, 1, 'normal polling must not reset scrolling');
+  const offer = app.model.tripRequest.offers[0];
+  offer.negotiationStage = 'passenger_counter';
+  assert.match(words(app.render()), /Prix envoyé/);
+  app.model.tripRequest.offers.push({ id: 'offer-2', status: 'pending', negotiationStage: 'driver_initial' });
+  assert.match(words(app.render()), /Nouveau prix/);
+  const { pendingPriceOffers } = loader()('features/request-detail/counterOfferPolicy.ts');
+  assert.equal(pendingPriceOffers(app.model.tripRequest)[0].id, 'offer-2');
+  assert.equal(app.model.tripRequest.offers[0].id, 'offer-1');
+  offer.negotiationStage = 'driver_final';
+  const beforeFinal = scrolls.length;
+  app.render();
+  assert.equal(scrolls.length, beforeFinal + 1, 'new price on the same offer is visible');
+  app.render(); assert.equal(scrolls.length, beforeFinal + 1, 'normal polling must not reset scrolling');
 });
 
 test('a map tap opens the scoped profile, while offline or priority searches cannot target another driver', t => {

@@ -173,7 +173,7 @@ test('driver decision opens with a generous route overview and keeps optional se
   const map = elements(tree).find(item => item.type === 'RouteMap');
   assert.equal(map.props.displayMode, 'overview'); assert.equal(map.props.variant, 'light');
   assert.equal(map.props.overviewHeight, 295);
-  assert.ok(elements(tree.props.children[0]).includes(map), 'map leads the content instead of sitting below all details');
+  assert.ok(elements(React.Children.toArray(tree.props.children)[0]).some(node => node.type === 'RouteMap'), 'map leads the content instead of sitting below all details');
   assert.equal(map.props.mapData, presentation.requestRouteMapData);
   assert.equal(map.props.routeCoordinates, presentation.displayedRouteCoordinates);
   assert.equal(map.props.departureName, labels.departure.title);
@@ -210,6 +210,24 @@ test('vehicle selection and both response buttons share the non-shrinking footer
   assert.equal(elements(tree).some(item => item.type === 'VehiclePicker'), false);
   tree = RequestDecisionActions({ model: { ...model, compatibleActiveVehicles: [], canAcceptDirectly: false } });
   assert.match(words(tree), /Aucun véhicule compatible/); assert.equal(accept(tree).props.disabled, true);
+});
+
+test('a blocked driver sees the prior route and two management options before the map', () => {
+  const load = loader(mocks), calls = [];
+  const { RequestDriverDecision, RequestDecisionActions } = load('features/request-detail/RequestDriverDecision.tsx');
+  const { DriverScheduleNotice } = load('features/request-detail/DriverScheduleNotice.tsx');
+  const blocked = { ...model, scheduleConflict: { title: 'Trajet déjà prévu', route: 'Gombe → Lemba', time: '18h', edit: {} },
+    directAcceptVehicle: vehicle('one'), openScheduleConflict: action => calls.push(action),
+    handleDeclineTripRequest: () => calls.push('decline'), refetch: () => calls.push('check') };
+  const tree = RequestDriverDecision({ model: blocked, presentation });
+  const notice = DriverScheduleNotice(tree.props.children[0].props);
+  assert.match(words(notice), /Trajet déjà prévu.*18h.*Gombe → Lemba/);
+  elements(notice).filter(item => item.type === 'Pressable').forEach(item => item.props.onPress());
+  const footer = RequestDecisionActions({ model: blocked });
+  assert.doesNotMatch(words(footer), /Accepter/);
+  elements(footer).filter(item => item.type === 'Pressable').forEach(item => item.props.onPress());
+  assert.deepEqual(calls, ['edit', 'manage', 'decline', 'check']);
+  assert.match(words(RequestDecisionActions({ model: { ...blocked, scheduleConflict: undefined } })), /Accepter/);
 });
 
 test('actual request screen keeps the decision footer outside the scrollable details', () => {

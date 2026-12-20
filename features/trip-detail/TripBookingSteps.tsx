@@ -59,6 +59,8 @@ export function TripBookingSteps(props: TripBookingStepsProps) {
   return <ScrollView style={{ flexShrink: 1, maxHeight: Math.min(560, props.viewportHeight * 0.6) }}
     contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
     {props.header}
+    {props.setBookingProposedPrice && !trip?.tripRequestId && <BookingPriceProposalField listedPrice={trip?.price ?? 0}
+      seats={Number(bookingSeats)} value={bookingProposedPrice} onChange={props.setBookingProposedPrice} disabled={busy} />}
     <Text style={s.hint}>{trip?.tripRequestId
       ? 'Vérifiez les points du trajet avant de réserver.'
       : 'Point de récupération : à 100 m maximum de l’itinéraire.'}</Text>
@@ -110,8 +112,6 @@ export function TripBookingSteps(props: TripBookingStepsProps) {
     </View>
     {Number(bookingSeats) >= 3 && <PassengerSeatNotice isIdentityVerified={props.isIdentityVerified}
       capacity={props.seatLimit} onVerify={() => props.openPassengerIdentityVerification()} />}
-    {props.setBookingProposedPrice && !trip?.tripRequestId && <BookingPriceProposalField listedPrice={trip?.price ?? 0}
-      seats={Number(bookingSeats)} value={bookingProposedPrice} onChange={props.setBookingProposedPrice} disabled={busy} />}
     {trip?.requiresPassengerKyc && <Text style={s.hint}>Identité vérifiée requise pour ce trajet.</Text>}
     {props.footer}
   </ScrollView>;

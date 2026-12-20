@@ -195,7 +195,7 @@ function DriverNavigationScreen() {
       <NextRequestAfterTrip trip={model.session.foundation.data.trip}
         active={model.session.foundation.data.isScreenActive}
         coordinate={model.presentation.currentDriverCoordinate}
-        onOpenRequestDetail={id => model.session.foundation.exitActions.navigateSafely({
+        onOpenRequestDetail={(id, destination) => model.session.foundation.exitActions.navigateSafely(destination ?? {
           pathname: '/request-details/[id]', params: { id },
         })}
         blocked={assistanceOrSecurityVisible || model.session.foundation.data.offlineTrip ||

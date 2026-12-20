@@ -36,6 +36,8 @@ function fixture(t) {
 test('sent offer list displays server price and opens its request; pages remain bounded', t => {
   const f = fixture(t), tree = f.render(), card = tree.props.renderItem({ item: offer });
   assert.equal(card.props.label, 'En attente du passager');
+  const response = tree.props.renderItem({ item: { ...offer, negotiationStage: 'passenger_counter' } });
+  assert.equal(response.props.badge, 'Répondre au prix');
   assert.equal(card.props.priceText.replace(/\D/g, ''), '3000');
   assert.equal(card.props.priceHint, 'pour le trajet');
   card.props.onPress(); assert.deepEqual(f.opened, ['request']);

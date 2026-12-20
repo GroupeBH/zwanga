@@ -57,6 +57,7 @@ for (const os of ['ios', 'android']) test(`${os}: real React StrictMode uses one
   assert.match(words(f.tree()), /5.?000.*pour le trajet/); assert.doesNotMatch(words(f.tree()), /par place/);
   const buttons = nodes(f.tree()).filter(node => node.type === 'Button');
   assert.ok(buttons.some(node => words(node) === 'Ignorer'));
+  assert.match(words(f.tree()), /Voir les détails et négocier le prix/);
   assert.ok(buttons.some(node => words(node) === 'Accepter' && !node.props.disabled));
   for (let i = 0; i < 20; i++) {
     const before = f.stats().renders; f.decision.order = { ...f.decision.order }; await f.render();

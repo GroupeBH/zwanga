@@ -40,7 +40,7 @@ test('driver sends the selected vehicle and price once; server success stops onl
   const model = { tripRequest: request, userId: 'driver', isScreenActive: true, isIdentityVerified: true,
     canAcceptDirectly: true, directAcceptVehicle: { id: 'vehicle' }, refetch: f.refresh };
   const render = () => f.hooks.render(() => RequestCounterOffer({ model, disabled: false }));
-  press(render(), 'Proposer un autre prix').props.onPress();
+  press(render(), 'Négocier le prix').props.onPress();
   nodes(render()).find(node => node.type === 'TextInput').props.onChangeText('3000');
   const tree = render(); assert.match(words(tree).replace(/\s+/g, ' '), /Total du trajet : 3000 FC pour 2 passager\(s\)/);
   const send = press(tree, 'Envoyer mon prix au passager'); send.props.onPress(); send.props.onPress();
@@ -78,7 +78,7 @@ test('negotiating a price never silently removes the driver KYC requirement', as
   const model = { tripRequest: request, userId: 'driver', isScreenActive: true, isIdentityVerified: true,
     canAcceptDirectly: true, directAcceptRequiresPassengerKyc: true, directAcceptVehicle: { id: 'vehicle' }, refetch: f.refresh };
   const render = () => f.hooks.render(() => RequestCounterOffer({ model, disabled: false }));
-  press(render(), 'Proposer un autre prix').props.onPress();
+  press(render(), 'Négocier le prix').props.onPress();
   nodes(render()).find(node => node.type === 'TextInput').props.onChangeText('6000');
   press(render(), 'Envoyer mon prix au passager').props.onPress();
   assert.equal(f.calls[0].args.requiresPassengerKyc, true);
@@ -111,7 +111,7 @@ test('driver total input keeps the server integer-unit constraint without roundi
   const model = { tripRequest: { ...request, numberOfSeats: 3 }, userId: 'driver', isScreenActive: true,
     isIdentityVerified: true, canAcceptDirectly: true, directAcceptVehicle: { id: 'vehicle' }, refetch: f.refresh };
   const render = () => f.hooks.render(() => RequestCounterOffer({ model, disabled: false }));
-  press(render(), 'Proposer un autre prix').props.onPress();
+  press(render(), 'Négocier le prix').props.onPress();
   assert.equal(nodes(render()).find(node => node.type === 'TextInput').props.value, '3000');
   nodes(render()).find(node => node.type === 'TextInput').props.onChangeText('5000');
   const button = press(render(), 'Envoyer mon prix au passager');

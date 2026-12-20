@@ -13,13 +13,11 @@ import { useRideEntryAnnouncement } from '@/hooks/notifications/useRideEntryAnno
 import { buildManageTripEntry } from '@/features/notifications/detailEntryAnnouncement';
 import type { FeedbackState } from '@/features/manage-trip/manageTripModel';
 import type { useDialog } from '@/components/ui/DialogProvider';
-import { useScheduleConflictReturn } from '@/hooks/request-detail/useScheduleConflictReturn';
 
 /** Owner-only component: reuse detail reads/tracking, not a second management controller. */
 export function useDriverTripWorkspace(model: ReturnType<typeof useTripDetailController>) {
   const { data, bookingState } = model;
-  const { returnToRequest } = useScheduleConflictReturn(data.user?.id, data.tripId,
-    data.isScreenActive && data.isTripDriver, data.router);
+  const { returnToRequest } = model.editing;
   const dispatch = useAppDispatch();
   const online = useAppSelector(state => state.zwangaApi.config.online);
   const [startTrip, { isLoading: isStartingTrip }] = useStartTripMutation();
@@ -102,7 +100,7 @@ export function useDriverTripWorkspace(model: ReturnType<typeof useTripDetailCon
       handleOpenTripEdit: () => { if (isCurrent()) model.editing.editor.openEditModal(); },
     },
     bookingsActions,
-    state: { trip: data.trip, bookings: data.tripBookings, isOwner: data.isTripDriver, userId: data.user?.id,
+    state: { trip: data.trip, reviewCancellation: Boolean(returnToRequest && data.reviewCancellation), bookings: data.tripBookings, isOwner: data.isTripDriver, userId: data.user?.id,
       isScreenActive: data.isScreenActive, router: data.router, focusBookingId: data.focusBookingId,
       processingBookingId, isAccepting, isRejecting, isCancellingBooking: bookingState.isCancellingBooking,
       contactBookingId, setContactBookingId, bookingsPartial: false, bookingsFetching: data.bookingsFetching,

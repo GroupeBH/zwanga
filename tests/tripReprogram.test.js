@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { loader } = require('./helpers/loadTypeScript.cjs');
 
-function setup({ reprogram = true, publish } = {}) {
+function setup({ reprogram = true, publish, returnToRequest, failUpdate } = {}) {
   const calls = { published: [], updated: [], navigated: [], dialogs: [], closed: 0 };
   const load = loader({
     react: { useRef: value => ({ current: value }), useState: value => [value, () => {}] },
@@ -25,7 +25,12 @@ function setup({ reprogram = true, publish } = {}) {
     editDepartureSelection: point, editArrivalSelection: { address: 'Limete', longitude: 15.32, latitude: -4.32 },
     showDialog: dialog => calls.dialogs.push(dialog), editRequiresPassengerKyc: false,
     closeEditModal: () => { calls.closed++; }, refetchTrip: () => {},
-    updateTripMutation: body => ({ unwrap: async () => { calls.updated.push(body); return trip; } }),
+    returnToRequest,
+    updateTripMutation: body => ({ unwrap: async () => {
+      calls.updated.push(body);
+      if (failUpdate) throw new Error('offline');
+      return trip;
+    } }),
   };
   return { ...load('hooks/trip-detail/useTripDetailEditSubmission.ts').useTripDetailEditSubmission(params), calls };
 }
@@ -39,6 +44,17 @@ test('reprogram publishes via the dedicated action and opens the new trip ID', a
   assert.equal(ctx.calls.updated.length, 0);
   assert.equal(ctx.calls.closed, 1);
 });
+test('schedule editing returns for a new decision only after a confirmed update', async () => {
+  const calls = [];
+  for (const failUpdate of [true, false]) {
+    const ctx = setup({ reprogram: false, failUpdate, returnToRequest: () => calls.push('review') });
+    await ctx.handleSaveTrip();
+    assert.equal(ctx.calls.updated.length, 1);
+    assert.equal(ctx.calls.closed, failUpdate ? 0 : 1);
+    assert.deepEqual(calls, failUpdate ? [] : ['review']);
+  }
+});
+
 test('ordinary modification keeps the existing PUT workflow and trip ID', async () => {
   const ctx = setup({ reprogram: false }); await ctx.handleSaveTrip();
   assert.equal(ctx.calls.updated.length, 1);

@@ -23,7 +23,7 @@ import type { Router } from 'expo-router';
 import type { DisplayRefetch } from '@/hooks/useDisplayReads';
 import { acknowledgeRideAlerts } from '@/services/rideAlertSession';
 import { reportNearbyRequestRefusal } from '@/services/nearbyRequestRefusal';
-import { driverScheduleConflictDialog } from '@/features/request-detail/scheduleConflict';
+import { driverScheduleConflictDialog, schedulePreview } from '@/features/request-detail/scheduleConflict';
 import { pendingDriverOffer } from '@/features/request-detail/counterOfferPolicy';
 import { useProposeCounterOfferMutation } from '@/store/api/counterOfferApi';
 import { useScheduleConflictReturn } from './useScheduleConflictReturn';
@@ -87,7 +87,11 @@ export function useRequestDriverActions({
     transition.isCurrent() && tripRequest?.passengerId !== userId, router);
   const accepted = React.useRef(false);
   const [isDecliningTripRequest, setIsDecliningTripRequest] = React.useState(false);
-  const actionScope = React.useMemo(() => ({ mounted: true, id, userId }), [id, userId]);
+  const actionScope = React.useMemo(() => ({ mounted: true, openingConflict: false, id, userId }), [id, userId]);
+  const active = transition.isCurrent();
+  React.useEffect(() => {
+    if (!active) actionScope.openingConflict = false;
+  }, [actionScope, active]);
   const latestRequest = React.useRef(tripRequest);
   latestRequest.current = tripRequest;
   React.useEffect(() => {
@@ -355,6 +359,19 @@ export function useRequestDriverActions({
   };
 
   return {
+    scheduleConflict: !conflictReturn.returnToRequest && tripRequest?.driverScheduleConflict
+      ? schedulePreview(tripRequest.driverScheduleConflict, userId, tripRequest.id) : undefined,
+    openScheduleConflict: (action: 'edit' | 'manage') => {
+      const current = latestRequest.current;
+      if (!transition.isCurrent() || !current || current.id !== id || !isRequestUnassigned(current) ||
+          current.passengerId === userId || hasTripRequestExpired(current)) return;
+      const preview = schedulePreview(current.driverScheduleConflict, userId, id);
+      const target = preview?.[action];
+      if (!target || target.params.id !== tripRequest?.driverScheduleConflict?.id || actionScope.openingConflict ||
+          current.driverScheduleConflict?.status !== tripRequest?.driverScheduleConflict?.status) return;
+      actionScope.openingConflict = true;
+      try { router.push(target); } catch (error) { actionScope.openingConflict = false; throw error; }
+    },
     returnToConflictRequest: conflictReturn.returnToRequest,
     isProposingConditionalOffer: conditionalOfferState.isLoading,
     handleGoPickup,

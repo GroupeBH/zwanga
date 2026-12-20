@@ -34,10 +34,10 @@ export function RequestSearchScreen({ model, presentation, onLayout }: {
   const request = model.tripRequest!;
   const budget = requestTotalPrice(request.maxPricePerSeat, request.numberOfSeats);
   const priceOffers = pendingPriceOffers(request);
-  const waitingDriver = priceOffers.some(offer => offer.negotiationStage === 'passenger_counter');
+  const waitingDriver = priceOffers.length > 0 && priceOffers.every(offer => offer.negotiationStage === 'passenger_counter');
   const router = useRouter();
   const active = model.isScreenActive && !model.showEditForm && !model.editLocationPickerType;
-  const offerIds = priceOffers.map(offer => offer.id).sort().join(',');
+  const offerIds = priceOffers.map(offer => `${offer.id}:${offer.negotiationStage}`).sort().join(',');
   const contentScroll = useRef<ScrollView>(null);
   useEffect(() => {
     if (active && offerIds) contentScroll.current?.scrollTo({ y: 0, animated: true });

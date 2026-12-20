@@ -38,7 +38,12 @@ function fixture() {
       finish() {}, openNavigation: trip => calls.navigation.push(`/trip/navigate/${trip.id}`) }) },
   });
   const { useDriverTripWorkspace } = load('hooks/trip-detail/useDriverTripWorkspace.ts');
-  return { env, h, model, calls, render: () => h.render(() => useDriverTripWorkspace(model)),
+  const { useScheduleConflictReturn } = load('hooks/request-detail/useScheduleConflictReturn.ts');
+  return { env, h, model, calls, render: () => h.render(() => {
+    const { user, tripId, isScreenActive, isTripDriver, router } = model.data;
+    model.editing.returnToRequest = useScheduleConflictReturn(user.id, tripId, isScreenActive && isTripDriver, router).returnToRequest;
+    return useDriverTripWorkspace(model);
+  }),
     confirm: () => calls.dialogs.at(-1).actions.find(action => action.onPress).onPress() };
 }
 

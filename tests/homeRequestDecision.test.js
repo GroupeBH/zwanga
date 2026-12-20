@@ -80,6 +80,43 @@ test('success uses the existing endpoint once, waits for overlay closure, and le
   assert.equal(f.state.acknowledgements.length, 0, 'no second audio lifecycle from Home');
 });
 
+for (const action of ['edit', 'manage']) test(`Home opens ${action} for the conflicting trip after dismissal, then requires a fresh decision`, async t => {
+  const f = fixture(t), released = [];
+  const id = '00000000-0000-4000-8000-000000000001', tripId = '00000000-0000-4000-8000-000000000002';
+  const order = f.state.detail.currentData;
+  order.id = id;
+  f.props.onOpenRequestDetail = (request, target) => released.push({ request, target });
+  order.driverScheduleConflict = { id: tripId, kind: 'trip', status: 'upcoming', driverId: 'driver',
+    departureDate: later(300000), departure: 'Gombe', arrival: 'Lemba' };
+  const decision = f.render();
+  assert.equal(decision.canAccept, false);
+  assert.equal(decision.conflict.route, 'Gombe → Lemba');
+  await decision.accept();
+  decision.openConflict(action); decision.openConflict(action);
+  assert.deepEqual(released, []);
+  const hidden = f.render();
+  hidden.onDismiss(); hidden.onDismiss();
+  assert.equal(released.length, 1);
+  assert.equal(released[0].target.pathname, '/trip/manage/[id]');
+  assert.equal(released[0].target.params.id, tripId);
+  assert.equal(released[0].target.params.replyToRequestId, id);
+  assert.equal(released[0].target.params.openEdit, action === 'edit' ? '1' : undefined);
+  assert.deepEqual(f.state.accepts, []);
+});
+
+test('Home ignores an obsolete schedule action after a new server snapshot', t => {
+  const f = fixture(t);
+  const order = f.state.detail.currentData;
+  order.id = '00000000-0000-4000-8000-000000000001';
+  order.driverScheduleConflict = { id: '00000000-0000-4000-8000-000000000002', kind: 'trip', status: 'upcoming',
+    driverId: 'driver', departureDate: later(300000) };
+  const prior = f.render();
+  delete order.driverScheduleConflict;
+  assert.equal(f.render().canAccept, true);
+  prior.openConflict('edit'); f.render().onDismiss();
+  assert.deepEqual(f.state.routes, []);
+});
+
 test('failed acceptance is not acknowledged or hidden, and can be retried', async t => {
   const f = fixture(t); f.state.result = async () => { throw new Error('Offline'); };
   await f.render().accept(); const d = f.render();

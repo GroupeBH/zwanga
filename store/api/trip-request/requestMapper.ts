@@ -60,6 +60,7 @@ export const mapServerTripRequestToClient = (request: ServerTripRequest): TripRe
 
   return {
     id: request.id,
+    driverScheduleConflict: request.driverScheduleConflict,
     responseWindow: request.responseWindow,
     targetDriverId: request.targetDriverId ?? null,
     targetDriverName: request.targetDriverName ?? null,

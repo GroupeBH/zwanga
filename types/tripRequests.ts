@@ -4,6 +4,16 @@ import type { Location } from './trips';
 export type TripRequestStatus = 'pending' | 'offers_received' | 'driver_selected' | 'cancelled' | 'expired';
 
 export interface TripRequest {
+  /** Private to the driver viewing this request. Revalidated on every acceptance. */
+  driverScheduleConflict?: {
+    kind: 'trip' | 'request';
+    id: string;
+    driverId: string;
+    departure: string;
+    arrival: string;
+    departureDate: string;
+    status: string;
+  };
   responseWindow?: { phase: 'driver' | 'passenger' | 'accepting'; expiresAt: string; serverNow: string };
   targetDriverId?: string | null;
   targetDriverName?: string | null;
