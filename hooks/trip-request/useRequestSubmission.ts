@@ -1,3 +1,4 @@
+import { guestDetails, type GuestDraft } from '@/features/trip-request/guestPassenger';
 import { type AddressSectionStep } from '@/components/AddressSectionSlider';
 import { missingRequestReference, requestReferenceMessage } from '@/features/trip-request/requestReference';
 import { useDialog } from '@/components/ui/DialogProvider';
@@ -68,6 +69,9 @@ export function useRequestSubmission({
   const router = useRouter();
   const { showDialog } = useDialog();
   const { isIdentityVerified, checkIdentity, refreshKycStatus } = useIdentityCheck();
+  const [draft, setDraft] = useState<GuestDraft | null>(null);
+  const [guestTouched, setGuestTouched] = useState(false);
+  const guest = guestDetails(destinationRecoveryId ? null : draft);
   const createRequestInFlightRef = useRef(false);
   const pendingAttempt = useRef<RequestAttempt | null>(null);
   const confirmed = useRef(false);
@@ -82,7 +86,7 @@ export function useRequestSubmission({
   const choiceFingerprint = JSON.stringify([destinationRecoveryId, targetDriver?.id, departureLocation, arrivalLocation,
     departureAddress, arrivalAddress, departureReference, arrivalReference, timePreset,
     timePreset === 'custom' ? getCurrentDepartureWindow() : null, selectedVehicleTypes,
-    numberOfSeats, hasSpecifiedNumberOfSeats, budgetValue, requestPaymentMode, description]);
+    numberOfSeats, hasSpecifiedNumberOfSeats, budgetValue, requestPaymentMode, description, draft]);
   const latestChoice = useRef(choiceFingerprint); latestChoice.current = choiceFingerprint;
 
   const [createTripRequest, { isLoading: isCreating }] = useCreateTripRequestMutation();
@@ -105,7 +109,7 @@ export function useRequestSubmission({
     setSubmissionRecoveryMessage(null);
     setRequestSentWithoutDetail(false);
     setCreatedRequestId(requestId);
-    offerTripLocationPermission('request', requestId, lifetime.current.version);
+    if (!guest.contact) offerTripLocationPermission('request', requestId, lifetime.current.version);
     leaving.current = true;
     router.replace(getTripRequestDetailHref(requestId));
   };
@@ -144,6 +148,11 @@ export function useRequestSubmission({
     setSubmissionRecoveryMessage(null);
     setRequestSentWithoutDetail(false);
 
+    if (guest.error) {
+      setGuestTouched(true);
+      showDialog({ title: 'Passager invité', message: guest.error, variant: 'warning' });
+      return;
+    }
     let departureWindow = getCurrentDepartureWindow();
     if (timePreset !== 'custom') {
       setDepartureDateMin(departureWindow.min);
@@ -197,7 +206,7 @@ export function useRequestSubmission({
     }
     createRequestInFlightRef.current = true;
     const submissionStartedAt = Date.now();
-    pendingAttempt.current = { startedAt: submissionStartedAt,
+    pendingAttempt.current = { startedAt: submissionStartedAt, isGuestRide: !!guest.contact,
       targetDriverId: requestedDriver?.id,
       departure: departureAddress.trim().toLowerCase(), arrival: arrivalAddress.trim().toLowerCase(),
       departureDateMin: departureWindow.min.toISOString(), departureDateMax: departureWindow.max.toISOString(),
@@ -238,6 +247,7 @@ export function useRequestSubmission({
       }
       const requestNotes = description.trim();
       const createdRequest = await createTripRequest({
+        ...(guest.contact ? { guestPassenger: guest.contact } : {}),
         ...(destinationRecoveryId ? { destinationRecoveryId, pickupObservedAt } : {}),
         ...(requestedDriver ? { targetDriverId: requestedDriver.id } : {}),
         departureLocation: shared.departureAddress,
@@ -321,10 +331,10 @@ export function useRequestSubmission({
     : 'Vérifier à nouveau';
 
   const requestSuccessText = isResolvingSentRequest
-    ? 'Nous vérifions si votre commande a bien été enregistrée.'
+    ? 'Recherche de la commande…'
     : createdRequestId
-      ? 'Votre commande est prête. Vous pouvez suivre les réponses des conducteurs ou revenir à l’accueil.'
-      : 'La connexion a été interrompue. Vérifiez l’envoi ou consultez vos commandes avant de recommencer.';
+      ? 'Suivez les réponses dans vos commandes.'
+      : 'Connexion interrompue. Vérifiez l’envoi avant de recommencer.';
 
   const goToRequestSuccessDetail = () => {
     if (!current()) return;
@@ -342,6 +352,11 @@ export function useRequestSubmission({
     router.replace(createdRequestId ? '/(tabs)' : '/my-requests');
   };
   return {
+    traveller: { draft, error: guestTouched ? guest.error : undefined, change: (next: GuestDraft | null) => {
+      if (!current() || createRequestInFlightRef.current || pendingAttempt.current || confirmed.current) return;
+      if (!next) setGuestTouched(false);
+      setDraft(next);
+    } },
     createdRequestId,
     submissionRecoveryMessage,
     submissionError,

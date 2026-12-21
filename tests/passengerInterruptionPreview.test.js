@@ -218,7 +218,7 @@ test('urgent driver prompt stays outside the clipped route scroll and keeps assi
   assert.ok(all(tree).filter(node => node.type === 'Scroll').every(scroll => !all(scroll).some(node => node.type === 'Passengers')));
   assert.equal(all(tree).filter(node => node.type === 'Passengers').length, 1);
   assert.equal(all(tree).filter(node => node.type === 'Recovery').length, 0);
-  assert.ok(all(tree).some(node => node.type === 'Assistance'));
+  assert.equal(all(tree).some(node => node.type === 'Assistance'), false, 'contacts remain outside the prompt in the dock');
   hooks.unmount();
 });
 

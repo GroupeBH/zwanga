@@ -1,3 +1,4 @@
+import { openPhoneCall } from '@/utils/phoneHelpers';
 import { TripShareAction } from '@/components/trip/TripShareAction';
 import { useTripDetailData } from '../../hooks/trip-detail/useTripDetailData';
 import { useTripDetailBookingState } from '../../hooks/trip-detail/useTripDetailBookingState';
@@ -77,7 +78,11 @@ export function TripDetailContentSheet({
         setContactModalVisible={bookingState.setContactModalVisible}
       />
 
-    {!data.isTripDriver && <TripCoPassengers key={`${data.user?.id}:${data.tripId}:${activity.activeBooking?.id}`}
+    {!data.isTripDriver && activity.activeBooking?.isGuestRide && <View style={styles.section}>
+      <Text style={styles.passengerName}>Pour {activity.activeBooking.guestPassenger?.name || 'votre invité'}</Text>
+      <Text style={styles.trackingSubtitle}>Le conducteur confirme l’embarquement et l’arrivée.</Text>
+    </View>}
+    {!data.isTripDriver && !activity.activeBooking?.isGuestRide && <TripCoPassengers key={`${data.user?.id}:${data.tripId}:${activity.activeBooking?.id}`}
       trip={data.trip} booking={activity.activeBooking} active={data.isScreenActive} />}
 
     {data.isTripDriver && data.tripExpired && <View style={styles.section}>
@@ -184,7 +189,14 @@ export function TripDetailContentSheet({
                 <TouchableOpacity
                   key={booking.id}
                   style={styles.passengerItem}
-                  onPress={() => data.router.push(`/passenger/${booking.passengerId}`)}
+                  disabled={!!booking.isGuestRide && !booking.guestPassenger?.phone}
+                  accessibilityRole="button"
+                  accessibilityLabel={booking.isGuestRide && booking.guestPassenger ? `Appeler ${booking.guestPassenger.name}` : undefined}
+                  onPress={() => {
+                    if (!booking.isGuestRide) return data.router.push(`/passenger/${booking.passengerId}`);
+                    if (booking.guestPassenger?.phone) void openPhoneCall(booking.guestPassenger.phone,
+                      message => data.showDialog({ title: 'Appel impossible', message, variant: 'warning' }));
+                  }}
                   activeOpacity={0.7}
                 >
                   {booking.passengerAvatar ? (
@@ -207,13 +219,15 @@ export function TripDetailContentSheet({
                   )}
                   <View style={styles.passengerInfo}>
                     <Text style={styles.passengerName}>
-                      {booking.passengerName || 'Passager'}
+                      {booking.guestPassenger?.name || booking.passengerName || 'Passager'}
                     </Text>
                     <Text style={styles.passengerSeats}>
                       {booking.numberOfSeats} place{booking.numberOfSeats > 1 ? 's' : ''}
                     </Text>
                   </View>
-                  <Ionicons name="chevron-forward" size={20} color={Colors.gray[400]} />
+                  {booking.isGuestRide
+                    ? booking.guestPassenger?.phone && <Ionicons name="call-outline" size={20} color={Colors.primary} />
+                    : <Ionicons name="chevron-forward" size={20} color={Colors.gray[400]} />}
                 </TouchableOpacity>
               ))}
             {data.tripBookings.filter((booking) => booking.status === 'accepted').length === 0 && (

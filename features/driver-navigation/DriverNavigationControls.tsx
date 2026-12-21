@@ -1,5 +1,5 @@
 import type { useDriverNavigationFoundation } from '../../hooks/driver-navigation/useDriverNavigationFoundation';
-import { normalizeDriverLocationObject } from './navigationBooking';
+import { isPassengerOnBoard, normalizeDriverLocationObject } from './navigationBooking';
 import { styles } from '../screen-styles/app/trip/navigate/detail/index';
 import { Colors } from '@/constants/styles';
 import { RideModal } from '@/features/navigation/RideModal';
@@ -18,6 +18,8 @@ const DOCK_GAP = 8;
 
 interface DriverNavigationControlsProps {
   foundation: ReturnType<typeof useDriverNavigationFoundation>;
+  onContacts: () => void;
+  contactsEnabled: boolean;
   tripActions: { handleEditTripFromNavigation: () => void; handlePauseTripFromNavigation: () => void; handleShareTrip: () => Promise<void>; };
   voice: { speakNavigationMessage: (message: string, options?: { force?: boolean; }) => Promise<void>; buildInstructionSpeech: (step: RouteStep, intro?: string) => string; buildWaypointSpeech: (waypoint: Waypoint) => string; toggleVoiceGuidance: () => void; };
   passengerPresentation: { passengerStats: { totalPassengers: number; pendingPickups: number; pendingDropoffs: number; completedPickups: number; completedDropoffs: number; inVehicle: number; passengers: { name: string; pickedUp: boolean; droppedOff: boolean; id: string; }[]; }; fitVehicleAndPassengers: () => void; };
@@ -29,13 +31,13 @@ interface DriverNavigationControlsProps {
 
 interface DockCommand {
   key: string; icon: IconName; label: string; accessibilityLabel: string; hint?: string; onPress: () => void;
-  switchOn?: boolean; expanded?: boolean; count?: number; muted?: boolean;
+  expanded?: boolean; count?: number; busy?: boolean; disabled?: boolean;
 }
 
-/** One row of direct commands while driving: voice, position, stops and the rarer options behind « Plus ». */
+/** Keep interruption, contacts and the passenger list reachable even when the stop panel is hidden. */
 export function DriverNavigationControls({
   foundation,
-  tripActions,
+  tripActions, onContacts, contactsEnabled,
   voice,
   passengerPresentation,
   forceRecalculateRoute,
@@ -56,7 +58,8 @@ export function DriverNavigationControls({
   const menuWidth = Math.min(320, controlsWidth);
   // The options stop below the directions: the next turn stays readable while the menu is open.
   const menuMaxHeight = Math.max(80, height - layout.controlsBottom - layout.menuBottom - layout.guidanceTop - layout.guidanceMaxHeight - 8);
-  useEffect(() => { setOptionsVisible(false); }, [isScreenActive, tripId]);
+  const urgentBookingId = foundation.passengers.activePassengerInterruptionBooking?.id;
+  useEffect(() => { setOptionsVisible(false); }, [isScreenActive, tripId, urgentBookingId]);
   const recenterOnMyPosition = () => {
     if (!foundation.data.isScreenActive) return;
     const location = normalizeDriverLocationObject(foundation.refs.currentLocationRef.current)
@@ -76,19 +79,30 @@ export function DriverNavigationControls({
   const interruptionPending = Boolean(foundation.passengers.activeDriverInterruptionRequest);
   const voiceOn = Boolean(foundation.mapState.isVoiceGuidanceEnabled);
   const remainingStops = (foundation.mapState.waypoints ?? []).filter(point => !point.completed).length;
+  const onboard = bookings?.some(isPassengerOnBoard);
   const dock: DockCommand[] = [
-    { key: 'voice', icon: voiceOn ? 'volume-high' : 'volume-mute', label: voiceOn ? 'Son' : 'Muet', accessibilityLabel: 'Son du guidage',
-      hint: voiceOn ? 'Coupe les annonces vocales.' : 'Réactive les annonces vocales.', switchOn: voiceOn, muted: !voiceOn,
-      onPress: voice.toggleVoiceGuidance },
-    { key: 'recenter', icon: 'locate', label: 'Position', accessibilityLabel: 'Ma position', hint: 'Recentre la carte sur votre véhicule.',
-      onPress: recenterOnMyPosition },
-    { key: 'stops', icon: 'people-outline', label: 'Arrêts', accessibilityLabel: 'Les arrêts', count: remainingStops,
+    { key: 'interrupt', icon: interruptionPending ? 'hourglass-outline' : onboard ? 'stop-circle' : 'pause-circle',
+      label: interruptionPending ? 'Suivi' : onboard ? 'Arrêt' : 'Pause',
+      accessibilityLabel: interruptionPending ? 'Voir la demande d’arrêt' : onboard ? 'Demander un arrêt anticipé' : 'Mettre le trajet en pause',
+      hint: interruptionPending ? 'Voir les réponses des passagers.' : 'Une confirmation sera demandée.',
+      disabled: pausing, busy: pausing,
+      onPress: () => {
+        if (!foundation.data.isPausingTrip && !foundation.data.isRequestingDriverInterruption && !foundation.data.isCancellingDriverInterruption) {
+          tripActions.handlePauseTripFromNavigation();
+        }
+      } },
+    { key: 'contact', icon: 'call-outline', label: 'Contact', accessibilityLabel: 'Contacter un passager',
+      hint: 'Choisir un passager et un moyen de contact.', disabled: !contactsEnabled, onPress: onContacts },
+    { key: 'stops', icon: 'people-outline', label: 'Étapes', accessibilityLabel: 'Les arrêts', count: remainingStops,
       hint: 'Liste des passagers à prendre et à déposer.', onPress: () => foundation.mapState.setPassengersPanelVisible(true) },
     { key: 'more', icon: optionsVisible ? 'close' : 'ellipsis-horizontal', label: optionsVisible ? 'Fermer' : 'Plus',
       accessibilityLabel: optionsVisible ? 'Fermer les options' : 'Options de navigation', expanded: optionsVisible,
       onPress: () => setOptionsVisible(value => !value) },
   ];
-  const options: { label: string; icon: IconName; action: () => void; disabled?: boolean; busy?: boolean; danger?: boolean; hint?: string }[] = [
+  const options: { label: string; icon: IconName; action: () => void; disabled?: boolean; busy?: boolean; hint?: string; switchOn?: boolean }[] = [
+    { label: 'Ma position', icon: 'locate', hint: 'Recentre la carte sur votre véhicule.', action: recenterOnMyPosition },
+    { label: 'Son du guidage', icon: voiceOn ? 'volume-high' : 'volume-mute', switchOn: voiceOn,
+      hint: voiceOn ? 'Coupe les annonces vocales.' : 'Réactive les annonces vocales.', action: voice.toggleVoiceGuidance },
     { label: 'Partager le trajet', icon: 'share-social-outline', disabled: foundation.data.isCreatingTripShareLink,
       busy: foundation.data.isCreatingTripShareLink, hint: 'Envoyer le lien de ce trajet à un proche.',
       action: () => { if (!foundation.data.isCreatingTripShareLink) void tripActions.handleShareTrip(); } },
@@ -98,26 +112,19 @@ export function DriverNavigationControls({
     ...(foundation.passengers.passengerMapLocations.length > 0 ? [{ label: 'Passagers sur la carte', icon: 'people' as const, action: passengerPresentation.fitVehicleAndPassengers }] : []),
     ...(completed.length > 0 ? [{ label: 'Mes gains', icon: 'receipt-outline' as const,
       action: () => { if (isScreenActive) setReceiptsTrip(tripId); }, disabled: !isScreenActive }] : []),
-    { label: interruptionPending ? 'Voir la demande d’arrêt' : 'Arrêter le trajet', icon: 'stop-circle-outline',
-      disabled: pausing, busy: pausing, danger: true,
-      hint: interruptionPending ? 'Voir la réponse des passagers.' : 'Une confirmation sera demandée avant de mettre en pause ou demander un arrêt.',
-      action: () => {
-        if (!foundation.data.isPausingTrip && !foundation.data.isRequestingDriverInterruption && !foundation.data.isCancellingDriverInterruption) {
-          tripActions.handlePauseTripFromNavigation();
-        }
-      } },
   ];
   const choose = (action: () => void, disabled?: boolean) => {
     if (!foundation.data.isScreenActive || disabled) return;
     setOptionsVisible(false); action();
   };
   const option = (item: typeof options[number]) => <TouchableOpacity key={item.label}
-    style={[menuStyles.option, item.danger && menuStyles.dangerOption, item.disabled && styles.floatingButtonDisabled]}
+    style={[menuStyles.option, item.disabled && styles.floatingButtonDisabled]}
     disabled={Boolean(item.disabled || !isScreenActive)} onPress={() => choose(item.action, item.disabled)}
-    accessibilityRole="button" accessibilityLabel={item.label} accessibilityHint={item.hint}
-    accessibilityState={{ disabled: Boolean(item.disabled || !isScreenActive), busy: item.busy }}>
-    {item.busy ? <ActivityIndicator size="small" color={Colors.primaryDark} /> : <Ionicons name={item.icon} size={22} color={item.danger ? Colors.dangerDark : Colors.gray[700]} />}
-    <Text style={[menuStyles.label, item.danger && menuStyles.dangerLabel]}>{item.label}</Text>
+    accessibilityRole={item.switchOn === undefined ? 'button' : 'switch'} accessibilityLabel={item.label} accessibilityHint={item.hint}
+    accessibilityState={{ disabled: Boolean(item.disabled || !isScreenActive), busy: item.busy, checked: item.switchOn }}>
+    {item.busy ? <ActivityIndicator size="small" color={Colors.primaryDark} /> : <Ionicons name={item.icon} size={22} color={Colors.gray[700]} />}
+    <Text style={menuStyles.label}>{item.label}</Text>
+    {item.switchOn !== undefined && <Text style={menuStyles.setting}>{item.switchOn ? 'Activé' : 'Muet'}</Text>}
   </TouchableOpacity>;
   return (
     <View pointerEvents="box-none" style={[styles.floatingButtons, {
@@ -129,7 +136,7 @@ export function DriverNavigationControls({
     }]}>
       {optionsVisible && <View testID="driver-options-menu" style={[menuStyles.menu, { width: menuWidth, maxHeight: menuMaxHeight, bottom: layout.menuBottom }]}>
         <ScrollView bounces={false} style={menuStyles.scroll} contentContainerStyle={menuStyles.content}>
-          {options.filter(item => !item.danger).map(option)}
+          {options.map(option)}
           {canToggleRouteSections && <View style={menuStyles.views} accessibilityLabel="Vue de la carte">
             <Ionicons name="map-outline" size={22} color={Colors.gray[700]} />
             <View style={menuStyles.segments}>
@@ -145,8 +152,6 @@ export function DriverNavigationControls({
             </View>
           </View>}
         </ScrollView>
-        {/* The only option that changes the ride for everyone stays apart, last, and never scrolls out of sight on small screens. */}
-        <View style={menuStyles.footer}>{options.filter(item => item.danger).map(option)}</View>
       </View>}
 
       <View style={{ flexDirection: 'row', gap: DOCK_GAP }} onLayout={({ nativeEvent }) => {
@@ -155,19 +160,21 @@ export function DriverNavigationControls({
         if (Number.isFinite(measured) && measured > 0) onDockHeight?.(measured);
       }}>
         {dock.map(command => <TouchableOpacity key={command.key} testID={`driver-dock-${command.key}`}
-          style={[menuStyles.command, commandSize, command.muted && menuStyles.commandMuted]}
+          style={[menuStyles.command, commandSize, command.key === 'interrupt' && menuStyles.interrupt,
+            (command.disabled || !isScreenActive) && styles.floatingButtonDisabled]}
           onPress={() => {
-            if (!foundation.data.isScreenActive) return;
+            if (!foundation.data.isScreenActive || command.disabled) return;
             if (command.key !== 'more') setOptionsVisible(false);
             command.onPress();
           }}
-          disabled={!isScreenActive} accessibilityRole={command.switchOn === undefined ? 'button' : 'switch'}
+          disabled={!isScreenActive || command.disabled} accessibilityRole="button"
           accessibilityLabel={command.accessibilityLabel} accessibilityHint={command.hint}
           accessibilityValue={command.count ? { text: `${command.count} restant${command.count > 1 ? 's' : ''}` } : undefined}
-          accessibilityState={{ disabled: !isScreenActive, checked: command.switchOn, expanded: command.expanded }}>
-          <Ionicons name={command.icon} size={24} color={command.muted ? WARNING_TEXT : Colors.primaryDark} />
-          <Text style={[menuStyles.caption, command.muted && menuStyles.captionMuted]} numberOfLines={1}
-            maxFontSizeMultiplier={DOCK_TEXT_SCALE}>{command.label}</Text>
+          accessibilityState={{ disabled: !isScreenActive || !!command.disabled, busy: command.busy, expanded: command.expanded }}>
+          {command.busy ? <ActivityIndicator size="small" color={Colors.dangerDark} />
+            : <Ionicons name={command.icon} size={24} color={command.key === 'interrupt' ? Colors.dangerDark : Colors.primaryDark} />}
+          <Text style={[menuStyles.caption, command.key === 'interrupt' && menuStyles.interruptLabel]} numberOfLines={1}
+            adjustsFontSizeToFit minimumFontScale={0.85} maxFontSizeMultiplier={DOCK_TEXT_SCALE}>{command.label}</Text>
           {Boolean(command.count) && <View style={menuStyles.badge} accessible={false}>
             <Text style={menuStyles.badgeText} maxFontSizeMultiplier={DOCK_TEXT_SCALE}>{command.count}</Text>
           </View>}
@@ -181,8 +188,6 @@ export function DriverNavigationControls({
   );
 }
 
-// Amber on a pale amber surface: « Muet » is seen at a glance, 7.4:1 contrast.
-const WARNING_TEXT = '#7A4100';
 // Same action orange as the confirmations; white digits stay above 4.5:1 (4.6:1).
 const ACTION_ORANGE = '#D1430F';
 // Darker orange for text on the pale selected surface (5.2:1); ACTION_ORANGE would only reach 4.2:1.
@@ -193,11 +198,9 @@ const menuStyles = StyleSheet.create({
     borderWidth: 1, borderColor: Colors.gray[200], overflow: 'hidden', elevation: 4 },
   scroll: { flexGrow: 0, flexShrink: 1 },
   content: { paddingHorizontal: 6, paddingTop: 6, paddingBottom: 4 },
-  footer: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Colors.gray[200], paddingHorizontal: 6, paddingTop: 2, paddingBottom: 6 },
+  setting: { color: Colors.gray[700], fontSize: 14, fontWeight: '600' },
   option: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 10, minHeight: 48 },
-  dangerOption: { minHeight: 52 },
   label: { color: Colors.gray[800], fontSize: 15, lineHeight: 20, fontWeight: '600', flex: 1 },
-  dangerLabel: { color: Colors.dangerDark, fontWeight: '700' },
   views: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 12, paddingRight: 6, paddingVertical: 4 },
   segments: { flex: 1, flexDirection: 'row', gap: 6 },
   segment: { flex: 1, minHeight: 44, borderRadius: 12, borderWidth: 1, borderColor: Colors.gray[200],
@@ -206,9 +209,9 @@ const menuStyles = StyleSheet.create({
   segmentLabel: { color: Colors.gray[700], fontSize: 14, lineHeight: 18, fontWeight: '600', textAlign: 'center' },
   segmentLabelSelected: { color: SELECTED_TEXT, fontWeight: '700' },
   command: { alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.white, gap: 3, paddingHorizontal: 4, paddingVertical: 7 },
-  commandMuted: { backgroundColor: '#FFF4E0', borderWidth: 1, borderColor: '#F2C27A' },
+  interrupt: { backgroundColor: '#FFF1EF', borderWidth: 1, borderColor: '#FFC8BB' },
   caption: { color: Colors.gray[800], fontSize: 12, lineHeight: 16, fontWeight: '700', textAlign: 'center' },
-  captionMuted: { color: WARNING_TEXT },
+  interruptLabel: { color: Colors.dangerDark },
   badge: { position: 'absolute', top: 5, right: 8, minWidth: 20, height: 20, paddingHorizontal: 5, borderRadius: 10,
     backgroundColor: ACTION_ORANGE, alignItems: 'center', justifyContent: 'center' },
   badgeText: { color: Colors.white, fontSize: 11, lineHeight: 14, fontWeight: '800' },

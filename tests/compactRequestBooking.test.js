@@ -97,7 +97,7 @@ test('single booking form keeps custom points and price editable; payment is no 
   assert.deepEqual(changes, [['picker', 'origin'], ['text', 'Gare'], ['autofill', false], ['origin', null]]);
 });
 
-test('a short booking viewport keeps the total and explanation inside scrolling content, not above a zero-height form', t => {
+test('a short booking viewport keeps the total on the fixed button and the payment reminder in the scroll area', t => {
   const h = hookHarness(); t.after(() => h.unmount());
   const Modal = loader({ ...baseMocks, react: { ...React, ...h.react }, './TripBookingSteps': { TripBookingSteps: 'Form' } })
     ('features/trip-detail/TripBookingModal.tsx').TripBookingModal;
@@ -107,10 +107,12 @@ test('a short booking viewport keeps the total and explanation inside scrolling 
   const payment = nodes(form.props.header).find(node => node.type === 'PaymentChoices');
   assert.equal(payment.props.visible, true);
   assert.equal(nodes(tree).some(node => node.type === 'PaymentChoices'), false, 'one chooser only, at the start of the scroll area');
-  assert.match(words(form.props.footer).replace(/\s/g, ''), /3000FC/);
+  const confirm = nodes(tree).find(node => node.props?.accessibilityLabel === 'Confirmer la réservation');
+  assert.match(words(confirm).replace(/\s/g, ''), /Réserver·3000FC/);
+  assert.equal(confirm.props.accessibilityValue.text.replace(/\s/g, ''), '3000FC');
   assert.match(words(form.props.footer), /Aucun paiement maintenant/);
   assert.doesNotMatch(words(tree), /Aucun paiement maintenant/);
-  assert.ok(nodes(tree).some(node => node.type === 'Button' && words(node) === 'Confirmer la réservation'));
+  assert.equal(confirm.type, 'Button');
 });
 
 test('disclosures keep a readable summary, reveal controls on tap and never hide validation errors', t => {

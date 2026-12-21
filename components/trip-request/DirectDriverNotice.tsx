@@ -6,12 +6,12 @@ export function DirectDriverNotice({ prefill, driver, disabled }: { prefill: Ret
   if (!prefill.blocked && !driver) return null;
   return <View style={s.section}>
     <Text style={s.title}>{driver ? `Commande pour ${driver.name}` : prefill.error ? 'Conducteur indisponible' : 'Chargement du conducteur…'}</Text>
-    <Text style={s.hint}>{driver ? 'Indiquez votre trajet. Le conducteur devra confirmer sa disponibilité.' :
-      prefill.error ? 'Réessayez ou choisissez les conducteurs proches.' : 'Votre commande ne sera pas envoyée à un autre conducteur sans votre choix.'}</Text>
+    <Text style={s.hint}>{driver ? 'Disponibilité à confirmer.' :
+      prefill.error ? 'Réessayez ou choisissez les conducteurs proches.' : 'Aucun autre conducteur sans votre accord.'}</Text>
     {prefill.blocked && !prefill.error && <ActivityIndicator color="#CE4613" />}
     <View style={s.actions}>
       {prefill.error && <Pressable accessibilityRole="button" disabled={disabled} onPress={prefill.retry} style={s.link}><Text style={s.text}>Réessayer</Text></Pressable>}
-      <Pressable accessibilityRole="button" disabled={disabled} onPress={prefill.dismiss} style={s.link}><Text style={s.text}>Choisir les conducteurs proches</Text></Pressable>
+      <Pressable accessibilityRole="button" disabled={disabled} onPress={prefill.dismiss} style={s.link}><Text style={s.text}>Conducteurs proches</Text></Pressable>
     </View>
   </View>;
 }

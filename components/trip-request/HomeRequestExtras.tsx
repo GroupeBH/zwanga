@@ -21,15 +21,16 @@ export function HomeRequestExtras({ form }: { form: RequestTripController }) {
       accessibilityLabel={`Modifier le paiement et les places : ${payment}, ${form.requestSeatsLabel}`}
       onPress={() => setShowOptions(value => !value)}>
       <Ionicons name="wallet-outline" size={20} color={Colors.gray[700]} />
-      <Text style={[s.locationText, s.locationCopy]}>{payment}</Text>
+      <Text style={[s.locationText, s.locationCopy]}>{payment} · {form.numberOfSeats} place{form.numberOfSeats > 1 ? 's' : ''}</Text>
       <Ionicons name={showOptions ? 'chevron-up' : 'chevron-down'} size={18} color={Colors.gray[600]} />
     </TouchableOpacity>
     {showOptions && <View style={s.extras}><RequestBudgetFields {...form} compact section="options" /></View>}
     <TouchableOpacity style={s.extrasToggle} accessibilityRole="button" accessibilityState={{ expanded: showExtras }}
       onPress={() => setShowExtras(value => !value)}>
-      <Text style={[s.label, s.locationCopy]}>{form.targetDriver ? `Pour ${form.targetDriver.name} · Modifier`
-        : hasExtraReference || form.description ? 'Précisions ajoutées · Modifier'
-          : 'Ajouter une précision ou choisir un conducteur'}</Text>
+      <Ionicons name="options-outline" size={20} color={Colors.gray[700]} />
+      <Text style={[s.locationText, s.locationCopy]}>{form.targetDriver ? 'Pour ' + form.targetDriver.name
+        : hasExtraReference || form.description ? 'Modifier les précisions'
+          : form.isDestinationRecovery ? 'Repères et note' : 'Repères, note et conducteur'}</Text>
       <Ionicons name={showExtras ? 'chevron-up' : 'chevron-down'} size={18} color={Colors.gray[600]} />
     </TouchableOpacity>
     {showExtras && <View style={s.extras}>
@@ -38,7 +39,7 @@ export function HomeRequestExtras({ form }: { form: RequestTripController }) {
         ['Repère à l’arrivée', form.arrivalReference, form.setArrivalReference, 'Ex. Portail bleu', arrivalRequired],
         ['Note pour le conducteur', form.description, form.setDescription, 'Ex. J’ai un bagage', false],
       ] as const).filter(([, , , , required]) => !required).map(([label, value, onChangeText, placeholder]) => <View key={label}>
-        <Text style={s.label}>{label} · facultatif</Text>
+        <Text style={s.label}>{label}</Text>
         <TextInput style={s.input} accessibilityLabel={label} value={value} onChangeText={onChangeText}
           placeholder={placeholder} placeholderTextColor={Colors.gray[500]} maxLength={200} returnKeyType="done" />
       </View>)}

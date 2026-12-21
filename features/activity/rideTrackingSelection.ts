@@ -5,8 +5,9 @@ import { isUnfinishedPassengerBooking, selectOngoingParticipation } from './trip
 /** A pending reservation may be prearmed, but must never take over a live driver trip. */
 export function selectRideTracking(userId: string | undefined, trips: readonly Trip[],
   bookings: readonly Booking[], trackingBookingId?: string | null, now = Date.now()) {
-  const incomplete = bookings.filter(booking => isUnfinishedPassengerBooking(booking, userId));
-  const participation = selectOngoingParticipation(userId, trips, bookings);
+  const onboardBookings = bookings.filter(booking => !booking.isGuestRide);
+  const incomplete = onboardBookings.filter(booking => isUnfinishedPassengerBooking(booking, userId));
+  const participation = selectOngoingParticipation(userId, trips, onboardBookings);
   const ongoingPassenger = incomplete.find(booking => booking.id === participation?.bookingId)
     ?? incomplete.find(booking => ['accepted', 'no_show'].includes(booking.status) && booking.trip?.status === 'ongoing');
   if (ongoingPassenger) return { driver: null, passenger: ongoingPassenger };

@@ -1,5 +1,32 @@
 # Journal des changements techniques
 
+## 2026-12-21 — Réservation, demande de trajet et commandes du conducteur
+
+Sur le mobile, les repères facultatifs et les explications répétées repoussaient le prix et les actions utiles. Pendant une course, le conducteur devait ouvrir les options pour demander un arrêt. Le contact pouvait changer de place selon le panneau affiché.
+
+- **Réservation** — Les repères facultatifs vides s’ouvrent au toucher. Les repères requis et ceux déjà renseignés restent visibles. Le départ rappelle la limite de 100 m sur un trajet publié. Le tarif par place et « Négocier » partagent une ligne quand la largeur le permet. Le total reste près de la confirmation, directement sur le bouton en mode compact.
+- **Demande de trajet** — Les deux entrées affichent le budget total sur le bouton quand le montant est disponible et l’horaire choisi. Les tarifs indicatifs des véhicules ont un intitulé commun. La demande depuis l’accueil présente le paiement et les places ensemble. Les champs de l’invité conservent la déclaration d’accord. L’édition du départ et de l’arrivée dans le parcours classique utilise les mêmes repères dépliables que la réservation.
+- **Navigation conducteur** — « Pause » sans passager à bord devient « Arrêt » avec un passager embarqué, puis « Suivi » pendant la demande d’arrêt. Le bouton ouvre le dialogue existant. L’action vérifie à nouveau les réservations avant de proposer la pause ou l’arrêt anticipé. « Contact » ouvre les contacts autorisés et « Étapes » la liste des passagers. Le raccourci nominatif reste utile avec plusieurs contacts. Le SOS reste dans l’en-tête. « Plus » regroupe notamment le recentrage et le son. Une nouvelle demande de descente anticipée ferme ce menu.
+- **Préservation** — Aucun changement des contrats API, du calcul de prix, des conditions de paiement, de la vérification d’identité ni des règles d’accord des passagers. Le bouton de contact ne lance aucun appel automatiquement. Les confirmations d’embarquement, de dépose et de fin de trajet conservent leur traitement.
+
+### Fichiers concernés
+
+- `features/trip-detail/` — `TripBookingModal.tsx`, `TripBookingSteps.tsx`, `TripBookingSuccessModal.tsx`, `BookingPriceProposalField.tsx`, `compactBookingStyles.ts`.
+- `app/request/index.tsx`, `components/trip-request/{HomeRequestScreen,HomeRequestChoices,HomeRequestExtras,RequestPassengerChoice,RequestReferenceField,RequestRouteStep,RequestDriverPicker,DirectDriverNotice,RequestSuccessModal}.tsx`, `features/trip-request/{homeRequestStyles,requestStyles,requestFormModel}.ts` et `hooks/trip-request/useRequestSubmission.ts`.
+- `app/trip/navigate/[id].tsx`, `features/driver-navigation/DriverNavigation{Controls,TopPanel,PassengersBar}.tsx`, `features/driver-navigation/navigationBooking.ts`, `hooks/driver-navigation/useDriverTripActions.ts` et `hooks/navigation/useNavigationAssistance.ts`.
+- `tests/{bookingReferences,bookingPriceProposal,compactRequestBooking,requestVehicleEstimate,requestVehicleTypes,homeRequestUI,requestAddressReferences,navigationHeaders,driverPendingBookingLayout,passengerInterruptionPreview,driverNavigationCompact}.test.js`.
+
+### Vérifications et limites
+
+- Les 1 284 tests JavaScript sélectionnés dans 130 fichiers passent en cinq lots. Deux fichiers installaient des horloges simulées incompatibles dans un processus partagé. Ils ont été exécutés séparément. Les contrôles couvrent notamment les repères, le total, la négociation, le double appui, les permissions de contact, l’arrêt avec ou sans passager et la fermeture du menu.
+- TypeScript sans émission, ESLint sur les 26 sources modifiées, contrôle des 1 613 sources sous la limite de 400 lignes et `git diff --check` réussis.
+- Les tests utilisent des composants natifs simulés. La lisibilité en mouvement, le clavier, les grandes polices et les interactions sur carte restent à vérifier en situation sur Android et iOS. Aucun déploiement ni essai de course réelle.
+
+## 2026-12-21 — Commander ou réserver un trajet publié pour un passager sans compte
+
+- L’accueil, le formulaire de commande et la réservation d’un trajet publié proposent « Moi » ou « Quelqu’un d’autre ». Le conducteur retenu peut joindre l’invité et confirme sa montée et sa descente. Le titulaire suit le conducteur à distance, sans envoyer sa propre position.
+- [Parcours, confidentialité du contact et du GPS, migrations, fichiers et vérifications](commande-passager-invite-2026-12-21.md).
+
 ## 2026-12-20 — Planning du conducteur et négociation du prix
 
 - Le conducteur voit la course qui bloque une nouvelle demande et peut en modifier l’horaire ou en confirmer l’annulation avant de revenir à la demande. La négociation du prix est plus visible pour les deux parties.

@@ -260,7 +260,8 @@ export function useDriverNavigationBookings({
           coordinate,
           isLive: Boolean(liveCoordinate || apiLocation),
           passengerId: booking.passengerId,
-          passengerName: booking.passengerName || 'Passager',
+          isGuestRide: booking.isGuestRide,
+          passengerName: booking.guestPassenger?.name || booking.passengerName || 'Passager',
           status,
         });
       });

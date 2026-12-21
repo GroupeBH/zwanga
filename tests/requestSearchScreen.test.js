@@ -69,6 +69,15 @@ test('offer and targeting siblings have distinct stable keys, reset only for a d
   assert.ok(next.every((key, index) => key !== initial[index]), 'switching request must reset both controls');
 });
 
+test('a guest label keeps price decisions first and hides the organizer position on the pickup map', t => {
+  const app = screenFixture(); t.after(() => app.hooks.unmount());
+  Object.assign(app.model.tripRequest, { isGuestRide: true, guestPassenger: { name: 'Invité Test', phone: '+243810000000' } });
+  const tree = app.render(), list = elements(tree);
+  assert.equal(list.find(node => node.type === 'ScrollView').props.children[0].type, 'PriceOffers');
+  assert.equal(list.find(node => 'vehicles' in node.props && 'position' in node.props).props.position, null);
+  assert.match(words(tree), /Invité Test/);
+});
+
 test('a new price restores the top of the panel and exposes the decision instead of hiding below the map', t => {
   const app = screenFixture(); t.after(() => app.hooks.unmount());
   const scrolls = [];

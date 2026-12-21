@@ -216,6 +216,6 @@ test('the form puts both reference fields next to their stops inside scrollable 
   const tree = Form(props); assert.equal(tree.type, 'Scroll');
   const fields = nodes(tree).filter(n => n.type === 'Reference');
   assert.equal(fields.length, 2); assert.equal(fields[0].props.required, true); assert.equal(fields[1].props.required, false);
-  assert.ok(fields.every(f => f.props.disabled && f.props.keepHintVisible));
+  assert.ok(fields.every(f => f.props.disabled && f.props.collapsible));
   fields[0].props.onChangeText('Portail'); assert.deepEqual(calls, [['origin', 'Portail']]);
 });

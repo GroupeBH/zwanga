@@ -25,7 +25,7 @@ export function RequestDriverCourse({ model, presentation }: { model: Model; pre
   const time = model.assignedTrip?.departureTime || request.departureDateMin;
   const live = model.assignedTrip?.status === 'ongoing';
   const closed = model.assignedTrip && !['upcoming', 'ongoing'].includes(model.assignedTrip.status);
-  const name = request.passengerName || 'Votre passager';
+  const name = request.guestPassenger?.name || request.passengerName || 'Votre passager';
   const { height, fontScale } = useWindowDimensions();
   return <>
     <View>
@@ -49,7 +49,7 @@ export function RequestDriverCourse({ model, presentation }: { model: Model; pre
       </View>
       <View style={r.row}>
         <View style={r.avatar}><Text style={r.initials}>{rideInitials(name)}</Text></View>
-        <View style={r.copy}><Text style={r.name}>{name}</Text><Text style={r.muted}>Passager · {request.numberOfSeats} place{request.numberOfSeats > 1 ? 's' : ''} · {requestVehicleLabel(request)}</Text></View>
+        <View style={r.copy}><Text style={r.name}>{name}</Text><Text style={r.muted}>{request.isGuestRide ? 'Invité' : 'Passager'} · {request.numberOfSeats} place{request.numberOfSeats > 1 ? 's' : ''} · {requestVehicleLabel(request)}</Text></View>
         {contact && !closed && <Pressable accessibilityRole="button" accessibilityLabel="Contacter le passager par message ou téléphone" onPress={() => setContactOpen(true)} style={r.circle}>
           <Ionicons name="call-outline" size={22} color={c.text} />
         </Pressable>}

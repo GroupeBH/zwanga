@@ -76,6 +76,18 @@ function passenger(t, granted = true) {
   return { hooks, props, render, cache, subscriptions, samples, starts, permission, resume: () => activity?.('active') };
 }
 
+test('an organizer following a guest ride never shares their phone position, including on resume', async t => {
+  const f = passenger(t);
+  f.props.booking.isGuestRide = true;
+  f.render(); await tick(); f.resume(); await tick();
+  assert.equal(f.subscriptions.length, 0);
+  assert.equal(f.starts.length, 0);
+  assert.equal(f.samples.length, 0);
+  f.props.booking = { ...f.props.booking, id: 'personal', isGuestRide: false };
+  f.render(); await tick();
+  assert.deepEqual(f.starts, ['personal']);
+});
+
 test('passenger subscribes immediately despite a hung cache; resume never opens a one-shot GPS read', async t => {
   const f = passenger(t); f.render(); await tick();
   assert.equal(f.subscriptions.length, 1); assert.equal(f.starts.length, 1);

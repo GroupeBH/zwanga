@@ -10,6 +10,24 @@ const trip = Object.freeze({ id: 'trip', departure: Object.freeze({ name: 'Dépa
 const gps = Object.freeze({ coords: Object.freeze({ latitude: -4.31, longitude: 15.28 }), timestamp: 1000 });
 const response = Object.freeze({ formattedAddress: '12 Avenue de Démonstration, Kinshasa', lat: -4.3101, lng: 15.2801 });
 
+test('booking for a guest uses the published pickup and never auto-fills the organizer GPS after switching', t => {
+  const f = fixture(t);
+  f.render().openBookingModal();
+  const guest = { name: 'Invité Test', phone: '', consent: false };
+  f.render().changeGuest(guest);
+  assert.equal(f.params.passengerOrigin.latitude, trip.departure.lat);
+  assert.equal(f.params.shouldAutofillPassengerOrigin, false);
+  f.params.passengerOrigin = { latitude: -4.331, longitude: 15.321 };
+  f.render().changeGuest({ ...guest, phone: '0810000000' });
+  assert.equal(f.params.passengerOrigin.latitude, -4.331);
+  f.render().changeGuest(null);
+  assert.equal(f.params.passengerOrigin.latitude, gps.coords.latitude);
+  f.render().changeGuest(guest);
+  f.render().openBookingModal();
+  assert.equal(f.render().guest, null);
+  assert.equal(f.writes.includes('permission'), false);
+});
+
 function fixture(t) {
   const hooks = hookHarness(), reads = [], writes = [];
   let active = true, state = { isFetching: true };

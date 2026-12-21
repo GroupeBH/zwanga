@@ -18,7 +18,11 @@ import { isCoordinateInKinshasaBounds, normalizeTripMapCoordinate } from '@/util
 import React from 'react';
 import { useLazyTripPaymentOptionsQuery } from '@/store/api/driverFinanceApi';
 
+import { guestDetails, type GuestDraft } from '@/features/trip-request/guestPassenger';
+
 interface Params {
+  guest?: GuestDraft | null;
+  clearGuest?: () => void;
   bookingResolvedAddresses?: BookingResolvedAddresses;
   passengerOriginReference?: string;
   passengerDestinationReference?: string;
@@ -58,6 +62,7 @@ interface Params {
 }
 
 export function useTripBookingSubmission({
+  guest, clearGuest,
   bookingResolvedAddresses,
   passengerOriginReference,
   passengerDestinationReference,
@@ -99,6 +104,11 @@ export function useTripBookingSubmission({
   const confirming = React.useRef(false);
   const handleConfirmBooking = async () => {
     if (confirming.current || isBooking || !trip || isValidatingDestination) {
+      return;
+    }
+    const { contact, error: guestError } = guestDetails(guest ?? null);
+    if (guestError || (contact && trip.requiresPassengerKyc)) {
+      setBookingModalError(guestError || 'Ce trajet exige un passager avec un compte vérifié.');
       return;
     }
     confirming.current = true;
@@ -287,6 +297,7 @@ export function useTripBookingSubmission({
 
     try {
       const booking = await createBooking({
+        ...(contact && { guestPassenger: contact }),
         tripId: trip.id,
         numberOfSeats: seatsValue,
         ...(bookingProposedPrice.trim() ? { proposedPricePerSeat: Number(bookingProposedPrice) } : {}),
@@ -319,9 +330,10 @@ export function useTripBookingSubmission({
       setPassengerDestinationManualAddress('');
       setShouldAutofillPassengerOrigin(false);
       setBookingStep(1);
+      clearGuest?.();
       openBookingSuccessModal(seatsValue);
       refreshBookingLists();
-      offerTripLocationPermission('booking', booking.id, permissionSession);
+      if (!contact && !booking.isGuestRide) offerTripLocationPermission('booking', booking.id, permissionSession);
     } catch (error: any) {
       if (isPassengerKycRequiredError(error)) {
         void refetchKycStatus();

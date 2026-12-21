@@ -28,8 +28,7 @@ export function TripBookingSuccessModal({
           </View>
           <Text style={styles.feedbackModalTitle}>Réservation envoyée</Text>
           <Text style={styles.feedbackModalText}>
-            Votre réservation de {bookingSuccess.seats} place
-            {bookingSuccess.seats > 1 ? 's' : ''} est en attente de confirmation du conducteur.
+            {bookingSuccess.seats} place{bookingSuccess.seats > 1 ? 's' : ''} · En attente du conducteur
           </Text>
           <View style={styles.feedbackModalActions}>
             <TouchableOpacity

@@ -124,7 +124,7 @@ test('next stop is readable without opening a modal or confirming anything', () 
     foundation.mapState.currentWaypointIndex = 1;
     const noCurrent = DriverNavigationPassengersBar(props);
     assert.match(words(noCurrent), /Vérifiez le prochain passager/);
-    assert.match(words(noCurrent), /Appuyez sur « Arrêts », en bas de l’écran/, 'the stops list is a direct command of the dock');
+    assert.match(words(noCurrent), /Ouvrez « Étapes »/, 'the passenger list is a direct dock action');
     foundation.mapState.waypoints = [];
     assert.equal(all(DriverNavigationPassengersBar(props)).filter(n => n.type === 'Button').length, 0);
   }
@@ -232,7 +232,7 @@ test('after continuing, the end of the trip is one visible tap in the panel, nev
   // Options no longer carry the end of the trip.
   const controlHooks = hookHarness();
   const { DriverNavigationControls } = loader({ ...base, react: { ...React, ...controlHooks.react },
-    './navigationBooking': { normalizeDriverLocationObject: value => value },
+    './navigationBooking': { normalizeDriverLocationObject: value => value, isPassengerOnBoard: () => false },
     './DriverDropoffReceiptsSheet': { DriverDropoffReceiptsSheet: 'Receipts' }, '@/features/navigation/RideModal': { RideModal: 'Modal' },
   })('features/driver-navigation/DriverNavigationControls.tsx');
   const controls = { foundation: { ...foundation, passengers: { passengerMapLocations: [] } }, tripActions: {}, voice: {}, passengerPresentation: {},
@@ -310,15 +310,15 @@ test('the dock reads top-down: what is waiting, who is next, the action, then re
   foundation.mapState.waypoints[0].type = 'dropoff'; payment = all(render()).find(node => node.type === 'PaymentNotice');
   assert.equal(payment.props.compact, true); assert.equal(payment.props.warningsOnly, false, 'approaching the dropoff the payment is always shown');
   foundation.mapState.waypoints[0].type = 'pickup'; tree = render();
-  // Contact follows the passenger row: beside the name while the row is shown, under the confirmation while cruising.
-  assert.equal(all(tree).find(node => node.type === 'Recovery').props.secondaryActions.type, 'Assistance', 'no passenger account on the stop: the general contact stays');
+  // Global contact lives in the fixed dock, even while cruising.
+  assert.equal(all(tree).find(node => node.type === 'Recovery').props.secondaryActions, undefined);
   foundation.mapState.waypoints[0].booking.passengerId = 'account'; tree = render();
   assert.equal(all(tree).find(node => node.type === 'Recovery').props.secondaryActions, undefined);
   foundation.passengers.activeDriverInterruptionRequest = { id: 'stop-request' }; tree = render();
-  assert.equal(all(tree).find(node => node.type === 'Recovery').props.secondaryActions.type, 'Assistance', 'the row turns into a status card: contact stays reachable');
+  assert.equal(all(tree).find(node => node.type === 'Recovery').props.secondaryActions, undefined);
   foundation.passengers.activeDriverInterruptionRequest = undefined;
   hidden = true; tree = render();
-  assert.equal(all(tree).find(node => node.type === 'Recovery').props.secondaryActions.type, 'Assistance');
+  assert.equal(all(tree).find(node => node.type === 'Recovery').props.secondaryActions, undefined);
   assert.deepEqual(sequence(tree), ['DestinationChanges', 'RideWaiting', 'PaymentReminder', 'Recovery', 'PaymentNotice', 'GpsWarning']);
   assert.match(words(tree), /Passager test/, 'without the passenger row the payment reminder says whose it is');
   assert.equal(all(tree).find(node => node.type === 'Recovery').props.hideWhenCruising, true);

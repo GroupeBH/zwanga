@@ -1,13 +1,9 @@
-import type { DriverTripInterruptionRequest } from '@/types';
-import {
-  hasBookingPickupCompleted,
-  hasBookingDropoffCompleted,
-} from '../../features/driver-navigation/navigationBooking';
+import type { Booking, DriverTripInterruptionRequest, Trip, TripInterruptionReason } from '@/types';
+import { isPassengerOnBoard } from '../../features/driver-navigation/navigationBooking';
 import { useDialog } from '@/components/ui/DialogProvider';
 import type { DisplayRefetch } from '@/hooks/useDisplayReads';
 import { useCreateTripShareLinkMutation } from '@/store/api/trackingApi';
 import { useCancelDriverTripInterruptionMutation } from '@/store/api/tripApi';
-import type { Booking, Trip, TripInterruptionReason } from '@/types';
 import { getApiErrorMessage } from '@/utils/errorHelpers';
 import { shareTrip } from '@/utils/shareHelpers';
 import React, { useCallback, useEffect } from 'react';
@@ -77,7 +73,7 @@ export function useDriverTripActions({
 
     if (activeDriverInterruptionRequest) {
       showDialog({
-        title: 'Les passagers doivent répondre',
+        title: 'Arrêt en attente',
         message: `${activeDriverInterruptionConfirmedCount}/${activeDriverInterruptionRequiredCount} passager(s) ont confirmé.`,
         variant: 'info',
         icon: 'hourglass-outline',
@@ -97,17 +93,10 @@ export function useDriverTripActions({
       return;
     }
 
-    const passengersOnBoard = (bookingsRef.current ?? []).filter(
-      (booking) =>
-        booking.status === 'accepted' &&
-        hasBookingPickupCompleted(booking) &&
-        !hasBookingDropoffCompleted(booking),
-    );
-
-    if (passengersOnBoard.length === 0) {
+    if (!bookingsRef.current?.some(isPassengerOnBoard)) {
       showDialog({
         title: 'Mettre le trajet en pause ?',
-        message: "Personne n’est à bord. Vous pourrez reprendre ce trajet plus tard.",
+        message: "Vous pourrez reprendre ce trajet plus tard.",
         variant: 'warning',
         icon: 'pause-circle-outline',
         actions: [
@@ -125,7 +114,7 @@ export function useDriverTripActions({
     showDialog({
       title: 'Arrêter avant l’arrivée ?',
       message:
-        'Les passagers à bord doivent tous accepter l’arrêt. Vous reviendrez à l’écran du trajet. Le trajet continue en attendant leur accord.',
+        'Les passagers à bord doivent tous accepter. Vous reviendrez à l’écran du trajet.',
       variant: 'warning',
       icon: 'stop-circle-outline',
       actions: [
@@ -216,7 +205,7 @@ export function useDriverTripActions({
     return () => {
       backHandler.remove();
     };
-  }, [handleExitNavigation, isFocused, securityModalVisible]);
+  }, [handleExitNavigation, isFocused, securityModalVisible, setSecurityModalVisible]);
 
   return {
     handleEditTripFromNavigation,

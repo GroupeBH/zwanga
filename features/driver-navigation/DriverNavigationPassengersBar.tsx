@@ -11,6 +11,7 @@ import type { Booking } from '@/types';
 interface DriverNavigationPassengersBarProps {
   compact?: boolean;
   contactDisabled?: boolean;
+  showContactShortcut?: boolean;
   onContact: (passengerId: string) => void;
   foundation: ReturnType<typeof useDriverNavigationFoundation>;
   passengerPresentation: { passengerStats: { totalPassengers: number; pendingPickups: number; pendingDropoffs: number; completedPickups: number; completedDropoffs: number; inVehicle: number; passengers: { name: string; pickedUp: boolean; droppedOff: boolean; id: string; }[]; }; fitVehicleAndPassengers: () => void; };
@@ -21,7 +22,7 @@ export function DriverNavigationPassengersBar({
   foundation,
   bookingActions,
   onContact,
-  contactDisabled,
+  contactDisabled, showContactShortcut = true,
   compact: compactMode = false,
 }: DriverNavigationPassengersBarProps) {
   const interruption = foundation.passengers.activePassengerInterruptionBooking;
@@ -80,7 +81,7 @@ export function DriverNavigationPassengersBar({
         </View>
         <Ionicons name="chevron-forward" size={18} color={Colors.gray[500]} />
       </TouchableOpacity>
-      {passengerId ? <TouchableOpacity style={[compact.call, contactDisabled && compact.callDisabled]} disabled={contactDisabled}
+      {showContactShortcut && passengerId ? <TouchableOpacity style={[compact.call, contactDisabled && compact.callDisabled]} disabled={contactDisabled}
         accessibilityRole="button" accessibilityLabel={`Contacter ${name}`} accessibilityState={{ disabled: Boolean(contactDisabled) }}
         onPress={() => onContact(passengerId)}>
         <Ionicons name="call-outline" size={21} color={Colors.primaryDark} />
@@ -98,17 +99,17 @@ export function DriverNavigationPassengersBar({
         <Text style={compact.address}>{next.address || 'Contactez le passager pour connaître le lieu.'}</Text>
       </View> : allStopsCompleted ? <Text style={compact.address}>
         {foundation.data.trip?.arrival?.address || foundation.data.trip?.arrival?.name || 'Suivez la carte jusqu’à l’arrivée.'}
-      </Text> : <Text style={compact.address}>Appuyez sur « Arrêts », en bas de l’écran.</Text>}
+      </Text> : <Text style={compact.address}>Ouvrez « Étapes ».</Text>}
 
       {foundation.passengers.activeDriverInterruptionRequest && (
         <View style={styles.driverInterruptionStatusCard}>
           <Ionicons name="hourglass-outline" size={19} color={Colors.warning} />
           <View style={styles.driverInterruptionStatusCopy}>
             <Text style={styles.driverInterruptionStatusTitle}>
-              Les passagers doivent répondre
+              Arrêt demandé
             </Text>
             <Text style={styles.driverInterruptionStatusText}>
-              {foundation.passengers.activeDriverInterruptionConfirmedCount}/{foundation.passengers.activeDriverInterruptionRequiredCount} passager(s) ont confirmé.
+              Accords reçus · {foundation.passengers.activeDriverInterruptionConfirmedCount}/{foundation.passengers.activeDriverInterruptionRequiredCount}
             </Text>
           </View>
         </View>

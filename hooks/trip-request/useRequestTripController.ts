@@ -213,7 +213,7 @@ export function useRequestTripController() {
   });
 
   const {
-    createdRequestId,
+    traveller, createdRequestId,
     submissionRecoveryMessage,
     submissionError,
     isCreating,
@@ -287,7 +287,7 @@ export function useRequestTripController() {
       : 'send';
 
   return {
-    isDestinationRecovery: Boolean(requestParams.destinationRecoveryId),
+    traveller, isDestinationRecovery: Boolean(requestParams.destinationRecoveryId),
     getCurrentLocation,
     isHomeEntry: requestParams.entry === 'home',
     isScreenActive,

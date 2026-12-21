@@ -214,6 +214,8 @@ function TripDetailsView({ model, workspace }: DetailProps) {
 
 
       <TripBookingModal
+        guest={model.bookingLocation.guest}
+        changeGuest={model.bookingLocation.changeGuest}
         bookingReferences={model.bookingReferences}
         bookingModalVisible={model.bookingState.bookingModalVisible}
         insets={model.data.insets}
@@ -245,7 +247,7 @@ function TripDetailsView({ model, workspace }: DetailProps) {
         setPassengerDestination={model.bookingState.setPassengerDestination}
         trip={model.data.trip}
         bookingModalError={model.bookingState.bookingModalError}
-        closeBookingModal={model.wizard.closeBookingModal}
+        closeBookingModal={() => { model.bookingLocation.clearGuest(); model.wizard.closeBookingModal(); }}
         goToPreviousBookingStep={model.wizard.goToPreviousBookingStep}
         goToNextBookingStep={model.wizard.goToNextBookingStep}
         handleConfirmBooking={model.bookingSubmission.handleConfirmBooking}

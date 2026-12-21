@@ -38,6 +38,7 @@ createBooking: builder.mutation<
       {
         tripId: string;
         numberOfSeats: number;
+        guestPassenger?: import('@/features/trip-request/guestPassenger').GuestPayload;
         proposedPricePerSeat?: number;
         passengerOrigin?: string;
         passengerOriginReference?: string;

@@ -3,6 +3,7 @@ import type { Booking, Trip } from '@/types';
 export interface NavigationContact {
   id: string;
   bookingId?: string;
+  forGuest?: boolean;
   name: string;
   phone: string | null;
   detail: string;
@@ -36,6 +37,13 @@ export function getDriverBookingContact(trip: Trip | undefined, booking: Booking
   const droppedOff = booking.droppedOff || booking.droppedOffConfirmedByPassenger ||
     booking.droppedOffAt || booking.droppedOffConfirmedAt;
   if (!includeFinished && droppedOff) return null;
+  if (booking.isGuestRide) {
+    const guest = !droppedOff && booking.status === 'accepted' && ['upcoming', 'ongoing'].includes(trip.status)
+      ? booking.guestPassenger : undefined;
+    return { id: booking.passengerId, bookingId: booking.id, forGuest: true,
+      name: guest?.name || 'Passager invité', phone: usablePhone(guest?.phone),
+      detail: guest ? 'Appels et WhatsApp pour le passager invité.' : 'Commande pour un invité.' };
+  }
   const passenger = trip.passengers?.find(person => person.id === booking.passengerId &&
     (!person.bookingId || person.bookingId === booking.id));
   return {

@@ -11,27 +11,31 @@ export function BookingPriceProposalField({ listedPrice, seats, value, onChange,
   if (!(listedPrice > 0)) return null;
   const error = value ? bookingProposalError(value, listedPrice, seats) : null;
   return <View style={styles.container}>
-    <Text style={styles.hint}>Prix affiché : {listedPrice.toLocaleString('fr-FR')} FC par place</Text>
-    <Pressable accessibilityRole="button" accessibilityState={{ expanded: editing, disabled }}
-      disabled={disabled} style={[negotiate.button, disabled && negotiate.disabled]} onPress={() => { setEditing(!editing); onChange(''); }}>
-      <Text style={negotiate.label}>{editing ? 'Garder le prix affiché' : 'Négocier le prix par place'}</Text>
-    </Pressable>
+    <View style={styles.summary}>
+      <Text style={styles.hint}>{listedPrice.toLocaleString('fr-FR')} FC par place</Text>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: editing, disabled }}
+        accessibilityLabel={editing ? 'Garder le prix affiché' : 'Négocier le prix par place'}
+        disabled={disabled} style={[negotiate.button, styles.toggle, disabled && negotiate.disabled]} onPress={() => { setEditing(!editing); onChange(''); }}>
+        <Text style={negotiate.label}>{editing ? 'Prix initial' : 'Négocier'}</Text>
+      </Pressable>
+    </View>
     {editing && <>
-      <Text style={styles.label}>Combien pouvez-vous payer par place ?</Text>
       <View style={styles.inputRow}>
         <TextInput accessibilityLabel="Mon prix par place en francs congolais" keyboardType="number-pad"
-          placeholder="Ex. 2000" placeholderTextColor={Colors.gray[500]} maxLength={8}
+          placeholder="Mon prix" placeholderTextColor={Colors.gray[500]} maxLength={8}
           value={value} onChangeText={onChange} editable={!disabled} style={styles.input} />
         <Text style={styles.label}>FC / place</Text>
       </View>
       {error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text> : null}
-      <Text style={styles.hint}>Le conducteur pourra accepter ou refuser. Aucun paiement maintenant.</Text>
+      <Text style={styles.hint}>Sous réserve de l’accord du conducteur</Text>
     </>}
   </View>;
 }
 
 const styles = StyleSheet.create({
   container: { gap: 6 },
+  summary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 },
+  toggle: { minHeight: 44, paddingVertical: 8, borderRadius: 14 },
   hint: { fontSize: 13, lineHeight: 19, color: Colors.gray[600] },
   label: { fontSize: 14, color: Colors.gray[800], fontWeight: '600' },
   inputRow: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1,

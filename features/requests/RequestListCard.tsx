@@ -34,7 +34,7 @@ export const RequestListCard = React.memo(function RequestListCard({
   const offersCount = own
     ? request.offers?.filter(offer => offer.status === 'pending').length ?? 0
     : request.offers?.length ?? 0;
-  const name = own
+  const name = request.isGuestRide ? (own ? 'Pour un invité' : 'Passager invité') : own
     ? (request.selectedDriverId ? request.selectedDriverName || 'Conducteur Zwanga' : undefined)
     : request.passengerName || 'Passager Zwanga';
   const vehicle = requestVehicleLabel(request);

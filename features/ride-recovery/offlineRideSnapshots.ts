@@ -4,7 +4,7 @@ const RETENTION_MS = 72 * 60 * 60_000;
 interface Saved { at: number; data: unknown }
 const diskKey = (userId: string) => `@zwanga/active-ride-snapshots/v1/${userId}`;
 let writes = Promise.resolve();
-const liveFields = new Set(['currentLocation', 'lastLocationUpdateAt', 'passengerLocationCoordinates', 'passengerLocationUpdatedAt']);
+const liveFields = new Set(['guestPassenger', 'currentLocation', 'lastLocationUpdateAt', 'passengerLocationCoordinates', 'passengerLocationUpdatedAt']);
 async function read(userId: string): Promise<Record<string, Saved>> {
   const raw = await AsyncStorage.getItem(diskKey(userId));
   if (!raw) return {};

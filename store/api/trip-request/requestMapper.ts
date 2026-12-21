@@ -1,3 +1,4 @@
+import { guestInfo } from '@/features/trip-request/guestPassenger';
 import { ServerTripRequest, ServerDriverOffer, ServerDriverOfferWithTripRequest } from './serverTypes';
 import type {
   DriverOffer,
@@ -61,6 +62,7 @@ export const mapServerTripRequestToClient = (request: ServerTripRequest): TripRe
   return {
     id: request.id,
     driverScheduleConflict: request.driverScheduleConflict,
+    ...guestInfo(request),
     responseWindow: request.responseWindow,
     targetDriverId: request.targetDriverId ?? null,
     targetDriverName: request.targetDriverName ?? null,
@@ -68,10 +70,10 @@ export const mapServerTripRequestToClient = (request: ServerTripRequest): TripRe
     targetDriverDeclined: request.targetDriverDeclined ?? false,
     immediateDispatch: request.immediateDispatch ?? false,
     passengerId: request.passenger.id,
-    passengerName: formatFullName(request.passenger),
-    passengerPhone: request.passenger.phone ?? null,
-    passengerAvatar: request.passenger.profilePicture ?? undefined,
-    passengerGender: request.passenger.gender ?? null,
+    passengerName: request.isGuestRide ? 'Passager invité' : formatFullName(request.passenger),
+    passengerPhone: request.isGuestRide ? null : request.passenger.phone ?? null,
+    passengerAvatar: request.isGuestRide ? undefined : request.passenger.profilePicture ?? undefined,
+    passengerGender: request.isGuestRide ? null : request.passenger.gender ?? null,
     departure: {
       name: request.departureLocation,
       address: request.departureLocation,

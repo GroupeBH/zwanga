@@ -70,7 +70,8 @@ for (const [name, draw] of [['home', form => HomeRequestChoices({ form })], ['st
         const buttons = nodes(draw(form)).filter(n => n.props.accessibilityRole === 'checkbox');
         assert.equal(buttons.length, 3);
         for (const button of buttons) {
-          assert.ok(words(button).includes('Estimation' + amount));
+          assert.ok(words(button).includes(amount));
+          assert.equal((words(draw(form)).match(/tarifs estimés/g) || []).length, 1);
           assert.ok(button.props.accessibilityLabel.includes('estimation pour le trajet : ' + amount));
         }
         assert.equal(form.budgetValue, 9000, 'estimates must not overwrite a manual budget');
@@ -84,7 +85,7 @@ for (const [name, draw] of [['home', form => HomeRequestChoices({ form })], ['st
     assert.equal(buttons().length, 3);
     const amounts = ['7 000 FC', '2 500 FC', '3 500 FC'];
     buttons().forEach((button, i) => {
-      assert.ok(words(button).includes('Estimation' + amounts[i]));
+      assert.ok(words(button).includes(amounts[i]));
       assert.ok(button.props.accessibilityLabel.includes('estimation pour le trajet : ' + amounts[i]));
       assert.equal(button.props.accessibilityState.checked, i !== 1);
     });

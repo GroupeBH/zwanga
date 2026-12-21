@@ -50,16 +50,12 @@ export function DriverNavigationTopPanel({ model, assistance, onCompleteTrip, do
   const hidePassengerPanel = usePassengerPanelVisibility(data.tripId, nextStop, mapState.currentLocation,
     data.isTripOngoing && data.isScreenActive && !offline && !hasPendingBooking && !hasUrgentDropoff &&
     !passengers.activeDriverInterruptionRequest);
-  const nextPassengerId = !nextStop?.completed ? nextStop?.booking?.passengerId : undefined;
-  // The compact passenger row carries the call button of the passenger it names: no second « Contacter » below it.
-  const rowContact = Boolean(data.isTripOngoing && !hidePassengerPanel && !hasUrgentDropoff && !hasPendingBooking &&
-    !passengers.activeDriverInterruptionRequest && nextPassengerId);
-  const contactActions = <NavigationAssistanceButtons inline showSos={false} role="driver"
-    onContact={nextPassengerId && !hasPendingBooking && !hasUrgentDropoff ? () => assistance.openContact(nextPassengerId) : assistance.openContacts}
-    onSos={assistance.openSos} disabled={!assistance.enabled} />;
+  // The fixed dock opens the full contact list during the ride. Keep the named shortcut for shared rides.
+  const contactActions = !data.isTripOngoing && <NavigationAssistanceButtons inline showSos={false} role="driver"
+    onContact={assistance.openContacts} onSos={assistance.openSos} disabled={!assistance.enabled} />;
   const recovery = data.isTripOngoing && !hasUrgentDropoff && Boolean(data.bookings?.length) ? <View style={styles.confirmation}>
     <RideRecoveryControl tripId={data.tripId} tripRequestId={data.trip?.tripRequestId} bookings={data.bookings} actor="driver"
-      condensed driverNavigation mapCompact hideWhenCruising={hidePassengerPanel} secondaryActions={rowContact ? undefined : contactActions} driverOverviewOnly={hasPendingBooking}
+      condensed driverNavigation mapCompact hideWhenCruising={hidePassengerPanel} driverOverviewOnly={hasPendingBooking}
       preferredBookingId={!nextStop?.completed ? nextStop?.booking?.id : undefined}
       preferredStage={!nextStop?.completed ? nextStop?.type : undefined}
       fix={mapState.currentLocation ? { ...mapState.currentLocation.coords, recordedAt: mapState.currentLocation.timestamp, accuracy: mapState.currentLocation.coords.accuracy ?? undefined } : null}
@@ -96,7 +92,7 @@ export function DriverNavigationTopPanel({ model, assistance, onCompleteTrip, do
     {(data.isTripOngoing || data.trip?.status === 'completed') && !hasUrgentDropoff && !hasPendingBooking && <View style={styles.details}>
       {data.trip?.status === 'completed' && <DriverDropoffReceipts bookings={data.bookings ?? EMPTY_BOOKINGS} tripId={data.tripId} active={data.isScreenActive} />}
       {data.isTripOngoing && !hidePassengerPanel && !(cashToCollect && mapState.waypoints.every(point => point.completed)) && <DriverNavigationPassengersBar
-        compact contactDisabled={!assistance.enabled}
+        compact showContactShortcut={assistance.contactCount > 1} contactDisabled={!assistance.enabled}
         onContact={assistance.openContact}
         foundation={model.session.foundation} passengerPresentation={model.passengerPresentation} bookingActions={model.bookingActions} />}
       {data.isTripOngoing && onCompleteTrip && <TouchableOpacity testID="driver-finish-trip" style={styles.finish}
@@ -109,7 +105,7 @@ export function DriverNavigationTopPanel({ model, assistance, onCompleteTrip, do
       </TouchableOpacity>}
     </View>}
     {recovery}
-    {!recovery && !rowContact && <View style={styles.actions}>{contactActions}</View>}
+    {contactActions && <View style={styles.actions}>{contactActions}</View>}
     {/* One line while driving; a payment problem keeps its full explanation. The fare is settled at the dropoff:
         on the way to a pickup, only a payment problem is shown (and no empty space is left when there is none). */}
     {!hasUrgentDropoff && !hasPendingBooking && nextPaymentBooking && (paymentNamed ? <View>
@@ -120,7 +116,7 @@ export function DriverNavigationTopPanel({ model, assistance, onCompleteTrip, do
     {data.isTripOngoing && (model.session.locationTracking?.gpsSignalLost ?
       <Text accessibilityLiveRegion="polite" style={styles.gpsWarning}>Signal GPS en attente</Text> :
       model.session.locationTracking?.backgroundTrackingUnavailable &&
-      <Text accessibilityLiveRegion="polite" style={styles.gpsWarning}>Suivi en veille à vérifier. Gardez Zwanga ouvert et vérifiez l’autorisation de localisation « Toujours ».</Text>)}
+      <Text accessibilityLiveRegion="polite" style={styles.gpsWarning}>Suivi en veille indisponible · Gardez Zwanga ouvert.</Text>)}
     {data.trip?.tripRequestId && <TripDriverWithdrawal trip={data.trip} bookings={data.bookings}
       active={data.isScreenActive && !offline && !data.isRestartingTrip && !data.isPausingTrip &&
         !data.isCancellingPickupBypassBooking && !data.isRequestingDriverInterruption && !data.isCancellingDriverInterruption}

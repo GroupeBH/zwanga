@@ -128,7 +128,7 @@ export function useTripDetailController() {
     setShouldAutofillPassengerOrigin: bookingState.setShouldAutofillPassengerOrigin,
     setBookingStep: bookingState.setBookingStep,
     setBookingModalVisible: bookingState.setBookingModalVisible,
-    requestDriverLocationPermission: data.requestDriverLocationPermission,
+    viewerId: data.user?.id,
   });
   const bookingReferences = bookingLocation.bookingReferences;
 
@@ -203,6 +203,7 @@ export function useTripDetailController() {
   });
 
   const bookingSubmission = useTripBookingSubmission({
+    guest: bookingLocation.guest, clearGuest: bookingLocation.clearGuest,
     bookingResolvedAddresses: bookingLocation.bookingResolvedAddresses,
     passengerOriginReference: bookingReferences.origin.value,
     passengerDestinationReference: bookingReferences.destination.value,

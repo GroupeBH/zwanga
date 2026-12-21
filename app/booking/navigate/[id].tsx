@@ -1,4 +1,5 @@
 import { usePassengerNavigationController } from '../../../hooks/passenger-navigation/usePassengerNavigationController';
+import { GuestRideMonitor } from '@/features/passenger-navigation/GuestRideMonitor';
 import { PassengerNavigationMap } from '../../../features/passenger-navigation/PassengerNavigationMap';
 import { PassengerNavigationInfoCard } from '../../../features/passenger-navigation/PassengerNavigationInfoCard';
 import { PassengerNavigationHeader } from '@/features/passenger-navigation/PassengerNavigationHeader';
@@ -24,7 +25,7 @@ export default function PassengerNavigationScreen() {
   const model = usePassengerNavigationController();
   const reportLayout = useMainScreenReady(model.data.isScreenActive && Boolean(model.data.booking && model.data.trip), 'passenger_navigation');
   const assistance = useNavigationAssistance({ role: 'passenger', trip: model.data.trip,
-    booking: model.data.booking, isScreenActive: model.data.isScreenActive });
+    booking: model.data.booking, isScreenActive: model.data.isScreenActive && !model.data.booking?.isGuestRide });
 
   // Loading
   if (model.data.availability.loading) {
@@ -38,6 +39,9 @@ export default function PassengerNavigationScreen() {
       onHome={model.state.navigateHomeSafely} onBookings={model.state.navigateBookingsSafely} />;
   }
   if (!model.data.booking || !model.data.trip) return <NavigationLoading onExit={model.state.navigateBackSafely} />;
+  if (model.data.booking.isGuestRide) {
+    return <GuestRideMonitor key={model.data.bookingId} model={model} onLayout={reportLayout} />;
+  }
 
   return (
     <RideOverlayScope scopeKey={`passenger:${model.data.bookingId}`} active={model.data.isScreenActive}>

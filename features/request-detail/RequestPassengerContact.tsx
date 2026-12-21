@@ -4,17 +4,17 @@ import { Colors } from '@/constants/styles';
 import { useRequestPassengerContact } from '@/hooks/request-detail/useRequestPassengerContact';
 import { NavigationContactModal } from '@/features/navigation/NavigationContactModal';
 
-export function RequestPassengerContact({ requestId, enabled, validUntil }: {
-  requestId: string; enabled: boolean; validUntil?: number;
+export function RequestPassengerContact({ requestId, enabled, validUntil, forGuest }: {
+  requestId: string; enabled: boolean; validUntil?: number; forGuest?: boolean;
 }) {
   const contact = useRequestPassengerContact(requestId, enabled, validUntil);
   return <View style={styles.section}>
     <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: contact.disabled, busy: contact.busy }}
       disabled={contact.disabled} onPress={() => { void contact.open(); }} style={[styles.button, contact.disabled && styles.disabled]}>
       {contact.busy ? <ActivityIndicator color={Colors.primary} /> : <Ionicons name="call-outline" size={20} color={Colors.primary} />}
-      <Text style={styles.label}>{contact.busy ? 'Ouverture…' : 'Contacter le passager'}</Text>
+      <Text style={styles.label}>{contact.busy ? 'Ouverture…' : forGuest ? 'Contacter le demandeur' : 'Contacter le passager'}</Text>
     </TouchableOpacity>
-    <Text style={styles.hint}>{contact.offline ? 'Reconnectez-vous à internet pour charger le contact.' : 'Pour discuter du prix avant d’accepter.'}</Text>
+    <Text style={styles.hint}>{contact.offline ? 'Reconnectez-vous à internet pour charger le contact.' : forGuest ? 'Vous pourrez joindre le passager après attribution.' : 'Pour discuter du prix avant d’accepter.'}</Text>
     {contact.error ? <Text accessibilityLiveRegion="polite" style={styles.error}>{contact.error}</Text> : null}
     {contact.contacts && <NavigationContactModal role="driver" contacts={contact.contacts} onClose={contact.close} />}
   </View>;

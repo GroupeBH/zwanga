@@ -8,7 +8,8 @@ import { type MapLocationSelection } from '@/components/LocationPickerModal';
 import type { Trip, TripPaymentMode } from '@/types';
 import type { useIdentityCheck } from '@/hooks/useIdentityCheck';
 import { normalizeTripMapCoordinate } from '@/utils/tripCoordinates';
-import React, { useEffect, useMemo } from 'react';
+import type { GuestDraft } from '@/features/trip-request/guestPassenger';
+import React, { useEffect, useMemo, useState } from 'react';
 
 interface Params {
   bookingModalError?: string;
@@ -31,7 +32,7 @@ interface Params {
   setShouldAutofillPassengerOrigin: React.Dispatch<React.SetStateAction<boolean>>;
   setBookingStep: React.Dispatch<React.SetStateAction<1 | 2 | 3>>;
   setBookingModalVisible: React.Dispatch<React.SetStateAction<boolean>>;
-  requestDriverLocationPermission: () => Promise<void>;
+  viewerId?: string;
 }
 
 export function useTripBookingLocationForm({
@@ -55,8 +56,10 @@ export function useTripBookingLocationForm({
   setShouldAutofillPassengerOrigin,
   setBookingStep,
   setBookingModalVisible,
-  requestDriverLocationPermission,
+  viewerId,
 }: Params) {
+  const [guest, setGuest] = useState<GuestDraft | null>(null);
+  useEffect(() => { setGuest(null); }, [trip?.id, viewerId]);
   const defaultPassengerOriginSelection = useMemo<MapLocationSelection | null>(() => {
     const coordinate = normalizeTripMapCoordinate(lastKnownLocation?.coords?.latitude, lastKnownLocation?.coords?.longitude);
     if (!coordinate) {
@@ -110,12 +113,29 @@ export function useTripBookingLocationForm({
     if (obsolete(bookingModalError)) setBookingModalError(previous => obsolete(previous) ? '' : previous);
   }, [bookingModalVisible, bookingModalError, originMissing, destinationMissing, setBookingModalError]);
   const passengerDestinationDisplay = bookingLocationLabels.destination.text;
+  function changeGuest(next: GuestDraft | null) {
+    setBookingModalError('');
+    setGuest(next);
+    if (!!next === !!guest) return;
+    // Never inherit the organizer's GPS fix or their pickup instructions.
+    setShouldAutofillPassengerOrigin(!next && !defaultPassengerOriginSelection);
+    setPassengerOriginManualAddress('');
+    bookingReferences.origin.onChangeText('');
+    const start = trip?.departure;
+    const point = start && getRouteLocationCoordinates(start);
+    setPassengerOrigin(!next ? defaultPassengerOriginSelection : point ? {
+      title: start?.name || start?.address || 'Départ du trajet',
+      address: start?.address || start?.name || 'Départ du trajet',
+      latitude: point.lat, longitude: point.lng,
+    } : null);
+  }
   const openBookingModal = () => {
     if (trip?.requiresPassengerKyc && !isIdentityVerified) {
       checkIdentity('book');
       return;
     }
 
+    setGuest(null);
     const autoOrigin = defaultPassengerOriginSelection;
     bookingReferences.reset();
     setBookingSeats('1');
@@ -128,12 +148,11 @@ export function useTripBookingLocationForm({
     setShouldAutofillPassengerOrigin(!autoOrigin);
     setBookingStep(1);
     setBookingModalVisible(true);
-    if (!autoOrigin) {
-      void requestDriverLocationPermission();
-    }
+    // GPS permission is optional and requested explicitly in the point picker.
   };
 
   return {
+    guest, changeGuest, clearGuest: () => setGuest(null),
     defaultPassengerOriginSelection,
     openBookingModal,
     passengerOriginDisplay,

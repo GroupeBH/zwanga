@@ -13,7 +13,12 @@ import type { EdgeInsets } from 'react-native-safe-area-context';
 import type { BookingLocationLabels } from './bookingLocationLabels';
 import type { TripBookingReferences } from '@/hooks/trip-detail/useTripBookingReferences';
 
+import { PassengerChoice } from '@/components/trip-request/RequestPassengerChoice';
+import type { GuestDraft } from '@/features/trip-request/guestPassenger';
+
 interface TripBookingModalProps {
+  guest: GuestDraft | null;
+  changeGuest: (next: GuestDraft | null) => void;
   bookingReferences?: TripBookingReferences;
   bookingLocationLabels?: BookingLocationLabels;
   bookingModalVisible: boolean;
@@ -52,6 +57,7 @@ interface TripBookingModalProps {
 }
 
 export function TripBookingModal({
+  guest, changeGuest,
   bookingReferences,
   bookingLocationLabels,
   bookingModalVisible,
@@ -91,17 +97,17 @@ export function TripBookingModal({
   const confirmingRef = useRef(false);
   const busy = confirming || isBooking || isValidatingDestination;
   const confirmationLabel = bookingProposedPrice.trim() ? 'Envoyer mon prix' : 'Confirmer la réservation';
+  const amount = estimatedTotal === 0 ? 'Gratuit' : `${estimatedTotal.toLocaleString('fr-FR')} FC`;
   const compact = fontScale > 1.3 || viewportHeight < 650;
   const payment = <BookingPaymentChoices trip={trip} seats={bookingSeats} total={estimatedTotal} value={bookingPaymentMode}
     onChange={setBookingPaymentMode} busy={busy} visible={bookingModalVisible} />;
   const total = <View style={[s.totalRow, fontScale > 1.3 && s.totalStack]}>
-    <View style={s.copy}><Text style={s.value}>{bookingProposedPrice.trim() ? 'Total proposé' : 'Total'}</Text>
-      <Text style={s.hint}>{bookingSeats || '0'} place{Number(bookingSeats) > 1 ? 's' : ''}</Text></View>
-    <Text style={s.price}>{estimatedTotal === 0 ? 'Gratuit' : `${estimatedTotal.toLocaleString('fr-FR')} FC`}</Text>
+    <View style={s.copy}>
+      <Text style={s.value}>{bookingProposedPrice.trim() ? 'Proposition' : 'Total'} · {bookingSeats || '0'} place{Number(bookingSeats) > 1 ? 's' : ''}</Text>
+      {estimatedTotal > 0 && <Text style={s.hint}>Aucun paiement maintenant</Text>}
+    </View>
+    <Text style={s.price}>{amount}</Text>
   </View>;
-  const footnote = <Text style={s.footnote}>{bookingProposedPrice.trim()
-    ? 'Le conducteur doit accepter votre prix. Aucun paiement maintenant.'
-    : 'Le conducteur recevra votre réservation. Aucun paiement maintenant.'}</Text>;
   const close = () => { if (!busy && !confirmingRef.current) closeBookingModal(); };
   const confirm = async () => {
     if (busy || confirmingRef.current) return;
@@ -126,8 +132,13 @@ export function TripBookingModal({
           <TripBookingSteps
             bookingReferences={bookingReferences}
             bookingLocationLabels={bookingLocationLabels}
-            header={compact ? payment : undefined}
-            footer={compact ? <>{total}{footnote}</> : undefined}
+            header={<>
+              {compact && payment}
+              {trip?.requiresPassengerKyc && !guest
+                ? <Text style={s.hint}>Compte passager vérifié requis</Text>
+                : <PassengerChoice draft={guest} change={changeGuest} locked={busy} />}
+            </>}
+            footer={compact && estimatedTotal > 0 ? <Text style={s.hint}>Aucun paiement maintenant</Text> : undefined}
             viewportHeight={viewportHeight}
             bookingStep={bookingStep}
             adjustBookingSeats={adjustBookingSeats}
@@ -164,15 +175,15 @@ export function TripBookingModal({
           {!compact && total}
           <View>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel={confirmationLabel}
+              accessibilityValue={{ text: amount }}
               style={[s.button, busy && { opacity: 0.6 }]}
               onPress={() => { void confirm(); }} disabled={busy} accessibilityState={{ disabled: busy, busy }}>
               {busy ? <ActivityIndicator color={Colors.white} />
                 : <Text style={s.buttonText}>
-                    {confirmationLabel}
+                    {compact ? `${bookingProposedPrice.trim() ? 'Proposer' : 'Réserver'} · ${amount}` : confirmationLabel}
                   </Text>}
             </TouchableOpacity>
           </View>
-          {!compact && footnote}
         </View>
       </KeyboardAvoidingView>
     </FormModal>

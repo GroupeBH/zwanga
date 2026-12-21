@@ -21,6 +21,9 @@ export const hasBookingDropoffCompleted = (booking?: Booking | null): boolean =>
       booking?.droppedOffConfirmedAt,
   );
 
+export const isPassengerOnBoard = (booking: Booking) =>
+  booking.status === 'accepted' && hasBookingPickupCompleted(booking) && !hasBookingDropoffCompleted(booking);
+
 export const getTripLocationLabel = (
   location: Trip['departure'] | Trip['arrival'] | undefined,
   fallback: string,

@@ -43,6 +43,7 @@ export type MapEdgePadding = {
 };
 
 export interface PassengerMapLocation {
+  isGuestRide?: boolean;
   bookingId: string;
   coordinate: RouteCoordinate;
   isLive: boolean;

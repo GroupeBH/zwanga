@@ -1,6 +1,8 @@
 import type { TripRequest, TripPaymentMode, TripRequestVehicleType, UserGender } from '@/types';
 
 export type ServerTripRequest = {
+  isGuestRide?: boolean;
+  guestPassenger?: import('@/features/trip-request/guestPassenger').GuestContact;
   driverScheduleConflict?: TripRequest['driverScheduleConflict'];
   responseWindow?: { phase: 'driver' | 'passenger' | 'accepting'; expiresAt: string; serverNow: string };
   targetDriverId?: string | null;

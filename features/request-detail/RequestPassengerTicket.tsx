@@ -32,6 +32,7 @@ export function RequestPassengerTicket({ model, presentation }: { model: Model; 
   return <>
     {confirmed && <RequestPickupSummaryCard requestId={request.id} active={model.isScreenActive} />}
     <PassengerPriceOffers key={`offers:${request.id}`} request={request} enabled={model.isScreenActive && !model.isCancelling && !model.isUpdating} refresh={model.refetch} />
+    {request.isGuestRide && <Text style={s.name}>Pour {request.guestPassenger?.name || 'un invité'}</Text>}
     {request.responseWindow?.phase === 'passenger' && !!response.label && <Text style={local.hint}>{response.label}</Text>}
     <View style={s.card}>
       <View style={s.row}>

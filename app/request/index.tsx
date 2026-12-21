@@ -1,10 +1,12 @@
 import LocationPickerModal from '@/components/LocationPickerModal';
 import { FormScreen } from '@/components/forms/FormLayout';
+import { RequestPassengerChoice } from '@/components/trip-request/RequestPassengerChoice';
 import { RequestBudgetFields } from '@/components/trip-request/RequestBudgetFields';
 import { RequestDriverPicker } from '@/components/trip-request/RequestDriverPicker';
 import { DirectDriverNotice } from '@/components/trip-request/DirectDriverNotice';
 import { Colors } from '@/constants/styles';
 import { requestStyles as styles } from '@/features/trip-request/requestStyles';
+import { requestSubmitLabel } from '@/features/trip-request/requestFormModel';
 import Animated, { FadeIn } from '@/utils/reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
@@ -46,7 +48,7 @@ export default function RequestTripScreen() {
         <View style={styles.headerSpacer} />
       </View>
       <Text style={styles.stepCaption} accessibilityLiveRegion="polite">
-        {form.requestFormStep === 'route' ? '1 sur 2 · Départ et arrivée' : '2 sur 2 · Heure et prix'}
+        {form.requestFormStep === 'route' ? '1 sur 2 · Itinéraire' : '2 sur 2 · Départ et prix'}
       </Text>
 
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.flex}>
@@ -118,6 +120,7 @@ export default function RequestTripScreen() {
               />
 
               <View style={styles.offerSheet}>
+                <RequestPassengerChoice form={form} />
                 <RequestScheduleFields
                   departureDateMin={form.departureDateMin}
                   hasChosenDepartureTime={form.hasChosenDepartureTime}
@@ -179,7 +182,7 @@ export default function RequestTripScreen() {
             accessibilityLabel="Étape précédente : départ et arrivée"
             accessibilityState={{ disabled: navigation.backDisabled }}>
             <Ionicons name="chevron-back" size={18} color={Colors.gray[700]} />
-            <Text style={styles.previousStepText}>Étape précédente</Text>
+            <Text style={styles.previousStepText}>Retour</Text>
           </TouchableOpacity>
           {form.submissionError ? (
             <View style={styles.submissionErrorBanner}>
@@ -191,13 +194,14 @@ export default function RequestTripScreen() {
             style={[styles.offerSubmitButton, form.primaryButtonDisabled && styles.mainButtonDisabled]}
             onPress={form.handlePrimaryAction}
             disabled={form.primaryButtonDisabled}
+            accessibilityRole="button" accessibilityState={{ disabled: form.primaryButtonDisabled, busy: form.isCreating }}
             activeOpacity={0.9}
           >
             {form.isCreating ? (
               <ActivityIndicator color={Colors.white} />
             ) : (
               <>
-                <Text style={styles.offerSubmitText}>{form.primaryLabel}</Text>
+                <Text style={styles.offerSubmitText}>{requestSubmitLabel(form, form.primaryLabel)}</Text>
                 <Ionicons name="arrow-forward" size={20} color={Colors.white} />
               </>
             )}

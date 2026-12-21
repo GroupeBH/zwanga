@@ -91,7 +91,7 @@ export function useTripDetailAccess({
     !isTripDriver &&
     Boolean(activeBooking && (activeBooking.status === 'pending' || activeBooking.status === 'accepted'));
   const showDriverVehicleReminder = isTripDriver && (trip?.status === 'upcoming' || trip?.status === 'ongoing');
-  const showPassengerSecurityAccess = !isTripDriver;
+  const showPassengerSecurityAccess = !isTripDriver && !activeBooking?.isGuestRide;
   const isPassengerSecurityLocked = showPassengerSecurityAccess && !activeBooking;
   const passengerTrustedContactsHint = !activeBooking
     ? 'Après réservation'

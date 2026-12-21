@@ -9,6 +9,20 @@ import { boundedRoutePoints, routeBounds } from '@/utils/routes/safePolyline';
 import type { Ionicons } from '@expo/vector-icons';
 import { type Region } from 'react-native-maps';
 
+/** Use the displayed total for every seat, never reconstruct a price from a vehicle estimate. */
+export function requestSubmitLabel(form: {
+  hasChosenDepartureTime: boolean;
+  canSubmitRequestDetails: boolean;
+  totalBudgetLabel: string;
+  budgetValue: number;
+  targetDriver?: { name: string } | null;
+  traveller?: { draft?: { name: string } | null } | null;
+}, fallback: string) {
+  if (!form.hasChosenDepartureTime || !form.canSubmitRequestDetails || !(form.budgetValue > 0) || !form.totalBudgetLabel) return fallback;
+  const action = form.targetDriver ? 'Envoyer à ce conducteur' : form.traveller?.draft ? 'Commander pour l’invité' : 'Commander';
+  return action + ' · ' + form.totalBudgetLabel;
+}
+
 export type TimePreset = 'now' | 'soon' | 'later' | 'tomorrow' | 'custom';
 
 export type PickerTarget = 'departure' | 'arrival';

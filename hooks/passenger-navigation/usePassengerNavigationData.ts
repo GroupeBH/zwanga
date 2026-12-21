@@ -19,6 +19,7 @@ import {
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useIsFocused } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { remoteRideState } from '@/features/passenger-navigation/remoteRideState';
 import { useDriverLocationFallback } from './useDriverLocationFallback';
 import { useSyncArrivedPaymentBooking } from '@/hooks/arrival-payment/useSyncArrivedPaymentBooking';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
@@ -60,7 +61,9 @@ export function usePassengerNavigationData() {
   const availability = passengerNavigationAvailability({ bookingId, booking, trip, bookingError, tripError,
     online: isOnline, loading: Boolean(readsEnabled && ((!booking && (bookingLoading || bookingFetching || bookingRead.isUninitialized)) ||
       (booking && !trip && (tripLoading || tripFetching || tripRead.isUninitialized)))) });
-  const isTripOngoing = !availability.feedback && trip?.status === 'ongoing';
+  const remote = booking?.isGuestRide && trip ? remoteRideState(booking, trip, passengerId) : null;
+  const isTripOngoing = !availability.feedback && trip?.status === 'ongoing' &&
+    (!remote || (remote.live && bookingId === booking?.id && isOnline && !offlineBooking && !offlineTrip));
   const driverLocationSnapshot = useDriverLocationFallback(tripId, isScreenActive && isOnline && isTripOngoing);
   const commitDriverInterruptionResponse = useCallback((response: Trip, requestId: string) => {
     if (passengerId) dispatch(applyDriverInterruptionResponse(response, { tripId, bookingId, passengerId, requestId }));

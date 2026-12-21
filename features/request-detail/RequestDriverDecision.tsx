@@ -42,7 +42,7 @@ export function RequestDriverDecision({ model, presentation }: {
       {!!request.targetDriverId && <Text style={styles.schedule}>Ce passager vous a choisi</Text>}
       <View style={styles.summaryTop}>
         <View style={styles.passengerCopy}>
-          <Text style={styles.passenger}>{request.passengerName || 'Un passager'}</Text>
+          <Text style={styles.passenger}>{request.isGuestRide ? 'Passager invité' : request.passengerName || 'Un passager'}</Text>
           <Text style={styles.muted}>{request.numberOfSeats} place{request.numberOfSeats > 1 ? 's' : ''} · {requestVehicleLabel(request)}</Text>
         </View>
         <View style={styles.fare}>
@@ -57,7 +57,7 @@ export function RequestDriverDecision({ model, presentation }: {
     <View style={styles.secondary}>
     {model.canAcceptDirectly && request.paymentMode === 'cash' && price != null &&
       <CashCommissionNotice amount={price} />}
-    {model.isIdentityVerified && <RequestPassengerContact requestId={request.id} enabled={!busy && !model.showDirectAcceptModal} />}
+    {model.isIdentityVerified && <RequestPassengerContact forGuest={request.isGuestRide} requestId={request.id} enabled={!busy && !model.showDirectAcceptModal} />}
     {model.canAcceptDirectly && !model.scheduleConflict && <RequestDecisionOptions model={model} disabled={busy} />}
     </View>
   </View>;

@@ -166,6 +166,8 @@ function DriverNavigationScreen() {
         dockHeight={dockHeight} onDockHeight={setDockHeight}
         foundation={model.session.foundation}
         tripActions={model.tripActions}
+        onContacts={assistance.openContacts}
+        contactsEnabled={assistance.enabled && assistance.contactCount > 0}
         voice={model.voice}
         passengerPresentation={model.passengerPresentation}
         forceRecalculateRoute={model.forceRecalculateRoute}

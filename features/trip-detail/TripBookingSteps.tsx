@@ -51,50 +51,34 @@ export function TripBookingSteps(props: TripBookingStepsProps) {
   const { trip, bookingSeats, bookingProposedPrice = '' } = props;
   const busy = props.isBooking || props.isValidatingDestination;
   const points = [
-    { key: 'origin' as const, label: 'Départ', value: props.bookingLocationLabels?.origin ?? {
+    { key: 'origin' as const, label: trip?.tripRequestId ? 'Départ' : 'Départ · à 100 m maximum du trajet', value: props.bookingLocationLabels?.origin ?? {
       text: getRouteStopLabel({ address: props.passengerOriginDisplay || trip?.departure?.address }, 'Point de départ').address } },
     { key: 'destination' as const, label: 'Arrivée', value: props.bookingLocationLabels?.destination ?? {
       text: getRouteStopLabel({ address: props.passengerDestinationDisplay || trip?.arrival?.address }, 'Destination').address } },
   ];
   return <ScrollView style={{ flexShrink: 1, maxHeight: Math.min(560, props.viewportHeight * 0.6) }}
-    contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+    contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator>
     {props.header}
-    {props.setBookingProposedPrice && !trip?.tripRequestId && <BookingPriceProposalField listedPrice={trip?.price ?? 0}
-      seats={Number(bookingSeats)} value={bookingProposedPrice} onChange={props.setBookingProposedPrice} disabled={busy} />}
-    <Text style={s.hint}>{trip?.tripRequestId
-      ? 'Vérifiez les points du trajet avant de réserver.'
-      : 'Point de récupération : à 100 m maximum de l’itinéraire.'}</Text>
     <View style={s.routePanel}>{points.map((point, index) => <React.Fragment key={point.key}>
       {index > 0 && <View style={s.routeSeparator} />}
       <TouchableOpacity accessibilityRole="button"
-      accessibilityLabel={`Modifier le point de ${point.key === 'origin' ? 'départ' : 'destination'}`}
-      style={s.routeRow} disabled={busy} onPress={() => props.openBookingLocationPicker(point.key)}>
-      <View style={[s.routeDot, point.key === 'destination' && s.arrivalDot]} />
-      <View style={s.copy}><Text style={s.hint}>{point.label}</Text>
-        <Text style={s.value} numberOfLines={2}>{point.value.text}</Text>
-        {point.value.hint && <Text style={s.hint}>{point.value.hint}</Text>}
-      </View>
-      <Ionicons name="create-outline" size={21} color="#5E697B" />
-    </TouchableOpacity>
-    {props.bookingReferences && <RequestReferenceField
-      target={point.key === 'origin' ? 'departure' : 'arrival'}
-      value={props.bookingReferences[point.key].value}
-      onChangeText={props.bookingReferences[point.key].onChangeText}
-      required={props.bookingReferences[point.key].required} disabled={busy} keepHintVisible />}
+        accessibilityLabel={`Modifier le point de ${point.key === 'origin' ? 'départ' : 'destination'}`}
+        accessibilityValue={{ text: point.value.text }}
+        accessibilityHint={point.key === 'origin' && !trip?.tripRequestId ? 'À 100 m maximum du trajet.' : point.value.hint}
+        style={s.routeRow} disabled={busy} onPress={() => props.openBookingLocationPicker(point.key)}>
+        <View style={[s.routeDot, point.key === 'destination' && s.arrivalDot]} />
+        <View style={s.copy}><Text style={s.hint}>{point.label}</Text>
+          <Text style={s.value} numberOfLines={2}>{point.value.text}</Text>
+          {point.value.hint && <Text style={s.hint}>{point.value.hint}</Text>}
+        </View>
+        <Ionicons name="create-outline" size={21} color="#5E697B" />
+      </TouchableOpacity>
+      {props.bookingReferences && <RequestReferenceField
+        target={point.key === 'origin' ? 'departure' : 'arrival'}
+        value={props.bookingReferences[point.key].value}
+        onChangeText={props.bookingReferences[point.key].onChangeText}
+        required={props.bookingReferences[point.key].required} disabled={busy} collapsible />}
     </React.Fragment>)}</View>
-    <FormDisclosure title="Lieu introuvable ? Saisir une adresse"
-      forceOpen={Boolean(props.passengerOriginManualAddress || props.passengerDestinationManualAddress)}>
-      <TextInput accessibilityLabel="Adresse de départ" style={s.input} placeholder="Adresse de départ"
-        value={props.passengerOriginManualAddress} editable={!busy} onChangeText={value => {
-          props.setPassengerOriginManualAddress(value); props.setShouldAutofillPassengerOrigin(false);
-          if (value.trim()) props.setPassengerOrigin(null);
-        }} />
-      <TextInput accessibilityLabel="Adresse d’arrivée" style={s.input} placeholder="Adresse d’arrivée"
-        value={props.passengerDestinationManualAddress} editable={!busy} onChangeText={value => {
-          props.setPassengerDestinationManualAddress(value);
-          if (value.trim()) props.setPassengerDestination(null);
-        }} />
-    </FormDisclosure>
     <View style={s.row}>
       <View style={s.copy}><Text style={s.value}>Places</Text>
         <Text style={s.hint}>{props.seatLimit} disponible{props.seatLimit > 1 ? 's' : ''}</Text></View>
@@ -112,7 +96,21 @@ export function TripBookingSteps(props: TripBookingStepsProps) {
     </View>
     {Number(bookingSeats) >= 3 && <PassengerSeatNotice isIdentityVerified={props.isIdentityVerified}
       capacity={props.seatLimit} onVerify={() => props.openPassengerIdentityVerification()} />}
-    {trip?.requiresPassengerKyc && <Text style={s.hint}>Identité vérifiée requise pour ce trajet.</Text>}
+    {props.setBookingProposedPrice && !trip?.tripRequestId && <BookingPriceProposalField listedPrice={trip?.price ?? 0}
+      seats={Number(bookingSeats)} value={bookingProposedPrice} onChange={props.setBookingProposedPrice} disabled={busy} />}
+    <FormDisclosure title="Saisir une adresse"
+      forceOpen={Boolean(props.passengerOriginManualAddress || props.passengerDestinationManualAddress)}>
+      <TextInput accessibilityLabel="Adresse de départ" style={s.input} placeholder="Adresse de départ"
+        value={props.passengerOriginManualAddress} editable={!busy} onChangeText={value => {
+          props.setPassengerOriginManualAddress(value); props.setShouldAutofillPassengerOrigin(false);
+          if (value.trim()) props.setPassengerOrigin(null);
+        }} />
+      <TextInput accessibilityLabel="Adresse d’arrivée" style={s.input} placeholder="Adresse d’arrivée"
+        value={props.passengerDestinationManualAddress} editable={!busy} onChangeText={value => {
+          props.setPassengerDestinationManualAddress(value);
+          if (value.trim()) props.setPassengerDestination(null);
+        }} />
+    </FormDisclosure>
     {props.footer}
   </ScrollView>;
 }

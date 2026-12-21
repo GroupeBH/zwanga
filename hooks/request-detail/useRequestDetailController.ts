@@ -197,6 +197,11 @@ export function useRequestDetailController() {
     driverTripId: data.isDriverAccount
       ? getAssignedDriverTripId(data.id, data.tripRequest, data.currentUser?.id, data.error) : null,
     handleViewTrip: driverActions.handleViewTrip,
+    followGuest: () => {
+      const booking = data.passengerBooking;
+      if (booking?.isGuestRide && booking.status === 'accepted' && booking.tripId === data.tripRequest?.tripId)
+        data.router.push(`/booking/navigate/${booking.id}`);
+    },
     refetch: data.refetch,
     routeCoordinates: form.routeCoordinates,
     canOpenAssignedTrip: availability.canOpenAssignedTrip,

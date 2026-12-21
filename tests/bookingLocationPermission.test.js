@@ -3,6 +3,24 @@ const assert = require('node:assert/strict');
 const { loader } = require('./helpers/loadTypeScript.cjs');
 const { hookHarness } = require('./helpers/hookHarness.cjs');
 
+test('guest booking requires consent, rejects restricted rides and submits the contact without asking for GPS', async t => {
+  const f = fixture(t), calls = [];
+  const guest = { name: 'Invité Test', phone: '081 000 0000', consent: false };
+  f.props.guest = guest;
+  f.props.createBooking = body => { calls.push(body); return { unwrap: async () => ({ id: 'booked' }) }; };
+  await f.submit();
+  guest.consent = true;
+  f.props.trip.requiresPassengerKyc = true;
+  await f.submit();
+  assert.equal(calls.length, 0);
+  f.props.trip.requiresPassengerKyc = false;
+  await f.submit();
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].guestPassenger, { ...guest, phone: '+243810000000' });
+  assert.equal(calls[0].paymentMode, 'cash');
+  assert.equal(f.queue.getTripLocationPermissionOffer(), null);
+});
+
 function fixture(t, create) {
   const h = hookHarness(), calls = [];
   const paymentOptions = { availablePaymentModes: ['cash'] };

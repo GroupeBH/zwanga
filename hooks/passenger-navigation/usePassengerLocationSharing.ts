@@ -84,7 +84,7 @@ export function usePassengerLocationSharing({
   useEffect(() => {
     const canShareLocation =
       booking?.status === 'accepted' || booking?.status === 'no_show';
-    if (!booking?.id || !canShareLocation || !isTripOngoing || booking.droppedOff) {
+    if (!booking?.id || booking.isGuestRide || !canShareLocation || !isTripOngoing || booking.droppedOff) {
       passengerLocationSubscriptionRef.current?.remove();
       passengerLocationSubscriptionRef.current = null;
       if (booking?.id) {
@@ -320,7 +320,7 @@ export function usePassengerLocationSharing({
     };
   }, [
     beginLocationRequest,
-    booking?.droppedOff,
+    booking?.isGuestRide, booking?.droppedOff,
     booking?.id,
     booking?.status,
     isKinshasaTrip,
@@ -348,6 +348,6 @@ export function usePassengerLocationSharing({
   ]);
 
   return {
-    gpsSignalLost: isTripOngoing && isFocused && !booking?.droppedOff && !!booking?.id && silentBooking === booking.id,
+    gpsSignalLost: !booking?.isGuestRide && isTripOngoing && isFocused && !booking?.droppedOff && !!booking?.id && silentBooking === booking.id,
   };
 }

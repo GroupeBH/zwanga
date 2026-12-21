@@ -29,6 +29,9 @@ export function isPassengerRideMonitored(booking: Booking, userId: string) {
 export function passengerProgressNotice(booking: Booking): PassengerRideNotice | null {
   const stage = passengerRideStage(booking);
   if (stage === 'waiting') return null;
+  if (booking.isGuestRide) return { bookingId: booking.id, tripId: booking.tripId, stage,
+    title: stage === 'pickup' ? 'Embarquement confirmé' : 'Arrivée confirmée',
+    message: stage === 'pickup' ? 'Votre invité est à bord.' : 'Votre invité est arrivé à destination.' };
   const byDriver = (stage === 'pickup' ? booking.pickupDetectionMethod : booking.dropoffDetectionMethod) === 'manual_driver_confirmation';
   return { bookingId: booking.id, tripId: booking.tripId, stage,
     title: stage === 'pickup' ? 'Embarquement confirmé' : 'Arrivée confirmée',

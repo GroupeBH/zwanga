@@ -5,6 +5,8 @@ export type TripRequestStatus = 'pending' | 'offers_received' | 'driver_selected
 
 export interface TripRequest {
   /** Private to the driver viewing this request. Revalidated on every acceptance. */
+  isGuestRide?: boolean;
+  guestPassenger?: import('@/features/trip-request/guestPassenger').GuestContact;
   driverScheduleConflict?: {
     kind: 'trip' | 'request';
     id: string;

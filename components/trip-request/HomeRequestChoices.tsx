@@ -28,9 +28,9 @@ export function HomeRequestChoices({ form }: { form: RequestTripController }) {
       </TouchableOpacity>}
     </View>
     {form.timePreset === 'custom' && <RequestScheduleFields {...form} />}
-    <View>
-      <Text style={s.sectionTitle}>Votre véhicule</Text>
-      <Text style={s.label}>Un ou plusieurs types au choix</Text>
+    <View style={s.vehicleHeader}>
+      <Text style={s.sectionTitle}>Véhicules · tarifs estimés</Text>
+      <Text style={s.label}>Choix multiple</Text>
     </View>
     <View style={s.row}>
       {REGISTERED_VEHICLE_TYPE_OPTIONS.map(option => {
@@ -44,10 +44,12 @@ export function HomeRequestChoices({ form }: { form: RequestTripController }) {
           accessibilityRole="checkbox" accessibilityLabel={`${option.label}, estimation pour le trajet : ${estimate}`} accessibilityState={{ checked: selected, disabled }}
           accessibilityHint={disabled ? 'Pas assez de places.' : selected && form.selectedVehicleTypes.length === 1
             ? 'Gardez au moins un type de véhicule.' : 'Ajoutez ou retirez ce type de véhicule.'} disabled={disabled}>
-          <Ionicons name={option.icon} size={24} color={selected ? ACTION_COLORS.orange : Colors.gray[700]} />
+          <View style={s.vehicleIcons}>
+            <Ionicons name={option.icon} size={24} color={selected ? ACTION_COLORS.orange : Colors.gray[700]} />
+            <Ionicons name={selected ? 'checkbox' : 'square-outline'} size={17} color={selected ? ACTION_COLORS.orange : Colors.gray[500]} />
+          </View>
           <Text style={[s.choiceText, selected && s.selectedText]}>{label}</Text>
           <View style={s.vehicleEstimate}>
-            <Text style={s.vehicleEstimateLabel}>Estimation</Text>
             <Text style={s.vehicleEstimatePrice}>{estimate}</Text>
           </View>
         </TouchableOpacity>;

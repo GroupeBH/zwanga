@@ -78,10 +78,11 @@ export function RequestSearchScreen({ model, presentation, onLayout }: {
       <View style={s.badge}><View style={s.dot} /><Text style={s.badgeText}>{waitingDriver ? 'Prix envoyé' : priceOffers.length ? 'Nouveau prix' : phase === 'past-departure' ? 'Horaire à modifier' : 'En attente'}</Text></View>
     </View>
     <RequestSearchMap requestId={request.id} active={active} searching={phase === 'searching' && !readFailed}
-      departure={departure} position={position} vehicles={vehicles} onSelectVehicle={selectVehicle} />
+      departure={departure} position={request.isGuestRide ? null : position} vehicles={vehicles} onSelectVehicle={selectVehicle} />
     <View style={[s.panel, (expanded || priceOffers.length > 0) && s.expandedPanel]} testID="request-search-panel">
       <ScrollView ref={contentScroll} contentContainerStyle={s.content} showsVerticalScrollIndicator={false} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled">
         <PassengerPriceOffers key={`offers:${request.id}`} request={request} enabled={readsEnabled && !model.isCancelling && !model.isUpdating} refresh={model.refetch} />
+        {request.isGuestRide && <Text style={s.title}>Pour {request.guestPassenger?.name || 'un invité'}</Text>}
         <View style={s.statusRow}>
           <View style={s.status}>
             <Text accessibilityRole="header" style={s.title}>{waitingDriver ? 'En attente de sa réponse' : priceOffers.length ? 'Choisissez le prix qui vous convient' : phase === 'past-departure' ? 'L’heure de départ est dépassée' :

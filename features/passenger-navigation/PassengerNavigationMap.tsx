@@ -53,7 +53,7 @@ export function PassengerNavigationMap({
       mapType="standard"
       onMapReady={state.handleMapReady}
       onLayout={state.onMapLayout}
-      showsUserLocation={!context.isPassengerOnboard && !state.passengerLocation}
+      showsUserLocation={!booking.isGuestRide && !context.isPassengerOnboard && !state.passengerLocation}
       showsMyLocationButton={false}
       showsCompass={false}
       showsTraffic={false}
@@ -64,7 +64,7 @@ export function PassengerNavigationMap({
       toolbarEnabled={false}
     >
     {/* Position du passager */}
-    {state.passengerLocation && !context.isPassengerOnboard && (
+    {!booking.isGuestRide && state.passengerLocation && !context.isPassengerOnboard && (
       <Marker
         ref={state.passengerMarkerRef}
         key="passenger-location"
@@ -90,7 +90,7 @@ export function PassengerNavigationMap({
         coordinate={driverCamera.displayedDriverLocation}
         anchor={VEHICLE_TRACKING_MARKER_ANCHOR}
         title="Conducteur"
-        description="Voiture qui vient vous chercher"
+        description={booking.isGuestRide ? 'Véhicule de votre invité' : 'Voiture qui vient vous chercher'}
         image={IS_ANDROID ? getVehicleTrackingMarkerImage(trip.vehicleType) : undefined}
         flat
         rotation={driverCamera.displayedDriverHeading}

@@ -193,11 +193,11 @@ export function TripDetailActionsFooter({
                               onPress={() => data.router.push(`/booking/navigate/${activeBooking.id}`)}
                               accessibilityRole="button"
                               disabled={changingDriver}
-                              accessibilityLabel={!activeBooking.pickedUp ? 'Voir l’arrivée estimée du conducteur' : 'Suivre le trajet'}
+                              accessibilityLabel={activeBooking.isGuestRide ? 'Suivre à distance' : !activeBooking.pickedUp ? 'Voir l’arrivée estimée du conducteur' : 'Suivre le trajet'}
                             >
                               <Ionicons name="navigate" size={18} color={Colors.white} />
                               <Text style={[styles.bookingActionText, styles.bookingActionNavigationText]}>
-                                {!activeBooking.pickedUp ? 'Voir l’arrivée' : 'Suivre'}
+                                {activeBooking.isGuestRide ? 'Suivre à distance' : !activeBooking.pickedUp ? 'Voir l’arrivée' : 'Suivre'}
                               </Text>
                             </TouchableOpacity>
                           )}

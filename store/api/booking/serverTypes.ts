@@ -11,6 +11,8 @@ export type ServerUser = {
 };
 
 export type ServerBooking = {
+  isGuestRide?: boolean;
+  guestPassenger?: import('@/features/trip-request/guestPassenger').GuestContact;
   mixedTokenAmount?: number | string;
   mixedTokenQuantity?: number | string;
   mixedPaymentAt?: string | null;

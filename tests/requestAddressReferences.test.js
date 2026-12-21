@@ -37,20 +37,46 @@ test('departure and arrival have separate, labelled optional inputs in both map 
       departureManualAddress: '', departureTouchedRef: { current: false },
       setDepartureReference: value => changes.push(['departure', value]), setArrivalReference: value => changes.push(['arrival', value]),
     });
-    const inputs = nodes(tree).filter(n => n.type === 'Input' && n.props.accessibilityLabel?.startsWith('Référence'));
-    assert.equal(inputs.length, 2);
-    assert.equal(inputs[0].props.value, 'Pharmacie'); assert.equal(inputs[1].props.value, 'Portail bleu');
-    for (const input of inputs) {
-      assert.match(input.props.accessibilityLabel, /facultative/);
+    const fields = nodes(tree).filter(n => n.type.name === 'RequestReferenceField');
+    assert.deepEqual(fields.map(n => n.props.target), ['departure', 'arrival']);
+    for (const field of fields) {
+      assert.equal(field.props.collapsible, true);
+      assert.equal(field.props.required, false);
+    }
+    const inputs = fields.map(field => {
+      const optional = field.type(field.props);
+      const input = hooks.render(() => optional.type(optional.props));
+      assert.match(input.props.accessibilityLabel, /facultatif/);
       assert.equal(input.props.maxLength, 200);
       assert.ok(input.props.style.minHeight >= 44);
-    }
+      return input;
+    });
+    assert.equal(inputs[0].props.value, 'Pharmacie'); assert.equal(inputs[1].props.value, 'Portail bleu');
     inputs[0].props.onChangeText('Entrée principale'); inputs[1].props.onChangeText('Devant le marché');
     assert.deepEqual(changes, [['departure', 'Entrée principale'], ['arrival', 'Devant le marché']]);
-    assert.match(words(tree), /Référence au départ · facultative/);
-    assert.match(words(tree), /Référence à l’arrivée · facultative/);
-    assert.doesNotMatch(words(tree), /Repère/);
   }
+});
+
+test('empty optional landmarks expand on tap, keep focus when cleared and collapse only on blur', () => {
+  const Field = load('components/trip-request/RequestReferenceField.tsx').RequestReferenceField;
+  const props = { target: 'departure', collapsible: true, value: '', onChangeText: text => { props.value = text; } };
+  const draw = () => {
+    const optional = Field(props);
+    return hooks.render(() => optional.type(optional.props));
+  };
+  assert.equal(draw().props.accessibilityLabel, 'Ajouter un repère au départ');
+  draw().props.onPress();
+  assert.equal(draw().props.autoFocus, true);
+  draw().props.onChangeText('Portail');
+  draw().props.onChangeText('');
+  assert.equal(draw().type, 'Input');
+  draw().props.onBlur();
+  assert.equal(draw().type, 'Button');
+  props.disabled = true;
+  draw().props.onPress();
+  assert.equal(draw().type, 'Button');
+  const required = Field({ ...props, required: true, disabled: false });
+  assert.equal(nodes(required).find(n => n.type === 'Input').props.accessibilityLabel, 'Repère au départ, obligatoire');
 });
 
 test('editing exposes both saved references and marks only coarse addresses as required', () => {

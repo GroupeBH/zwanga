@@ -77,8 +77,8 @@ export function useDriverBookingProgressSync({
           address: pickupAddress,
           passenger: {
             id: booking.passengerId,
-            name: booking.passengerName || 'Passager',
-            phone: booking.passengerPhone,
+            name: booking.guestPassenger?.name || booking.passengerName || 'Passager',
+            phone: booking.isGuestRide ? booking.guestPassenger?.phone : booking.passengerPhone,
           },
           booking,
           completed: hasBookingPickupCompleted(booking),
@@ -130,8 +130,8 @@ export function useDriverBookingProgressSync({
           address: dropoffAddress,
           passenger: {
             id: booking.passengerId,
-            name: booking.passengerName || 'Passager',
-            phone: booking.passengerPhone,
+            name: booking.guestPassenger?.name || booking.passengerName || 'Passager',
+            phone: booking.isGuestRide ? booking.guestPassenger?.phone : booking.passengerPhone,
           },
           booking,
           completed: hasBookingDropoffCompleted(booking),

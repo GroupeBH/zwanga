@@ -119,6 +119,8 @@ export interface Passenger {
 }
 
 export interface Booking {
+  isGuestRide?: boolean;
+  guestPassenger?: import('@/features/trip-request/guestPassenger').GuestContact;
   proposedPricePerSeat?: number | null;
   grossPaymentAmount?: number | string | null;
   tokenCashFallbackAt?: string | null;
