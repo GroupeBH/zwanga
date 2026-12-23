@@ -319,7 +319,7 @@ test('shared map promotes the next guest and guards a passenger change against s
   assert.notEqual(h.trigger().key, pressedKey);
   old();
   assert.equal(h.sent.length, 0);
-  assert.equal(words(h.trigger()), 'Confirmer la dépose');
+  assert.equal(words(h.trigger()), 'Confirmer l’arrivée');
   assert.match(h.trigger().props.accessibilityLabel, /Invité test/);
   assert.match(h.trigger().props.accessibilityHint, /Invité test/);
   assert.equal(all(h.tree()).find(node => node.type === 'List').props.data[0].item.id, 'guest');

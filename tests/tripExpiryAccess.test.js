@@ -131,6 +131,7 @@ test('owner can open the expired-trip editor, but no edit action is shown to ano
   const { TripDetailActionsFooter } = ui('features/trip-detail/TripDetailActionsFooter.tsx');
   let opened = 0;
   const props = { data: { trip: expired, isTripDriver: true, insets: { bottom: 0 }, router: { push() {} } },
+    bookingLocation: { canInvite: false, openBookingModal: () => assert.fail('Expired trip cannot be booked') },
     access: {}, activity: {}, editor: { openEditModal: () => opened++ }, pricing: {}, bookingState: {} };
   const owner = nodes(uiHooks.render(() => TripDetailActionsFooter(props)));
   const edit = owner.find(n => n.type === 'Button' && text(n).includes('Modifier'));

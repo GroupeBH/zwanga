@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const React = require('react');
 const { loader } = require('./helpers/loadTypeScript.cjs');
+const { hookHarness } = require('./helpers/hookHarness.cjs');
 const load = loader();
 const { guestPhone, guestDetails } = load('features/trip-request/guestPassenger.ts');
 const { getAcceptedRequestContact } = load('features/request-detail/acceptedRequestContact.ts');
@@ -70,9 +71,12 @@ test('no guest contact is saved in offline ride snapshots', async () => {
   assert.ok(disk.includes('isGuestRide'));
 });
 
-test('invitations require a current affirmative response from the authenticated backend', () => {
-  let response = {}, active = true;
+test('invitations require a current affirmative response from the authenticated backend', t => {
+  const hooks = hookHarness();
+  t.after(() => hooks.unmount());
+  let response = {}, active = true, eligible = true;
   const { useGuestRideAvailability } = loader({
+    react: hooks.react,
     '@/hooks/useAppIsActive': { useScreenIsActive: () => active },
     '@/store/api/baseApi': { baseApi: { injectEndpoints: ({ endpoints }) => {
       const defs = endpoints({ query: x => x });
@@ -80,12 +84,17 @@ test('invitations require a current affirmative response from the authenticated 
       return { useGetGuestRideCapabilitiesQuery: () => response };
     } } },
   })('hooks/useGuestRideAvailability.ts');
+  function AvailabilityProbe() {
+    return useGuestRideAvailability(eligible);
+  }
   for (response of [{}, { currentData: { canCreate: false } }, { currentData: { canCreate: 'true' } },
     { isFetching: true, currentData: { canCreate: true } }, { isError: true, error: { status: 404 }, currentData: { canCreate: true } }])
-    assert.equal(useGuestRideAvailability(true), false);
+    assert.equal(hooks.render(AvailabilityProbe), false);
   response = { currentData: { canCreate: true } };
-  assert.equal(useGuestRideAvailability(true), true);
-  assert.equal(useGuestRideAvailability(false), false);
+  assert.equal(hooks.render(AvailabilityProbe), true);
+  eligible = false;
+  assert.equal(hooks.render(AvailabilityProbe), false);
+  eligible = true;
   active = false;
-  assert.equal(useGuestRideAvailability(true), false);
+  assert.equal(hooks.render(AvailabilityProbe), false);
 });

@@ -1,5 +1,21 @@
 # Journal des changements techniques
 
+## 2026-12-23 — Déblocage du contrôle ESLint après installation EAS
+
+**Constat et périmètre.** Le contrôle de publication mobile s’arrêtait sur deux erreurs ESLint après le passage de TypeScript. Le script de mesure utilisait une variable globale Node non déclarée et le test de disponibilité des invitations appelait directement un hook dans une boucle.
+
+**Correction.** `scripts/audit-mobile-energy.cjs` importe `Buffer` depuis `node:buffer`. Dans `tests/guestRide.test.js`, chaque scénario passe par le simulateur de rendu existant de `tests/helpers/hookHarness.cjs`. Le composant de test appelle le hook une fois à chaque rendu. Les vérifications du refus, du chargement, de l’erreur, de l’éligibilité et de la mise en arrière-plan sont conservées. Aucune règle ESLint désactivée et aucune modification du comportement de l’application.
+
+**Régressions constatées après ESLint.** La première exécution de `scripts/check-release.cjs` a remonté six échecs sur 5 158 tests. Les scénarios concernés ont tous réussi en relance ciblée après ces ajustements.
+
+- Les textes de `features/ride-recovery/RideRecoveryControl.tsx` utilisent « arrivée » pour le bouton compact avec plusieurs réservations et l’aide GPS. `tests/rideRecoveryUI.test.js` vérifie le nouveau libellé. Les actions et protections contre les doubles appuis sont inchangées.
+- `tests/releaseAuditFixes.test.js` compare le titre et l’indication de recherche au fond orange réellement utilisé sur l’accueil. Le contraste calculé est de 4,65 pour 1 et le seuil reste de 4,5. `tests/tripExpiryAccess.test.js` fournit le modèle de réservation requis par le pied de page et conserve le contrôle des droits sur un trajet expiré.
+- Dans `tests/fixtures/sourceExtractions.json`, seules les références des six styles de réservation ajoutés à la fiche de trajet et de quatre opérations API ont été actualisées après comparaison des sources. Les changements couvrent le passager invité, l’identifiant d’arrêt à la confirmation et au refus, le rafraîchissement des réservations et la mise à jour des places après une arrivée automatique. Les corps de requête de réservation personnelle et invitée et les réponses aux arrêts avec ou sans identifiant ont été vérifiés localement sans appel réseau.
+
+**Contrôles ciblés.** ESLint sur les deux fichiers, les cinq tests de `guestRide.test.js` et le script de mesure synthétique ont réussi. La configuration des alertes Android a été vérifiée sur une copie du manifeste. Le contrôle des tampons GPS et la vérification de configuration des images EAS pour iOS ont réussi. Ces contrôles locaux ne compilent aucun binaire et ne vérifient ni les appareils ni la signature Apple. L’expiration du profil et le certificat introuvable dans un autre journal iOS relèvent des identifiants distants, laissés inchangés.
+
+**Résultat final.** La seconde passe locale de `node scripts/check-release.cjs` en contexte Android a réussi avec un code de sortie 0. TypeScript, ESLint, compatibilité Metro, conformité des sources natives, réseau et taille des fichiers ont été contrôlés. Sur 5 158 tests, 5 157 ont réussi, aucun n’a échoué et un test de `tests/iosDeploymentTarget.test.js` a été ignoré faute de Ruby sur le poste Windows. Aucun build distant lancé.
+
 ## 2026-12-23 — Compatibilité mobile pendant la livraison du backend
 
 **Arrêts et interruptions.** Une estimation peut provenir d’une version antérieure de l’API. `hooks/destination-change/useDestinationRecovery.ts` lit la date de validité facultative de `types/interruptions.ts` et garde la limite locale pour la position. Une confirmation refusée en conflit retire le prix et décoche la confirmation. Le passager doit redemander une estimation et accepter le montant. `components/trip/PassengerInterruptionChoice.tsx` bloque un devis de pause rejeté jusqu’au nouveau devis. Sans position vérifiée à la pause, l’attente et l’assistance restent proposées. Aucun renvoi automatique de décision.

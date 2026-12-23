@@ -14,13 +14,20 @@ test('driver passenger entry is orange and all action labels remain readable', (
   const { ACTION_COLORS: colors } = load('constants/actionColors.ts');
   const { styles } = load('features/home/HomeTripsSheet.styles.ts');
   assert.equal(styles.publishButton.backgroundColor, colors.orange);
-  assert.equal(styles.secondaryAction.backgroundColor, colors.orange);
   assert.ok(styles.secondaryAction.borderWidth > 0);
-  for (const label of ['secondaryActionTitle', 'secondaryActionHint']) {
-    assert.equal(styles[label].color, '#FFFFFF');
-    assert.ok(1.05 / (luminance(styles.secondaryAction.backgroundColor) + 0.05) >= 4.5, label);
+  for (const [button, labels] of [
+    ['secondaryAction', ['secondaryActionTitle', 'secondaryActionHint']],
+    ['searchBar', ['searchTitle', 'searchHint']],
+  ]) {
+    const background = styles[button].backgroundColor;
+    assert.equal(background, colors.orange);
+    for (const label of labels) {
+      const foreground = styles[label].color;
+      assert.equal(foreground, '#FFFFFF');
+      assert.ok((luminance(foreground) + 0.05) / (luminance(background) + 0.05) >= 4.5, label);
+    }
   }
-  for (const label of ['searchHint', 'proposeLinkText', 'proposeLinkAction']) {
+  for (const label of ['proposeLinkText', 'proposeLinkAction']) {
     assert.ok(1.05 / (luminance(styles[label].color) + 0.05) >= 4.5, label);
   }
   for (const color of Object.values(colors)) assert.ok(1.05 / (luminance(color) + 0.05) >= 4.5);
