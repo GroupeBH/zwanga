@@ -1,4 +1,5 @@
 // Local CPU and scheduling probes only. No account, GPS hardware, network or backend.
+const { Buffer } = require('node:buffer');
 const { performance } = require('node:perf_hooks');
 const assert = require('node:assert/strict');
 const { loader } = require('../tests/helpers/loadTypeScript.cjs');

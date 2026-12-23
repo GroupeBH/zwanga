@@ -202,7 +202,7 @@ export const RideRecoveryControl = memo(function RideRecoveryControl({ tripId, t
     (directStage.stage === 'pickup' || (!nearStop && !delayed)) && !saving && !saved && !error && !recovery.error);
   const actionLabel = directStage ? saving ? 'Enregistrement…' : saved ? 'Confirmation enregistrée'
     : detecting ? 'Confirmer à la main'
-    : smallMap && bookingRows.length > 1 ? directStage.stage === 'pickup' ? 'Confirmer l’embarquement' : 'Confirmer la dépose'
+    : smallMap && bookingRows.length > 1 ? directStage.stage === 'pickup' ? 'Confirmer l’embarquement' : 'Confirmer l’arrivée'
     : smallMap ? directStage.stage === 'pickup' ? 'Confirmer : passager à bord' : 'Confirmer l’arrivée du passager'
     : RIDE_CONFIRM_LABEL : entryLabel;
   // Cancel an in-progress touch if GPS or synchronization changes the target before release.
@@ -284,7 +284,7 @@ export const RideRecoveryControl = memo(function RideRecoveryControl({ tripId, t
             <Text style={styles.explanation}>{arrivalPrompt ? 'Votre accord suffit pour valider votre arrivée près de la destination. Ne confirmez pas si vous êtes encore en route.'
               : selected?.isGuestRide ? 'Le conducteur confirme les étapes de l’invité.'
               : actor === 'passenger' && driverOnly ? 'Le conducteur confirme les étapes si le GPS ne les détecte pas.'
-              : 'Le GPS détecte l’embarquement et la dépose. En cas de doute, confirmez à l’arrêt.'}</Text>
+              : 'Le GPS détecte l’embarquement et l’arrivée. En cas de doute, confirmez à l’arrêt.'}</Text>
             {isError && <Text style={styles.notice}>Le serveur n’est pas joignable pour le moment. Les informations ci-dessous peuvent ne pas être à jour.</Text>}
             {relevant.length === 0 && <Text style={styles.explanation}>Aucune réservation à confirmer pour ce trajet.</Text>}
             </>}

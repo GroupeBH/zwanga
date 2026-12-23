@@ -89,8 +89,8 @@
       "sha256": "85525211d1929a9df0c4bb04c440dee697e8674cc64ded6e1651cc74041b9352"
     },
     "features/screen-styles/app/trip/detail/index.ts": {
-      "keys": 555,
-      "sha256": "ac5b2da63e0a4c29bbaa2936011fa5a6f84a71d7b725727a362eae29da539729"
+      "keys": 561,
+      "sha256": "72551be632a28ff5f33149f2dda8e6b7f38d554b24d07912e053faf90dd99bf0"
     },
     "features/screen-styles/app/trip/manage/detail/index.ts": {
       "keys": 111,
@@ -156,17 +156,17 @@
       "cancelDriverTripInterruption": "4fa4d4c42bf1341d9ee311fb9660b15face587263378bd2b32032039df116880",
       "getDriverInterruptionFare": "0f8ecfe35cff05450158f542237a08e68669f42b56ad1fe4165ab8394d99a503",
       "decideDriverInterruption": "671a83f2fba137030290a6d1bfd1fc5f56fb8849ec14ae499ce1755894209bc0",
-      "confirmDriverTripInterruption": "2e2f866242d3643fc68a70ee1737bb640eedf750bb079f859b5b87efb2542f3d",
-      "rejectDriverTripInterruption": "129e629f9ab82b4e6897c137330d7bd1fc547316d57437946f78e43a7b08d11f",
+      "confirmDriverTripInterruption": "a21d3dc10752a8171a0a670d75886e5e39813e9c3158e2500ca4c3b7c1681d36",
+      "rejectDriverTripInterruption": "6fb36a8b5caefc4ec779bfd51c0b878ccb0ae3cb7e191b644757189bfa9a8a88",
       "completeTrip": "8fd3c33b6bbe5fcacaad7fff867cfce3b2b1a43f1adbae1cd6e1758bd5a338cb",
-      "updateDriverLocation": "ef36d6f953041903f11b6ea102d67f6bfb4288e43f026417417933ccc183063d",
+      "updateDriverLocation": "90b7812d6eb878b72848228e05fbcad6fd1bdef54a9b5a231d15b0d51447194e",
       "getDriverLocation": "8a0c5474198bc2a14f94686e0c6e74a0cee5c14ff4e00bdc7ec54ec5bcc7e86d",
       "setDriverEmergencyContacts": "f8091a488815b85cbda4611b791389c876e7fb9981c189f8dd0bb5e6bf2fc08c"
     },
     "store/api/bookingApi.ts": {
         "switchTokenPaymentToCash": "0a4ff3183d30ecac259ada6c19f2c5507f312dc4117b756e901ff136ed55c61f",
       "payTokensCash": "5fb13a12eb213ac5328f10ac5f2cf961c0cce73a57165f6eb8f0705d7e459178",
-      "createBooking": "42f2ae6d200900bca3726d3fa6db676046129932f67fce4aca2949ff74170c92",
+      "createBooking": "3e2508fb8b9d5976880b5e010b301138625225816a426f1993f14463ec3f17dc",
       "getMyBookings": "e7eee3710ab82b20aaf5f903ad2090578f13c0a2ebe61529e1a76d02cb7d06a6",
       "getMyActivityBookings": "183b1eacab4b43af84061ec6e87f57fbca1c03ad9cce1e0461d8b65e8e2cf572",
       "getMyBookingsForTrip": "f0310b56d356b4c410cdfabd9038b083d18a1c962f2d6a936020b33c10b78adb",
