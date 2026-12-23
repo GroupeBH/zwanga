@@ -10,12 +10,12 @@ export function buildConfirmDriverTripInterruptionEndpoints(builder: BaseEndpoin
   return {
 confirmDriverTripInterruption: builder.mutation<
       Trip,
-      { tripId: string; bookingId?: string }
+      { tripId: string; bookingId?: string; requestId?: string }
     >({
-      query: ({ tripId, bookingId }) => ({
+      query: ({ tripId, bookingId, requestId }) => ({
         url: `/trips/${tripId}/interruption-request/confirm`,
         method: 'PUT',
-        body: bookingId ? { bookingId } : {},
+        body: cleanObject({ bookingId, requestId }),
         timeout: CRITICAL_MUTATION_TIMEOUT_MS,
       }),
       transformResponse: (response: ServerTrip) => mapServerTripToClient(response),
@@ -29,16 +29,17 @@ confirmDriverTripInterruption: builder.mutation<
     }),
 rejectDriverTripInterruption: builder.mutation<
       Trip,
-      { tripId: string; bookingId?: string; reason?: string }
+      { tripId: string; bookingId?: string; requestId?: string; reason?: string }
     >({
-      query: ({ tripId, bookingId, reason }) => ({
+      query: ({ tripId, bookingId, requestId, reason }) => ({
         url: `/trips/${tripId}/interruption-request/reject`,
         method: 'PUT',
-        body: cleanObject({ bookingId, reason }),
+        body: cleanObject({ bookingId, requestId, reason }),
         timeout: CRITICAL_MUTATION_TIMEOUT_MS,
       }),
       transformResponse: (response: ServerTrip) => mapServerTripToClient(response),
       invalidatesTags: (_result, _error, { tripId }) => [
+        'Booking',
         { type: 'Trip', id: tripId },
         { type: 'MyTrips', id: tripId },
         tripListTag,

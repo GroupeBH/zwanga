@@ -219,11 +219,6 @@ function submissionHarness({ create, list = () => Promise.resolve([]), verified 
     '@/services/analytics': { trackEvent: async () => {} },
     '@/services/tripLocationPermission': { offerTripLocationPermission: (...args) => permissionOffers.push(args) },
     '@/constants/network': { MUTATION_RECONCILIATION_DELAYS_MS: [0, 0] },
-    '@/utils/errorHelpers': {
-      isAmbiguousTransportError: (error) => error.status === 'TIMEOUT_ERROR', getApiErrorMessage: (_error, fallback) => fallback,
-      isPassengerKycRequiredError: (error) => error.data?.code === 'PASSENGER_KYC_REQUIRED',
-      isExtraSeatsIdentityError: (error) => error.data?.reason === 'extra_seats',
-    },
     '@/utils/requestNavigation': { getTripRequestDetailHref: (id) => '/request/' + id },
     '@/store/api/driverDispatchApi': { useDriverDispatchStatusQuery: () => ({ data: { enabled: dispatchEnabled } }) },
     '@/store/api/tripRequestApi': {
@@ -264,6 +259,28 @@ test('guest ride submits once, keeps the chosen pickup and payment, and never as
   assert.ok(!JSON.stringify(sent[0].description || '').includes('Béa'));
   assert.deepEqual(app.routes, ['/request/guest']);
   assert.deepEqual(app.permissionOffers, []);
+});
+
+test('a guest refusal keeps the chosen traveller without creating a personal ride or retrying', async t => {
+  for (const [status, code, message] of [
+    [503, 'GUEST_RIDES_UNAVAILABLE', /trajets pour un invité sont indisponibles/],
+    [400, 'GUEST_TEST_RECIPIENT_REQUIRED', /numéro invité prévu/],
+  ]) {
+    const sent = [];
+    const app = submissionHarness({ create: async body => {
+      sent.push(body);
+      throw { status, data: { code } };
+    } });
+    t.after(() => app.hooks.unmount());
+    const guest = { name: 'Test', phone: '0810000000', consent: true };
+    app.render().traveller.change(guest);
+    await app.render().handleCreateRequest();
+    assert.match(app.render().submissionError, message);
+    assert.deepEqual(app.render().traveller.draft, guest);
+    assert.equal(sent.length, 1);
+    assert.ok(sent[0].guestPassenger);
+    assert.deepEqual(app.routes, []);
+  }
 });
 
 test('switching back to self removes all guest data from the command', async t => {

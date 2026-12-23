@@ -5,6 +5,12 @@ export { getErrorStatus } from './errors/errorParsing';
 
 function getKnownBusinessErrorMessage(error: any): string | null {
   const code = error?.data?.code ?? error?.data?.error?.code ?? error?.error?.code ?? error?.code;
+  if (code === 'GUEST_RIDES_UNAVAILABLE') {
+    return 'Les trajets pour un invité sont indisponibles pour le moment. Réessayez plus tard.';
+  }
+  if (code === 'GUEST_TEST_RECIPIENT_REQUIRED') {
+    return 'Pour cet essai, utilisez le numéro invité prévu pour le test.';
+  }
   if (code === 'BOOKING_PICKUP_OFF_ROUTE') {
     return 'Point de récupération trop éloigné : choisissez un départ à 100 m maximum de l’itinéraire.';
   }

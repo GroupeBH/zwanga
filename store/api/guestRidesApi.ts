@@ -7,13 +7,24 @@ export type GuestRow = {
 
 export type GuestRide = Omit<GuestRow, 'active'> & {
   phase: 'ongoing' | 'paused' | 'ended';
+  originReference?: string | null;
+  destinationReference?: string | null;
+  driver?: string;
+  seats?: number;
+  vehicle?: { brand: string | null; model: string | null; color: string | null; licensePlate: string | null };
+  departureDate?: string;
+  startedAt?: string | null;
+  droppedOffAt?: string | null;
+  estimatedArrivalDate?: string | null;
+  location?: { latitude: number; longitude: number; updatedAt: string } | null;
+  payment?: { mode: string; status: string; amount: number | null; waitingFees: number };
   pendingId: string | null;
   pause: { id: string; response: string; emergency: boolean; decision: string | null } | null;
 };
 
 export type GuestCommand = {
-  action: 'emergency' | 'withdraw' | 'confirm' | 'reject' | 'quote' | 'stop' | 'wait';
-  requestId?: string;
+  action: 'confirm' | 'reject' | 'quote' | 'stop' | 'wait';
+  requestId: string;
   quoteId?: string;
 };
 

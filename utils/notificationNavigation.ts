@@ -101,6 +101,12 @@ export function getNotificationHref(input: NotificationData, currentUser?: User)
   const bookingId = getId(data.bookingId, data.booking?.id);
   const conversationId = getId(data.conversationId, data.conversation?.id);
 
+  if ((type === 'driver_trip_interruption_requested' || type === 'driver_trip_interruption_completed') &&
+      data.role === 'passenger' && (data.isGuestRide === true || data.isGuestRide === 'true') &&
+      bookingId && /^[a-zA-Z0-9_-]+$/.test(bookingId)) {
+    return `/booking/navigate/${bookingId}`;
+  }
+
   if (type === 'passenger_trip_interruption_confirmed' && bookingId && data.role !== 'driver') {
     return `/booking/navigate/${bookingId}`;
   }

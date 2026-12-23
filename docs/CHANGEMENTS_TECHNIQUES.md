@@ -1,5 +1,47 @@
 # Journal des changements techniques
 
+## 2026-12-23 — Suivi du trajet invité et décisions pendant un arrêt du conducteur
+
+**Périmètre et constat.** Le lien reçu après embarquement annonçait la gestion des arrêts. La page montrait peu d’informations et donnait à l’invité des commandes de descente et de retrait de demande. Dans l’application, le suivi à distance ne permettait pas au demandeur de répondre à une pause ordinaire.
+
+**Changements appliqués.**
+
+- Dans `zwanga-backend/src/guest-rides`, `guest-delivery.ts` annonce le suivi du trajet par SMS et WhatsApp. `guest-rides.service.ts` et `guest-rides.module.ts` limitent les commandes de l’invité aux demandes d’urgence du conducteur. La lecture porte sur sa réservation, les repères, les horaires disponibles, les places, le conducteur, le véhicule, le montant et l’état du règlement. Le serveur écarte les positions trop anciennes, absentes ou postérieures à la fin du suivi. L’heure estimée du terminus et son repère ne sont repris que si la destination correspond.
+- Dans `zwanga-backend/src/trips`, `driver-interruption.workflow.ts`, `dto/trip-interruption.dto.ts` et `trips.service.ts` contrôlent le type d’arrêt, la personne autorisée, la réservation et l’identifiant de la demande. Les notifications du demandeur indiquent qui doit répondre et permettent de retrouver la réservation.
+- Dans `zwanga-web/app/invite`, `GuestRide.tsx`, `guest.module.css` et `api/route.ts` présentent le trajet après vérification par code. Le suivi se rafraîchit toutes les dix secondes lorsque la page est visible, jusqu’à la fin du trajet. Google Maps s’ouvre uniquement sur action explicite et affiche le point disponible à cet instant.
+- Sur mobile, `app/guest-rides.tsx`, `features/guest-rides/{GuestRideEntry,RidePause}.tsx`, `features/passenger-navigation/GuestRideMonitor.tsx`, `store/api/guestRidesApi.ts`, `store/api/trip/confirmDriverTripInterruption.endpoints.ts` et `utils/notificationNavigation.ts` distinguent le suivi de l’invité et celui du demandeur. Les détails d’un trajet passé se chargent à l’ouverture. Le suivi du demandeur réutilise les lectures existantes.
+
+**Garanties conservées.** L’invité peut accepter ou refuser une urgence, puis attendre ou confirmer sa descente après affichage du prix quand le trajet est en pause. Le demandeur prend ces décisions pour les pauses ordinaires. L’invité ne peut ni déclencher un arrêt, ni modifier la destination, ni payer, ni commander un véhicule de secours. Le code SMS, la session de la réservation, le rattachement au compte vérifié, les validations tarifaires et le parcours des réservations personnelles sont conservés. Les autres passagers, coordonnées de contact et références de paiement ne sont pas transmis à la page invité.
+
+**Vérifications locales et limites.**
+- Backend, 120 tests réussis dans cinq suites, dont `guest-rides.postgres.spec.ts`, `driver-interruption.postgres.spec.ts`, `driver-interruption.workflow.spec.ts`, `trips.service.spec.ts` et `mobishastra-sms.service.spec.ts`. Les essais PostgreSQL/PostGIS isolés couvrent entre autres le refus des actions hors périmètre, la réponse périmée, les destinations personnalisées, la position expirée et le devis avant descente. Les envois ont été simulés.
+- Mobile, 158 tests JavaScript réussis, notamment `tests/guestPause.test.js`, `remoteRide.test.js` et `notificationNavigation.test.js`. Les contrôles portent sur les deux rôles, la réservation, le double appui, le devis, les notifications et la fin du suivi.
+- Web, quatre tests de `tests/guest-ride.test.cjs` réussis. Chrome local à 320 et 360 pixels avec des réponses simulées a permis de vérifier les commandes affichées par étape et l’absence de débordement horizontal. La page locale et son relais API ont aussi été contrôlés sans session valide. Le site ne fournit pas de commande ESLint.
+- TypeScript sans émission sur les trois projets et ESLint ciblé sur le mobile réussis. La redirection locale du lien existant a été vérifiée sur le chemin public, sans utiliser le jeton d’un invité.
+- Aucun déploiement, aucune migration, aucun nouvel envoi réel ni paiement. Les essais ne couvrent pas les appareils physiques, la réception effective des notifications ni une course réelle complète.
+
+## 2026-12-23 — Renvoi contrôlé du lien après embarquement
+
+L’embarquement et la création de l’invitation étaient enregistrés. La première tentative via Keccel n’avait aucun accusé positif et le destinataire signalait une absence de SMS. Les traces disponibles ne permettent pas d’établir la cause exacte. La page locale avait également changé de port, ce qui affectait l’ouverture du lien.
+
+- Dans le backend, `src/messaging/messaging.module.ts` et `src/messaging/messaging.service.ts` permettent de sélectionner le transport des invitations et codes invités. L’essai utilise le transport Mobishastra déjà utilisé localement pour les vérifications. Keccel reste le choix par défaut. Un transport inconnu est refusé. Il n’y a aucun nouvel envoi automatique sur un second canal SMS après une réponse incertaine.
+- `src/otp/mobishastra-sms.service.ts` partage l’appel HTTPS entre les codes de compte et les textes invités. Les durées de validité restent propres à chaque parcours. Les textes invités sont limités à un segment et à un jeu de caractères restreint. Les règles de proxy, la validation de la réponse et la protection des traces restent en place.
+- Pour la recette uniquement, une redirection temporaire sur la boucle locale du PC restitue la page de l’invitation initiale. Un renvoi manuel unique a été réservé en base avant l’appel, sous condition d’embarquement confirmé, de course en cours, de destinataire identique et d’absence de confirmation du premier envoi. Le lien et sa durée de validité sont inchangés. Aucun réarmement du traitement périodique.
+
+Les 56 tests des suites `messaging.service.spec.ts`, `mobishastra-sms.service.spec.ts` et `guest-passenger.spec.ts` ont réussi avec transports simulés. Le contrôle HTTP local et la simulation du renvoi ont précédé l’unique nouvel appel réel autorisé. Le prestataire a répondu HTTP 200 avec le code 000 et l’acceptation a été enregistrée. Ce résultat ne prouve ni la réception sur le téléphone ni la vérification du code dans le navigateur. Aucun déploiement.
+
+## 2026-12-23 — Demande pour un invité et essai local du lien par SMS
+
+Le serveur de développement a renvoyé un refus HTTP 503 à la création d’une demande pour un tiers. La fonctionnalité était désactivée avant l’enregistrement du contact. Le parcours personnel restait disponible.
+
+- Dans le backend, `src/guest-rides/guest-origin.ts` et `src/trip-requests/guest-passenger.ts` distinguent l’activation habituelle d’un essai limité à une base locale de développement. Cet essai expire après 24 h. Le numéro normalisé est comparé à une empreinte conservée dans la configuration locale, hors Git. Le consentement, les destinations SMS autorisées et les règles d’identité restent obligatoires.
+- Dans `src/guest-rides/guest-delivery.ts`, l’essai réserve en base une seule tentative d’invitation après un nouvel embarquement confirmé. Les appels simultanés sont sérialisés. Aucun rattrapage des anciennes invitations, aucun envoi WhatsApp et aucune relance automatique après une réponse incertaine dans ce mode. Le fonctionnement normal des deux canaux reste inchangé. Dans `src/guest-rides/guest-access.ts`, seul le destinataire de l’essai peut recevoir le code en le demandant explicitement. La page existante de Zwanga Web est servie sur la boucle locale du PC. En dehors de l’essai local, HTTPS reste obligatoire.
+- Dans `utils/errorHelpers.ts`, deux messages distinguent l’indisponibilité des trajets invités et un numéro différent de celui autorisé pour le test. Le formulaire conserve le choix de l’invité sans créer de commande personnelle.
+
+Vérifications mobiles avec `tests/tripRequestForm.test.js`, `guestRide.test.js`, `guestRescue.test.js`, `remoteRide.test.js` et `frenchMessages.test.js` sous `tests/`. Les 67 tests JavaScript passent, ainsi que TypeScript et ESLint sur les fichiers mobiles contrôlés. Le serveur local a signalé l’activation du mode d’essai. La page invité a répondu en HTTP 200 sur le PC. Les requêtes synthétiques avec lien invalide, session absente ou code invalide ont donné respectivement 400, 401 et 403.
+
+Dans le backend, 22 tests ciblés passent dans cinq suites, dont `src/trip-requests/guest-passenger.spec.ts` et `src/guest-rides/guest-rides.postgres.spec.ts`. Les vérifications PostgreSQL/PostGIS isolées couvrent les deux sources de contact, les exécutions concurrentes, un autre destinataire, le refus d’un accès hors périmètre et une réponse incertaine du prestataire. Les envois sont simulés dans ces tests. L’essai réel est laissé à l’utilisateur dans l’application. La réception du SMS sur téléphone et l’accès à une course réelle restent à vérifier. Aucun déploiement.
+
 ## 2026-12-23 — Accès à la commande depuis l’accueil passager
 
 La barre de destination se confondait avec un champ de saisie. Dans `components/home/HomeTripsSheet.tsx` et `features/home/HomeTripsSheet.styles.ts`, toute la barre devient un bouton orange avec une loupe, « Où allez-vous ? », « Commander un trajet » et une flèche. La zone tactile mesure au minimum 64 unités de hauteur. Le texte peut revenir à la ligne et la flèche disparaît au-delà de 130 % de taille de police pour lui laisser plus de place.

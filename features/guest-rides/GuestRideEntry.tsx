@@ -36,7 +36,7 @@ export function GuestRideEntry({ activeOnly = false }: { activeOnly?: boolean })
   <Pressable accessibilityRole="button" onPress={() => router.push('/guest-rides')}
     style={[s.bar, activeOnly && { paddingTop: insets.top + 10 }]}>
     <Ionicons name="ticket-outline" color="white" size={20} />
-    <Text style={s.text}>{active ? 'Trajet invité · Gérer mes arrêts' : 'Mes trajets comme invité'}</Text>
+    <Text style={s.text}>{active ? 'Suivre mon trajet invité' : 'Mes trajets comme invité'}</Text>
     <Ionicons name="chevron-forward" color="white" size={20} />
   </Pressable>}
   </>;

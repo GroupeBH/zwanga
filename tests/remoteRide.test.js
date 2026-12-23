@@ -91,6 +91,8 @@ test('remote screen shows only a fresh driver fix and switches to details at dro
     '@expo/vector-icons': { Ionicons: 'Icon' },
     '@/features/navigation/NavigationLoading': { NavigationLoading: 'Loading' },
     '@/store/api/guestRidesApi': {},
+    '@/store/api/tripApi': {},
+    '@/features/guest-rides/RidePause': { RidePause: 'Pause' },
     './PassengerNavigationMap': { PassengerNavigationMap: 'Map' },
   })('features/passenger-navigation/GuestRideMonitor.tsx');
   const point = { latitude: -4.3, longitude: 15.3 };
