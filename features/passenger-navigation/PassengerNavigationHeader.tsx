@@ -38,7 +38,8 @@ export function PassengerNavigationHeader({ model, assistance }: Props) {
       </TouchableOpacity>
       <View style={styles.heading}>
         <Text style={styles.title} accessibilityRole="header">{title}</Text>
-        {state.isSocketConnected && !offline && <View style={styles.status}>
+        {!offline && model.locationSharing?.gpsSignalLost && <Text accessibilityLiveRegion="polite" style={styles.subtitle}>Votre GPS en attente</Text>}
+        {state.isSocketConnected && !offline && !model.locationSharing?.gpsSignalLost && <View style={styles.status}>
           <View style={styles.dot} />
           <Text style={styles.live}>Connecté</Text>
         </View>}

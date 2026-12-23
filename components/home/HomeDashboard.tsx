@@ -51,6 +51,7 @@ export function HomeDashboard({ context }: { context: ReturnType<typeof useHomeC
       showLocationLegend={home.showLocationLegend}
       userLocationMarkerRef={home.userLocationMarkerRef}
       showUserLocationCallout={home.showUserLocationCallout}
+      hideUserLocationCallout={home.hideUserLocationCallout}
       markers={home.homeMapMarkers}
       markerSummary={home.homeMapMarkerSummary}
       pickupModel={home.pickupModel}

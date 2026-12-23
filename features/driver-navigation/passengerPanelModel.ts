@@ -4,7 +4,7 @@ export type PassengerPanelItem = {
   id: string;
   name: string;
   seats: number;
-  status: 'waiting' | 'onboard' | 'droppedOff';
+  status: 'waiting' | 'pickupRecorded' | 'onboard' | 'dropoffRecorded' | 'droppedOff';
   waypoint: Waypoint;
   isNext: boolean;
 };
@@ -18,11 +18,14 @@ export function buildPassengerPanelItems(waypoints: Waypoint[], currentWaypointI
     groups.set(waypoint.booking.id, group);
   }
   const active: PassengerPanelItem[] = [];
+  const together: PassengerPanelItem[] = [];
+  const missed: PassengerPanelItem[] = [];
   const completed: PassengerPanelItem[] = [];
   let next: PassengerPanelItem | undefined;
   const currentId = waypoints[currentWaypointIndex]?.id;
   for (const [id, { pickup, dropoff }] of groups) {
-    const status = dropoff?.completed ? 'droppedOff' : pickup?.completed ? 'onboard' : 'waiting';
+    const status = dropoff?.completed ? 'droppedOff' : dropoff?.driverRecorded ? 'dropoffRecorded'
+      : pickup?.completed ? 'onboard' : pickup?.driverRecorded ? 'pickupRecorded' : 'waiting';
     const waypoint = status === 'waiting' ? pickup ?? dropoff : dropoff ?? pickup;
     if (!waypoint) continue;
     const seatCount = Number(waypoint.booking.numberOfSeats);
@@ -32,15 +35,25 @@ export function buildPassengerPanelItems(waypoints: Waypoint[], currentWaypointI
       status, waypoint, isNext: !waypoint.completed && waypoint.id === currentId,
     };
     if (item.isNext) next = item;
-    else if (status === 'droppedOff') completed.push(item);
+    else if (status === 'droppedOff' || status === 'dropoffRecorded') completed.push(item);
+    else if (waypoint.stopStatus === 'together') together.push(item);
+    else if (waypoint.stopStatus === 'missed') missed.push(item);
     else active.push(item);
   }
-  return [...(next ? [next] : []), ...active, ...completed];
+  return [...(next ? [next] : []), ...together, ...missed, ...active, ...completed];
 }
+
+const statusLabels = {
+  waiting: 'À récupérer',
+  pickupRecorded: 'Embarquement enregistré',
+  onboard: 'À bord',
+  dropoffRecorded: 'Dépose enregistrée',
+  droppedOff: 'Arrivée à destination confirmée',
+};
 
 export function passengerPanelLabels(item: PassengerPanelItem) {
   return {
-    status: item.status === 'waiting' ? 'À récupérer' : item.status === 'onboard' ? 'À bord' : 'Arrivée à destination confirmée',
+    status: statusLabels[item.status],
     seats: `${item.seats} ${item.seats > 1 ? 'places' : 'place'}`,
     location: item.waypoint.type === 'pickup' ? 'Point de récupération' : 'Destination du passager',
   };

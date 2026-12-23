@@ -15,6 +15,7 @@ function fixture() {
   };
   const { shareDriverQr } = loader({ 'react-native': { Platform: { OS: 'android' } },
     'expo-file-system/legacy': fileSystem,
+    'expo-modules-core': { Platform: { OS: 'ios' }, requireOptionalNativeModule: () => true },
     'expo-sharing': { isAvailableAsync: async () => state.available,
       shareAsync: async (uri, options) => { calls.push(['share', uri, options]); } },
     'expo-crypto': { CryptoDigestAlgorithm: { SHA256: 'sha256' }, digestStringAsync: async (_, value) => createHash('sha256').update(value).digest('hex') },

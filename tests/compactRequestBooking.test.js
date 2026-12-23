@@ -13,6 +13,75 @@ const baseMocks = { 'react-native': native, '@expo/vector-icons': { Ionicons: 'I
   '@/components/forms/FormLayout': { FormModal: 'Modal' }, '@/hooks/useAppIsActive': { useScreenIsActive: () => true },
   '@/components/PassengerSeatNotice': { PassengerSeatNotice: 'SeatNotice' } };
 
+test('published trip details expose personal and guest entry only while booking is available', t => {
+  const h = hookHarness(); t.after(() => h.unmount());
+  const { TripDetailActionsFooter } = loader({ ...baseMocks, react: { ...React, ...h.react },
+    '@/features/request-detail/ChangeRequestDriverButton': { PickupDriverChange: 'PickupDriverChange' },
+  })('features/trip-detail/TripDetailActionsFooter.tsx');
+  const targets = [];
+  const trip = { id: 'published', status: 'upcoming', departureTime: new Date(Date.now() + 3600000).toISOString(), price: 3500 };
+  const props = { data: { trip, insets: { bottom: 0 } }, access: { availableSeats: 2 }, activity: {},
+    bookingLocation: { canInvite: false, openBookingModal: (target = 'self') => targets.push(target) }, editor: {} };
+  const buttons = () => nodes(h.render(() => TripDetailActionsFooter(props))).filter(el => el.type === 'Button');
+  const guest = () => buttons().find(el => /Pour un invité/.test(words(el)));
+  assert.equal(guest(), undefined);
+  assert.match(words(buttons()), /Réserver/);
+  props.bookingLocation.canInvite = true;
+  assert.match(words(guest()), /Sans compte Zwanga/);
+  guest().props.onPress();
+  buttons().find(el => /Réserver/.test(words(el))).props.onPress();
+  assert.deepEqual(targets, ['guest', 'self']);
+  trip.price = 0;
+  assert.ok(guest());
+  trip.requiresPassengerKyc = true;
+  assert.equal(guest(), undefined);
+  assert.match(words(buttons()), /Compte vérifié requis/);
+  trip.requiresPassengerKyc = false;
+  props.access.availableSeats = 0;
+  assert.equal(guest(), undefined);
+  props.access.availableSeats = 2;
+  props.data.isTripDriver = true;
+  assert.equal(guest(), undefined);
+  props.data.isTripDriver = false;
+  trip.status = 'cancelled';
+  assert.equal(guest(), undefined);
+});
+
+test('guest booking shows contact and consent, keeps a clear total on short screens and confirms remote tracking', t => {
+  const h = hookHarness(); t.after(() => h.unmount());
+  const load = loader({ ...baseMocks, react: { ...React, ...h.react }, './TripBookingSteps': { TripBookingSteps: 'Form' },
+    '@/features/navigation/RideModal': { RideModal: 'Modal' } });
+  const { TripBookingModal } = load('features/trip-detail/TripBookingModal.tsx');
+  const props = { trip: { id: 'published' }, canInvite: true, bookingModalVisible: true, viewportHeight: 568,
+    insets: { bottom: 0 }, estimatedTotal: 0, bookingSeats: '1', guest: null, changeGuest: value => { props.guest = value; } };
+  const render = () => h.render(() => TripBookingModal(props));
+  const choice = () => {
+    const header = nodes(render()).find(el => el.type === 'Form').props.header;
+    const selector = nodes(header).find(el => el.type.name === 'PassengerChoice');
+    return selector.type(selector.props);
+  };
+  nodes(choice()).find(el => el.props.accessibilityLabel === 'Un invité sans compte Zwanga').props.onPress();
+  assert.equal(nodes(choice()).filter(el => el.type === 'Input').length, 2);
+  assert.equal(nodes(choice()).find(el => el.props.accessibilityRole === 'checkbox').props.accessibilityState.checked, false);
+  assert.doesNotMatch(words(choice()), /paiement/);
+  assert.match(words(render()), /Pour l’invité · Gratuit/);
+  props.canInvite = false;
+  assert.ok(nodes(render()).find(n => n.props.accessibilityState?.disabled && n.props.accessibilityRole === 'button'));
+  assert.ok(props.guest);
+  props.canInvite = true;
+  props.estimatedTotal = 3000;
+  props.viewportHeight = 844;
+  assert.match(words(choice()), /paiement/);
+  assert.match(words(render()), /Réserver pour l’invité/);
+  nodes(choice()).find(el => el.props.accessibilityLabel === 'Moi').props.onPress();
+  assert.equal(props.guest, null);
+  assert.match(words(render()), /Confirmer la réservation/);
+  const { TripBookingSuccessModal } = load('features/trip-detail/TripBookingSuccessModal.tsx');
+  const success = forGuest => words(TripBookingSuccessModal({ insets: props.insets, bookingSuccess: { visible: true, seats: 1, forGuest } }));
+  assert.match(success(true), /suivre le trajet à distance/);
+  assert.doesNotMatch(success(false), /invité|à distance/);
+});
+
 test('reservation can be confirmed from the first panel; duplicate taps and closing during verification are blocked', async t => {
   const h = hookHarness(); t.after(() => h.unmount());
   let done, submissions = 0, closed = 0;
@@ -97,7 +166,7 @@ test('single booking form keeps custom points and price editable; payment is no 
   assert.deepEqual(changes, [['picker', 'origin'], ['text', 'Gare'], ['autofill', false], ['origin', null]]);
 });
 
-test('a short booking viewport keeps the total and explanation inside scrolling content, not above a zero-height form', t => {
+test('a short booking viewport keeps the total on the fixed button and the payment reminder in the scroll area', t => {
   const h = hookHarness(); t.after(() => h.unmount());
   const Modal = loader({ ...baseMocks, react: { ...React, ...h.react }, './TripBookingSteps': { TripBookingSteps: 'Form' } })
     ('features/trip-detail/TripBookingModal.tsx').TripBookingModal;
@@ -107,10 +176,12 @@ test('a short booking viewport keeps the total and explanation inside scrolling 
   const payment = nodes(form.props.header).find(node => node.type === 'PaymentChoices');
   assert.equal(payment.props.visible, true);
   assert.equal(nodes(tree).some(node => node.type === 'PaymentChoices'), false, 'one chooser only, at the start of the scroll area');
-  assert.match(words(form.props.footer).replace(/\s/g, ''), /3000FC/);
+  const confirm = nodes(tree).find(node => node.props?.accessibilityLabel === 'Confirmer la réservation');
+  assert.match(words(confirm).replace(/\s/g, ''), /Réserver·3000FC/);
+  assert.equal(confirm.props.accessibilityValue.text.replace(/\s/g, ''), '3000FC');
   assert.match(words(form.props.footer), /Aucun paiement maintenant/);
   assert.doesNotMatch(words(tree), /Aucun paiement maintenant/);
-  assert.ok(nodes(tree).some(node => node.type === 'Button' && words(node) === 'Confirmer la réservation'));
+  assert.equal(confirm.type, 'Button');
 });
 
 test('disclosures keep a readable summary, reveal controls on tap and never hide validation errors', t => {

@@ -7,7 +7,10 @@ import {
 import React, { useEffect, useMemo } from 'react';
 import type { Trip } from '@/types';
 
+import { recentDriverFix } from '@/features/passenger-navigation/remoteRideState';
+
 interface Params {
+  remote?: boolean;
   trip: Trip | undefined;
   lastUpdate: Date | null;
   driverLocation: { latitude: number; longitude: number; } | null;
@@ -19,6 +22,7 @@ interface Params {
 }
 
 export function usePassengerDriverLocationSync({
+  remote = false,
   trip,
   lastUpdate,
   driverLocation,
@@ -39,6 +43,8 @@ export function usePassengerDriverLocationSync({
     }
 
     const apiUpdatedAt = trip?.lastLocationUpdateAt ? new Date(trip.lastLocationUpdateAt) : null;
+    if (remote && (!recentDriverFix(apiUpdatedAt?.getTime(), Date.now()) ||
+        (apiUpdatedAt?.getTime() ?? 0) <= (lastAcceptedDriverTimestampRef.current ?? 0))) return;
     const hasFreshApiLocation = Boolean(
       apiUpdatedAt &&
         !Number.isNaN(apiUpdatedAt.getTime()) &&
@@ -66,7 +72,7 @@ export function usePassengerDriverLocationSync({
         setLastUpdate(apiUpdatedAt);
       }
     }
-  }, [driverLocation, lastUpdate, trip?.lastLocationUpdateAt, tripDriverLocation]);
+  }, [driverLocation, lastUpdate, trip?.lastLocationUpdateAt, tripDriverLocation, remote]);
 
   useEffect(() => {
     if (!driverLocationSnapshot?.coordinates) {
@@ -84,6 +90,8 @@ export function usePassengerDriverLocationSync({
     const snapshotUpdatedAtMs = driverLocationSnapshot.updatedAt
       ? new Date(driverLocationSnapshot.updatedAt).getTime()
       : null;
+    if (remote && (driverLocationSnapshot.tripId !== trip?.id || !recentDriverFix(snapshotUpdatedAtMs, Date.now()) ||
+        (snapshotUpdatedAtMs ?? 0) <= (lastAcceptedDriverTimestampRef.current ?? 0))) return;
     const hasSnapshotUpdatedAt =
       typeof snapshotUpdatedAtMs === 'number' &&
       Number.isFinite(snapshotUpdatedAtMs);
@@ -119,7 +127,7 @@ export function usePassengerDriverLocationSync({
       setDriverLocation(coordinate);
       setLastUpdate(new Date(snapshotTimestamp));
     }
-  }, [driverLocation, driverLocationSnapshot, lastUpdate]);
+  }, [driverLocation, driverLocationSnapshot, lastUpdate, remote, trip?.id]);
 
   return {
 

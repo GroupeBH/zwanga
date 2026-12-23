@@ -1,5 +1,4 @@
-import { Image } from 'react-native';
-
+import { photoModules } from '@/utils/expoCapabilities';
 export const PROFILE_PHOTO_MAX_EDGE = 1024;
 
 export function chooseProfilePictureSize(sizes: string[]): string | undefined {
@@ -23,19 +22,19 @@ export function getProfilePhotoSize(width: number, height: number) {
 
 /** Resize before preview/upload; never crop the user's photo or overwrite the original. */
 export async function prepareProfilePhoto(uri: string): Promise<string> {
-  const { width, height } = await Image.getSize(uri);
-  // Lazy loading lets older development clients start even without the new native module.
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { ImageManipulator, SaveFormat } = require('expo-image-manipulator') as typeof import('expo-image-manipulator');
-  const context = ImageManipulator.manipulate(uri);
-  let image: import('expo-image-manipulator').ImageRef | undefined;
+  const { Image, ImageManipulator, SaveFormat } = await photoModules();
+  const source = await Image.loadAsync(uri, { maxWidth: PROFILE_PHOTO_MAX_EDGE, maxHeight: PROFILE_PHOTO_MAX_EDGE });
   try {
-    context.resize(getProfilePhotoSize(width, height));
-    image = await context.renderAsync();
-    const result = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.8 });
-    return result.uri;
-  } finally {
-    image?.release();
-    context.release();
-  }
+    const size = getProfilePhotoSize(source.width, source.height);
+    const context = ImageManipulator.manipulate(source);
+    try {
+      if (size.width !== source.width || size.height !== source.height) context.resize(size);
+      const image = await context.renderAsync();
+      try {
+        const result = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.8 });
+        if (!result.uri || result.uri === uri) throw new Error('Copie temporaire indisponible');
+        return result.uri;
+      } finally { image.release(); }
+    } finally { context.release(); }
+  } finally { source.release(); }
 }

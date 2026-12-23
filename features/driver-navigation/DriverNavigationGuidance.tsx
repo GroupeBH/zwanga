@@ -48,7 +48,10 @@ export function DriverNavigationGuidance({ step, nextStep, loading, rerouting, i
         accessibilityRole="button" accessibilityLabel="SOS : afficher les numéros d’urgence"
         accessibilityHint="Aucun appel n’est lancé avant votre choix."
         onPress={() => { if (active && assistanceEnabled) onSos(); }}>
-        <Text style={styles.sosLabel}>SOS</Text>
+        {/* A filled red pill: found at a glance, without reading the header. */}
+        <View style={[styles.sosPill, (!active || !assistanceEnabled) && styles.sosPillDisabled]}>
+          <Text style={styles.sosLabel} maxFontSizeMultiplier={1.3}>SOS</Text>
+        </View>
       </TouchableOpacity>
     </View>
     <ScrollView bounces={false} style={styles.scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator>
@@ -83,8 +86,11 @@ const styles = StyleSheet.create({
   statusRow: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center', justifyContent: 'space-between', paddingRight: 10 },
   status: { color: Colors.white, fontSize: 12, fontWeight: '700', flexShrink: 1 },
   connection: { color: '#BCCBDC', fontSize: 11, flexShrink: 1 },
-  sos: { minWidth: 48, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  sosLabel: { color: '#FFB6AC', fontSize: 12, fontWeight: '800' },
+  sos: { minWidth: 56, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  // White on this red: 4.8:1.
+  sosPill: { minHeight: 30, paddingHorizontal: 12, borderRadius: 15, backgroundColor: Colors.dangerDark, alignItems: 'center', justifyContent: 'center' },
+  sosPillDisabled: { opacity: 0.5 },
+  sosLabel: { color: Colors.white, fontSize: 14, lineHeight: 18, fontWeight: '800', letterSpacing: 0.5 },
   scroll: { flexGrow: 0, flexShrink: 1 },
   content: { paddingHorizontal: 16, paddingBottom: 8, gap: 8 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },

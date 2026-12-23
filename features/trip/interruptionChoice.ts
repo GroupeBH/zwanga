@@ -8,6 +8,7 @@ export function getPassengerInterruptionChoice(
   const request =
     booking.tripInterruptionRequest ?? booking.trip?.interruptionRequest;
   if (
+    booking.isGuestRide ||
     !passengerId ||
     booking.passengerId !== passengerId ||
     booking.status !== "accepted" ||
@@ -31,6 +32,7 @@ export function getPassengerInterruptionChoice(
     tripId: booking.tripId,
     bookingId: booking.id,
     requestId: request.id,
+    ...(request.reason === "emergency" && { emergency: true }),
   };
 }
 

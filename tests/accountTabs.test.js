@@ -128,6 +128,7 @@ for (const platform of ["ios", "android"]) {
       '../../hooks/trips/useTripsController': { useTripsController: () => assert.fail('passenger must not mount trip-management queries') },
       '../../features/trips/TripsEditModal': { TripsEditModal: 'Editor' },
       '../../features/trips/TripsHeader': { TripsHeader: 'Header' },
+      '@/features/guest-rides/GuestRideEntry': { GuestRideEntry: 'GuestRides' },
       '@/components/LocationPickerModal': { default: 'Picker', __esModule: true },
       '@/components/TutorialOverlay': { TutorialOverlay: 'Tutorial' },
       '@/components/ui/HistoryPaginationFooter': { HistoryPaginationFooter: 'Pagination' },
@@ -157,6 +158,7 @@ for (const platform of ["ios", "android"]) {
       },
       "@expo/vector-icons": { Ionicons: "Icon" },
       "@/components/OngoingTripBanner": { OngoingTripBanner: "RideBanner" },
+      "@/features/guest-rides/GuestRideEntry": { GuestRideEntry: "GuestRides" },
       "@/store/hooks": { useAppSelector: (selector) => selector(state) },
       "@/store/selectors": { selectUnreadMessagesCount: () => 4 },
     })("app/(tabs)/_layout.tsx");

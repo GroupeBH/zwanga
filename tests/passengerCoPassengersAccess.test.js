@@ -136,18 +136,20 @@ test('sheet bounds scrolling on a short display and retains scalable names and c
   m.harness.unmount();
 });
 
-test('as a tile of the ride panel the access keeps its name, guards and on-demand loading', () => {
-  const m = setup();
-  const access = props => nodes(m.render({ tile: true, ...props })).find(n => n.props.accessibilityLabel === 'Autres passagers');
-  const flat = style => Object.assign({}, ...[style].flat(Infinity).filter(Boolean));
-  assert.equal(words(access()).trim(), 'Autres passagers', 'the tile says what it opens in full');
-  assert.equal(flat(access().props.style).width, '48%'); assert.equal(flat(access().props.style).flexBasis, 'auto');
-  assert.equal(flat(access().props.style).flexGrow, 0); assert.ok(flat(access().props.style).minHeight >= 48);
+test('opened from the ride details, the list has no button of its own, reads on demand and reports every close to the panel', () => {
+  const m = setup(); const changes = [];
+  const render = props => m.render({ open: false, onOpenChange: value => changes.push(value), ...props });
+  const modal = props => nodes(render(props)).find(n => n.type === 'RideModal');
+  assert.equal(nodes(render()).some(n => n.type === 'Button'), false, 'the panel shows its own action instead');
+  assert.equal(modal().props.visible, false);
   assert.equal(m.calls.at(-1).options.skip, true, 'nothing is read before the passenger asks');
-  assert.equal(access({ blocked: true }).props.disabled, true);
-  assert.equal(access({ active: false }).props.disabled, true);
-  access().props.onPress();
-  assert.equal(nodes(m.render({ tile: true })).find(n => n.type === 'RideModal').props.visible, true);
-  assert.equal(nodes(m.render({ tile: true, blocked: true })).find(n => n.type === 'RideModal').props.visible, false, 'another sheet closes the list');
+  const tree = render({ open: true });
+  assert.equal(modal({ open: true }).props.visible, true); assert.equal(m.calls.at(-1).options.skip, false);
+  assert.match(words(tree), /Autres passagers.*Camille/);
+  modal({ open: true }).props.onRequestClose(); assert.deepEqual(changes, [false], 'back or the backdrop closes it in the panel too');
+  nodes(render({ open: true })).find(n => n.props.accessibilityLabel === 'Voir le profil de Camille').props.onPress();
+  assert.deepEqual(changes, [false, false], 'opening a profile closes it');
+  assert.equal(modal({ open: true, blocked: true }).props.visible, false, 'another sheet hides it at once');
+  assert.equal(changes.at(-1), false); assert.equal(changes.length, 3, 'and tells the panel, so it does not reopen by itself');
   m.harness.unmount();
 });

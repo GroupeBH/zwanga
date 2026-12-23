@@ -22,10 +22,12 @@ function fixture(t) {
     '@/components/ui/DialogProvider': { useDialog: () => ({ showDialog, hideDialog }) },
     '@/components/profile/ProfilePhotoCameraCapture': { ProfilePhotoCameraCapture: 'EmbeddedCamera' },
     'expo-image-picker': {
+      getPendingResultAsync: async () => null,
       requestMediaLibraryPermissionsAsync: async () => { io.permissions++; return { granted: io.permission }; },
       launchImageLibraryAsync: async options => { io.gallery++; assert.equal(options.allowsEditing, false); return { canceled: false, assets: [{ uri: 'file:///gallery.jpg' }] }; },
       launchCameraAsync: () => { throw Error('External camera must not launch'); },
     },
+    '@react-native-async-storage/async-storage': { setItem: async () => {}, removeItem: async () => {} },
     '@/utils/profilePhoto': { prepareProfilePhoto: async uri => { io.prepared.push(uri); if (io.hold) await io.hold.promise; return 'file:///prepared.jpg'; } },
   });
   const { useProfilePhotoSelection } = load('hooks/profile/useProfilePhotoSelection.ts');

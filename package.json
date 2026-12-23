@@ -1,7 +1,7 @@
 {
   "name": "zwanga-app",
   "main": "index.ts",
-  "version": "1.0.20",
+  "version": "1.0.21",
   "engines": {
     "node": ">=24.22.1 <25"
   },
@@ -24,6 +24,7 @@
     "check:source-size": "node ./scripts/check-source-size.cjs",
     "check:release": "node ./scripts/check-release.cjs",
     "check:integration": "node ./scripts/check-integration.cjs",
+    "check:postgres:rides": "node ./scripts/check-ride-postgres.cjs",
     "check:release:full": "npm run check:release && npm run check:integration",
     "check:security": "npm audit --include=dev --audit-level=high",
     "test:referrals": "node --test ./tests/referralAttributionPolicy.test.js ./tests/referralPersistence.test.js ./tests/referralQr.test.js ./tests/referralQrShare.test.js ./tests/referralQrModal.test.js",
@@ -51,7 +52,7 @@
     "test:interruption": "node --test ./tests/interruptionChoice.test.js",
     "reset-project": "node ./scripts/reset-project.js",
     "android": "expo run:android",
-    "ios": "node ./scripts/validate-ios-toolchain.cjs && expo run:ios",
+    "ios": "node ./scripts/prepare-ios-native.cjs && expo run:ios --no-install",
     "web": "expo start --web",
     "lint": "expo lint",
     "version": "eas version"

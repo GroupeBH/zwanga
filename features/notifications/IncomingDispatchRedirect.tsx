@@ -10,6 +10,7 @@ import { inviteAcceptedRequestContact } from '@/store/slices/rideEntrySlice';
 import { dismissDriverInvitation } from '@/services/driverNotifications';
 import { getTripRequestDetailHref } from '@/utils/requestNavigation';
 import { isInvitationId } from './driverInvitation';
+import { requestReadIssue } from '@/features/trip-request/requestReadIssue';
 
 /** Resolve an old offer link, never accept it without the request's vehicle picker. */
 export function IncomingDispatchRedirect() {
@@ -47,17 +48,17 @@ export function IncomingDispatchRedirect() {
   }, [authorized, dispatch, enabled, offer, query.isError, query.isFetching, query.isLoading, router, scope, userId, validId]);
 
   const loading = enabled && (query.isFetching || query.isLoading || authorized) && !query.isError;
-  const unavailable = query.isError && query.error && 'status' in query.error &&
-    [403, 404, 410].includes(Number(query.error.status));
+  const issue = enabled && query.isError ? requestReadIssue(query.error) : undefined;
+  const canRetry = enabled && query.isError && issue?.retry !== false;
   return <SafeAreaView style={styles.screen}>
     <View style={styles.content}>
       {loading && <ActivityIndicator color={Colors.primary} />}
       <Text accessibilityLiveRegion="polite" style={styles.message}>
-        {loading ? 'Ouverture de la commande…' : query.isError && !unavailable
+        {loading ? 'Ouverture de la commande…' : issue?.message ?? (canRetry
           ? 'Impossible de charger la commande. Vérifiez votre connexion.'
-          : 'Cette commande n’est pas disponible pour votre compte.'}
+          : 'Cette commande n’est pas disponible pour votre compte.')}
       </Text>
-      {!loading && query.isError && !unavailable && enabled && <TouchableOpacity accessibilityRole="button" style={styles.button}
+      {!loading && canRetry && <TouchableOpacity accessibilityRole="button" style={styles.button}
         onPress={() => { void query.refetch().catch(() => {}); }}><Text style={styles.buttonText}>Réessayer</Text></TouchableOpacity>}
       <TouchableOpacity accessibilityRole="button" style={styles.button} onPress={() => {
         redirected.current = scope; // A late read must not undo this explicit exit.

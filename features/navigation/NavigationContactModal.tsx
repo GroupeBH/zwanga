@@ -72,17 +72,18 @@ export function ContactModalContent({ contacts, role, onClose, allowPhoneCall = 
           {!loading && !loadError && contacts.length === 0 && <Text style={styles.hint}>Aucun contact disponible pour ce trajet.</Text>}
           {contacts.map(person => <View key={person.id} style={[styles.person, singleCompact && styles.compactPerson]}>
             <Text style={styles.name}>{person.name}</Text>
-            {singleCompact && summary ? summary : <Text style={styles.hint}>{person.detail}</Text>}
+            {singleCompact && summary && !person.forGuest ? summary : <Text style={styles.hint}>{person.detail}</Text>}
+            {singleCompact && person.forGuest && summary}
             <TouchableOpacity onPress={() => void contact(person, 'message')}
               disabled={busy !== null || !messaging.canMessage || person.id === messaging.userId}
-              accessibilityRole="button" accessibilityLabel={`Envoyer un message dans Zwanga à ${person.name}`}
+              accessibilityRole="button" accessibilityLabel={person.forGuest ? "Écrire au demandeur dans Zwanga" : `Envoyer un message dans Zwanga à ${person.name}`}
               accessibilityState={{ disabled: busy !== null || !messaging.canMessage || person.id === messaging.userId,
                 busy: busy === `${person.id}:message` }}
               style={[styles.message, (busy !== null || !messaging.canMessage || person.id === messaging.userId) && styles.disabled]}>
               {busy === `${person.id}:message` ? <ActivityIndicator color={Colors.white} /> :
                 <Ionicons name="chatbubble-ellipses-outline" size={22} color={Colors.white} />}
               <View style={styles.copy}>
-                <Text style={styles.messageLabel}>{busy === `${person.id}:message` ? 'Ouverture…' : compact ? 'Message' : 'Message dans Zwanga'}</Text>
+                <Text style={styles.messageLabel}>{busy === `${person.id}:message` ? 'Ouverture…' : person.forGuest ? 'Écrire au demandeur' : compact ? 'Message' : 'Message dans Zwanga'}</Text>
                 {!compact && <Text style={styles.messageHint}>Échangez sans quitter l’application</Text>}
               </View>
               <Ionicons name="chevron-forward" size={18} color={Colors.white} />

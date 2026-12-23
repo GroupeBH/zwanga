@@ -10,6 +10,7 @@ import { NearbyDriverLocationPermission } from '@/components/profile/NearbyDrive
 import { displayReadOptions, useDisplayReadsEnabled } from '@/hooks/useDisplayReads';
 import { openDriverAlertSettings } from '@/services/driverAlertChannel';
 import { DriverFullScreenPreference } from '@/components/profile/DriverFullScreenPreference';
+import { DriverAvailabilitySwitch } from '@/components/home/DriverAvailabilitySwitch';
 
 export default function DriverAvailabilityScreen() {
   const router = useRouter();
@@ -35,8 +36,9 @@ export default function DriverAvailabilityScreen() {
       <Text maxFontSizeMultiplier={1.3} style={styles.title}>Localisation et alertes</Text>
     </View>
     <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-      <Text style={styles.intro}>Votre position sert à vous proposer les commandes proches.</Text>
-      <View style={styles.summary}>
+      <Text style={styles.intro}>En ligne, vous recevez les demandes proches et votre véhicule apparaît sur la carte des passagers à proximité.</Text>
+      {data?.enabled && typeof data.driverOnline === 'boolean' ?
+        <DriverAvailabilitySwitch data={data} active={active} /> : <View style={styles.summary}>
         <Ionicons name="location-outline" size={24} color={ALERT_SETTINGS_INK} accessible={false} />
         <View style={styles.summaryCopy}>
           <Text style={styles.summaryTitle}>Réception des commandes</Text>
@@ -48,13 +50,13 @@ export default function DriverAvailabilityScreen() {
             : 'Automatique selon votre position et votre véhicule.'}</Text>
         </View>
         {isLoading && enabled ? <ActivityIndicator color={ALERT_SETTINGS_INK} /> : null}
-      </View>
+      </View>}
       {isError && <TouchableOpacity accessibilityRole="button" disabled={retryDisabled}
         accessibilityState={{ disabled: retryDisabled, busy: isFetching }} style={styles.retry}
         onPress={() => { if (!retryDisabled) void refetch(); }}>
         <Text style={styles.link}>{isFetching ? 'Vérification…' : 'Réessayer'}</Text>
       </TouchableOpacity>}
-      <View style={styles.section}><NearbyDriverLocationPermission available={available} /></View>
+      <View style={styles.section}><NearbyDriverLocationPermission available={available} driverOnline={data?.driverOnline} /></View>
       <View style={styles.section}>
         <TouchableOpacity accessibilityRole="button" style={styles.settingsRow} disabled={!active}
           onPress={() => router.push('/driver-demand-zones')} accessibilityLabel="Voir les zones de forte demande">
@@ -85,7 +87,7 @@ export default function DriverAvailabilityScreen() {
         <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={ALERT_SETTINGS_INK} />
       </TouchableOpacity>
       {expanded && <View style={styles.details}>
-        <Text style={styles.copy}>Les alertes se préparent dès la connexion, après votre autorisation de notifications. Aucune disponibilité à activer : les commandes sont proposées selon votre position et votre véhicule.</Text>
+        <Text style={styles.copy}>Autorisez les notifications pour entendre les demandes. Hors ligne, les nouvelles demandes sont suspendues. Le trajet en cours continue.</Text>
         <Text style={styles.copy}>{data?.alertLocationMaxAgeSeconds
           ? `Votre dernière position reste disponible pour la recherche. Pour recevoir les nouvelles alertes, elle doit dater de moins de ${Math.round(data.alertLocationMaxAgeSeconds / 3600)} heures. Autorisez la localisation et ouvrez l’app pour l’actualiser.`
           : data?.locationPolicy === 'last_known' && data.positionExpires === false

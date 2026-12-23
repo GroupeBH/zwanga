@@ -51,7 +51,7 @@ export function useContactMessaging(contacts: NavigationContact[], onClose: () =
       if (!current()) return;
       if (!conversation.id) throw new Error('Missing conversation');
       onClose();
-      router.push({ pathname: '/chat/[id]', params: { id: conversation.id, title: person.name } });
+      router.push({ pathname: '/chat/[id]', params: { id: conversation.id, title: person.forGuest ? 'Demandeur' : person.name } });
       navigated = true;
       return true;
     } catch {

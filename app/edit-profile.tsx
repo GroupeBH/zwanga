@@ -41,7 +41,6 @@ export default function EditProfileScreen() {
 
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
-  const [phone, setPhone] = useState('');
   const [gender, setGender] = useState<UserGender | null>(null);
   const [driverCategory, setDriverCategory] = useState<DriverCategory | null>(null);
   const [feedback, setFeedback] = useState<{ visible: boolean; success: boolean; message: string }>({
@@ -61,7 +60,6 @@ export default function EditProfileScreen() {
     // A photo refetch must not erase personal fields currently being edited.
     setFirstName(current => sameAccount && current !== (previous?.firstName ?? '') ? current : user.firstName ?? '');
     setLastName(current => sameAccount && current !== (previous?.lastName ?? '') ? current : user.lastName ?? '');
-    setPhone(current => sameAccount && current !== (previous?.phone ?? '') ? current : user.phone ?? '');
     setGender(current => sameAccount && current !== (previous?.gender ?? null) ? current : user.gender ?? null);
     setDriverCategory(current => sameAccount && current !== (previous?.driverCategory ?? null) ? current : user.driverCategory ?? null);
     previousProfile.current = user;
@@ -94,7 +92,6 @@ export default function EditProfileScreen() {
         formData.append('firstName', legalFirstName);
         formData.append('lastName', legalLastName);
       }
-      formData.append('phone', phone.trim());
       if (gender) formData.append('gender', gender);
       if (hasDriverProfile && driverCategory) formData.append('driverCategory', driverCategory);
       // Editing personal information never requests or changes a driver role.
@@ -208,10 +205,14 @@ export default function EditProfileScreen() {
               style={styles.input}
               placeholder="Téléphone"
               placeholderTextColor={Colors.gray[400]}
-              keyboardType="phone-pad"
-              value={phone}
-              onChangeText={setPhone}
+              accessibilityLabel="Numéro de téléphone"
+              value={user?.phone ?? ''}
+              editable={false}
             />
+            <TouchableOpacity accessibilityRole="link" style={{ minHeight: 48, justifyContent: 'center' }}
+              onPress={() => router.push('/support')}>
+              <Text style={styles.legalIdentityNoticeText}>Contacter le support pour changer de numéro</Text>
+            </TouchableOpacity>
           </View>
           <GenderSelector value={gender} onChange={setGender} />
         </Animated.View>

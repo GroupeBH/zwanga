@@ -171,7 +171,7 @@ export function ensureNearbyDriverLocation(userId: string, allowed: () => boolea
           options?.deferredUpdatesInterval !== NEARBY_DRIVER_INTERVAL_MS ||
           (Platform.OS === 'ios' && options?.distanceInterval !== discoveryDistance) ||
           (Platform.OS === 'android' && options?.foregroundService?.killServiceOnDestroy !== false) ||
-          needsNearbyDriverNativeRecovery(userId)) {
+          needsNearbyDriverNativeRecovery(userId, Date.now(), Platform.OS === 'ios' && discoveryDistance > 0)) {
         if (!current() || AppState.currentState !== 'active') return false;
         await stopNative(); running = false;
       }
@@ -182,7 +182,7 @@ export function ensureNearbyDriverLocation(userId: string, allowed: () => boolea
         accuracy: Location.Accuracy.Balanced,
         timeInterval: NEARBY_DRIVER_INTERVAL_MS,
         deferredUpdatesInterval: NEARBY_DRIVER_INTERVAL_MS,
-        // Foreground presence keeps a fresh stationary fix every three minutes.
+        // The foreground coordinator also covers stationary drivers.
         // Do not use an iOS background auto-pause: availability must recover on movement.
         distanceInterval: discoveryDistance,
         pausesUpdatesAutomatically: false,
@@ -209,7 +209,7 @@ export async function handleNearbyDriverLocations(locations: Location.LocationOb
     if (location?.coords && isUsableNearbyDriverPosition(location) &&
       (!latest || location.timestamp > latest.timestamp)) latest = location;
   }
-  if (!latest || !isUsableNearbyDriverPosition(latest)) return;
+  if (!latest || Date.now() - latest.timestamp > 30_000 || latest.coords.accuracy == null || latest.coords.accuracy > 100) return;
   const version = getTokenSessionVersion(), generation = revision;
   const now = Date.now();
   if (Platform.OS === 'ios' && lastProcessed?.revision === generation && lastProcessed.version === version &&

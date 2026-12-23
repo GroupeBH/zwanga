@@ -56,6 +56,24 @@ test('multiple compatible vehicles require an explicit choice, with multi-type r
   assert.equal(d.vehicle.id, 'moto'); await d.accept(); assert.equal(f.state.accepts[0].payload.vehicleId, 'moto');
 });
 
+test('a revised invitation reopens the modal, while stale details and previous taps cannot accept it', async t => {
+  const f = fixture(t);
+  const previous = f.render();
+  previous.close();
+  assert.equal(f.render().visible, false);
+  f.state.detail.currentData = { ...f.props.request, updatedAt: later(-30000) };
+  f.props.request = { ...f.props.request, updatedAt: later(-1000), renewedInvitation: { id: 'renewed', expiresAt: later(30000) } };
+  assert.equal(f.render().visible, true);
+  assert.equal(f.render().canAccept, false);
+  f.state.detail.currentData = { ...f.state.detail.currentData, updatedAt: f.props.request.updatedAt };
+  const current = f.render();
+  assert.equal(current.canAccept, true);
+  await previous.accept();
+  assert.equal(f.state.accepts.length, 0);
+  current.close();
+  assert.equal(f.render().visible, false);
+});
+
 test('ignore closes locally without refusing, accepting, stopping audio or navigating, including refetches', t => {
   const f = fixture(t); f.render().close();
   f.props.request = { ...f.props.request }; f.state.detail.currentData = f.props.request;
@@ -78,6 +96,43 @@ test('success uses the existing endpoint once, waits for overlay closure, and le
   assert.equal(f.state.accepts[0].payload.requiresPassengerKyc, false);
   assert.ok(Date.parse(f.state.accepts[0].payload.departureDate) >= Date.parse(d.order.departureDateMin));
   assert.equal(f.state.acknowledgements.length, 0, 'no second audio lifecycle from Home');
+});
+
+for (const action of ['edit', 'manage']) test(`Home opens ${action} for the conflicting trip after dismissal, then requires a fresh decision`, async t => {
+  const f = fixture(t), released = [];
+  const id = '00000000-0000-4000-8000-000000000001', tripId = '00000000-0000-4000-8000-000000000002';
+  const order = f.state.detail.currentData;
+  order.id = id;
+  f.props.onOpenRequestDetail = (request, target) => released.push({ request, target });
+  order.driverScheduleConflict = { id: tripId, kind: 'trip', status: 'upcoming', driverId: 'driver',
+    departureDate: later(300000), departure: 'Gombe', arrival: 'Lemba' };
+  const decision = f.render();
+  assert.equal(decision.canAccept, false);
+  assert.equal(decision.conflict.route, 'Gombe → Lemba');
+  await decision.accept();
+  decision.openConflict(action); decision.openConflict(action);
+  assert.deepEqual(released, []);
+  const hidden = f.render();
+  hidden.onDismiss(); hidden.onDismiss();
+  assert.equal(released.length, 1);
+  assert.equal(released[0].target.pathname, '/trip/manage/[id]');
+  assert.equal(released[0].target.params.id, tripId);
+  assert.equal(released[0].target.params.replyToRequestId, id);
+  assert.equal(released[0].target.params.openEdit, action === 'edit' ? '1' : undefined);
+  assert.deepEqual(f.state.accepts, []);
+});
+
+test('Home ignores an obsolete schedule action after a new server snapshot', t => {
+  const f = fixture(t);
+  const order = f.state.detail.currentData;
+  order.id = '00000000-0000-4000-8000-000000000001';
+  order.driverScheduleConflict = { id: '00000000-0000-4000-8000-000000000002', kind: 'trip', status: 'upcoming',
+    driverId: 'driver', departureDate: later(300000) };
+  const prior = f.render();
+  delete order.driverScheduleConflict;
+  assert.equal(f.render().canAccept, true);
+  prior.openConflict('edit'); f.render().onDismiss();
+  assert.deepEqual(f.state.routes, []);
 });
 
 test('failed acceptance is not acknowledged or hidden, and can be retried', async t => {

@@ -14,6 +14,7 @@ import type { useHomeSheet } from '@/hooks/home/useHomeSheet';
 import type { HomeMapMarker } from '@/features/home/homeMapMarkers';
 import type { useHomeRequestPickup } from '@/hooks/home/useHomeRequestPickup';
 import { acceptedCoursePoints, type HomeAcceptedDriverCourse } from '@/features/home/homeAcceptedDriverCourse';
+import { HomeUserLocationOverlay } from './HomeUserLocationOverlay';
 
 const positionImage = require('@/assets/images/map-markers/home-position-dot.png');
 
@@ -21,7 +22,7 @@ type Props =
   Pick<ReturnType<typeof useHomeMapNavigation>, 'shouldRenderHomeMap'>
   & Pick<ReturnType<typeof useHomeMap>, 'mapRef' | 'mapRegion'>
   & Pick<ReturnType<typeof useHomeSheet>, 'mapBottomOffset'>
-  & Pick<ReturnType<typeof useHomeUserLocation>, 'userLocationMarker' | 'userLocationMarkerRef' | 'showUserLocationCallout'>
+  & Pick<ReturnType<typeof useHomeUserLocation>, 'userLocationMarker' | 'userLocationMarkerRef' | 'showUserLocationCallout' | 'hideUserLocationCallout'>
   & Pick<ReturnType<typeof useHomeLocation>, 'liveUserCoordinate'>
   & { homeMapPadding?: typeof HOME_MAP_PADDING; showLocationLegend?: boolean;
     markers?: HomeMapMarker[]; markerSummary?: string | null; onMarkerPress?: (marker: HomeMapMarker) => void;
@@ -31,10 +32,11 @@ type Props =
 const NO_MARKERS: HomeMapMarker[] = [];
 
 // The user's location plus public departure points already listed on Home.
-// Native markers only. Private pickup positions come from the participant-only endpoint.
+// Static native markers, with a custom information bubble for the own location.
+// Private pickup positions come from the participant-only endpoint.
 export const HomeMap = React.memo(function HomeMap({
   shouldRenderHomeMap, mapRef, mapRegion, mapBottomOffset,
-  userLocationMarker, liveUserCoordinate, userLocationMarkerRef, showUserLocationCallout,
+  userLocationMarker, liveUserCoordinate, userLocationMarkerRef, showUserLocationCallout, hideUserLocationCallout,
   homeMapPadding = HOME_MAP_PADDING,
   showLocationLegend = true,
   markers = NO_MARKERS, markerSummary = null, onMarkerPress, onReady, pickupModel, acceptedDriverCourse,
@@ -49,6 +51,8 @@ export const HomeMap = React.memo(function HomeMap({
           initialRegion={mapRegion} customMapStyle={IS_ANDROID ? HOME_MAP_STYLE : undefined}
           mapType={IS_ANDROID ? 'standard' : 'mutedStandard'} mapPadding={homeMapPadding}
           onMapReady={() => { mapRef.current?.animateToRegion(mapRegion, 0); onReady?.(); }}
+          onPress={hideUserLocationCallout} onPanDrag={hideUserLocationCallout}
+          onRegionChangeStart={() => userLocationMarkerRef?.current?.hideCallout()}
           showsCompass={false} showsTraffic={false} showsBuildings={false} showsIndoors={false}
           showsPointsOfInterest={false} showsUserLocation={false} showsMyLocationButton={false}
           moveOnMarkerPress={false} toolbarEnabled={false}>
@@ -59,10 +63,10 @@ export const HomeMap = React.memo(function HomeMap({
               onCalloutPress={onMarkerPress ? () => onMarkerPress(marker) : undefined} />
           ))}
           {coordinate && (
-            <Marker ref={userLocationMarkerRef} identifier="home-user-location" coordinate={coordinate}
+            <Marker identifier="home-user-location" coordinate={coordinate}
               image={positionImage}
-              anchor={USER_LOCATION_MARKER_ANCHOR} title="Ma position"
-              description={userLocationMarker?.address} onPress={showUserLocationCallout}
+              anchor={USER_LOCATION_MARKER_ANCHOR} accessibilityLabel={`Ma position. ${userLocationMarker?.address || ''}`}
+              onPress={showUserLocationCallout} stopPropagation
               tracksViewChanges={false} zIndex={10} />
           )}
           {pickupModel?.pickupPosition && <RoutePointMarker kind="departure" identifier="home-request-pickup-point" coordinate={pickupModel.pickupPosition}
@@ -76,6 +80,8 @@ export const HomeMap = React.memo(function HomeMap({
             title="Arrivée du passager" />}
         </MapView>
       )}
+      {shouldRenderHomeMap && coordinate && <HomeUserLocationOverlay mapRef={mapRef}
+        handleRef={userLocationMarkerRef} coordinate={coordinate} address={userLocationMarker?.address} />}
       {shouldRenderHomeMap && showLocationLegend && <View style={styles.locationLegend} pointerEvents="none">
         <View style={[styles.locationLegendDot, !coordinate && styles.locationLegendPendingDot]} />
         <Text style={styles.locationLegendText}>{coordinate ? 'Votre position' : 'Votre position en attente'}</Text>

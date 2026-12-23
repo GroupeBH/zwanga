@@ -15,6 +15,15 @@ const offer = { id: id(3), driverId: id(4), status: 'pending', pricePerSeat: 270
 const request = { id: id(1), passengerId: id(2), numberOfSeats: 2, status: 'offers_received', departureDateMax: iso(3600000),
   responseWindow: { phase: 'passenger', serverNow: iso(0), expiresAt: iso(110000) }, offers: [offer] };
 
+test('only a first negotiable driver offer announces the passenger counter option', () => {
+  const notice = stage => passengerResponseNotice({ kind: 'response', key: 'test', data: {
+    type: 'driver_offer', negotiationStage: stage, pricePerSeat: 1500, numberOfSeats: 2,
+  } });
+  assert.match(notice('driver_initial').message, /3.000 FC.*négocier/);
+  assert.doesNotMatch(notice('driver_final').message, /négocier/);
+  assert.doesNotMatch(notice(undefined).message, /négocier/);
+});
+
 test('bargaining exposes exactly the next decisions; legacy offers remain accept/reject only', () => {
   const actions = (stage, actor) => negotiationActions({ ...offer, negotiationStage: stage }, actor);
   assert.deepEqual(actions('driver_initial', 'passenger'), { counter: true, final: false, accept: true });
@@ -87,7 +96,7 @@ for (const interrupted of ['network', 'account', 'unmount']) test(`price respons
   })('features/request-detail/NegotiationPriceInput.tsx');
   const render = () => hooks.render(() => NegotiationPriceInput({ request, offer: { ...offer, negotiationStage: 'driver_initial' }, actor: 'passenger', disabled: false,
     refresh() { refreshes++; }, onBusyChange() {} }));
-  press(render(), 'Proposer mon prix').props.onPress();
+  press(render(), 'Négocier le prix').props.onPress();
   nodes(render()).find(n => n.type === 'TextInput').props.onChangeText('5600');
   press(render(), 'Envoyer mon prix').props.onPress();
   if (interrupted === 'account') version++;
@@ -153,8 +162,14 @@ for (const actor of ['passenger', 'driver']) test(`${actor} sends one immutable 
   const { NegotiationPriceInput } = local('features/request-detail/NegotiationPriceInput.tsx');
   const props = { request, offer: { ...offer, negotiationStage: actor === 'driver' ? 'passenger_counter' : 'driver_initial' }, actor, disabled: false, refresh() {}, onBusyChange: value => busy.push(value) };
   const render = () => hooks.render(() => NegotiationPriceInput(props));
-  press(render(), actor === 'driver' ? 'Proposer mon prix ferme' : 'Proposer mon prix').props.onPress();
-  nodes(render()).find(n => n.type === 'TextInput').props.onChangeText('5600');
+  press(render(), actor === 'driver' ? 'Proposer mon prix ferme' : 'Négocier le prix').props.onPress();
+  const input = nodes(render()).find(n => n.type === 'TextInput');
+  assert.equal(input.props.autoFocus, true);
+  assert.equal(press(render(), 'Accepter le prix du passager'), undefined);
+  input.props.onChangeText('5400');
+  const same = press(render(), actor === 'driver' ? 'Envoyer mon prix ferme' : 'Envoyer mon prix');
+  assert.equal(same.props.disabled, true); same.props.onPress(); assert.deepEqual(calls, []);
+  input.props.onChangeText('5600');
   const send = press(render(), actor === 'driver' ? 'Envoyer mon prix ferme' : 'Envoyer mon prix');
   send.props.onPress(); send.props.onPress();
   assert.deepEqual(calls, [{ requestId: id(1), offerId: id(3), pricePerSeat: 2800, stage: actor === 'driver' ? 'driver_final' : 'passenger_counter' }]);

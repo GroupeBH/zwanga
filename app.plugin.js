@@ -78,6 +78,7 @@ module.exports = (config) => {
   config = withAndroidLocationPermissions(config);
   config = require('./plugins/withUnusedExpoAudioServicesRemoved')(config);
   config = withAndroidLargeScreenCompatibility(config);
+  config = require('./plugins/withAndroidDevLauncherResize')(config);
   config = withModernEdgeToEdgeGradleProperties(config);
   config = withIOSUserScriptSandboxingDisabled(config);
   config = require('./plugins/withIosCrashlytics')(config);

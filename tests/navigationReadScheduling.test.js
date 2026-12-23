@@ -46,7 +46,7 @@ function navigation(t, role) {
   const bookingApi = { useGetTripBookingsQuery: query('bookings'), useGetBookingByIdQuery: query('booking') };
   for (const name of ['useAcceptBookingMutation', 'useCancelBookingMutation', 'useConfirmPassengerTripInterruptionMutation',
     'useRejectPassengerTripInterruptionMutation', 'useRejectBookingMutation', 'useRequestPassengerTripInterruptionMutation',
-    'useUpdatePassengerLocationMutation']) bookingApi[name] = mutation;
+    'useUpdatePassengerLocationMutation', 'useCancelPassengerTripInterruptionMutation']) bookingApi[name] = mutation;
   const load = loader({ react: hooks.react,
     '@/components/ui/DialogProvider': { useDialog: () => ({ showDialog() {} }) },
     '@/hooks/useAppIsActive': { useAppIsActive: () => state.active },
@@ -65,6 +65,7 @@ function navigation(t, role) {
     '@/store/api/trackingApi': { useCreateTripShareLinkMutation: mutation },
     '@/store/api/driverSettlementsApi': { useLazyGetDriverTripRevenueSummaryQuery: mutation },
     '@/store/api/booking/passengerInterruptionResponseCache': { applyPassengerInterruptionResponse() {} },
+    '@/store/api/booking/passengerInterruptionCancellationCache': { applyPassengerInterruptionCancellation() {} },
     '@/store/api/booking/driverDecisionCache': { applyDriverBookingDecision() {} },
     '@/store/api/trip/interruptionResponseCache': { applyDriverInterruptionResponse() {} },
     './useDriverLocationFallback': { useDriverLocationFallback: () => undefined },

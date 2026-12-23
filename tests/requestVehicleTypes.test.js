@@ -61,7 +61,7 @@ test('route selector uses checkboxes, preserves the last choice and excludes ins
   const checkIcons = () => buttons().map(button => nodes(button).find(n =>
     n.type === 'Icon' && ['checkbox', 'square-outline'].includes(n.props.name)).props.name);
   assert.equal(buttons().length, 3);
-  assert.ok(nodes(RequestRouteStep(props)).some(n => n.type === 'Text' && n.props.children === 'Cochez un ou plusieurs types.'));
+  assert.ok(nodes(RequestRouteStep(props)).some(n => n.type === 'Text' && n.props.children === 'Choix multiple'));
   assert.deepEqual(checkIcons(), ['checkbox', 'square-outline', 'square-outline']);
   assert.match(buttons()[0].props.accessibilityHint, /au moins un type/);
   buttons()[1].props.onPress();

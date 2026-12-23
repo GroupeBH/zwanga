@@ -1,7 +1,9 @@
 import * as Location from 'expo-location';
+import { isUsableLocationFix } from './locationFix';
 
 export const CURRENT_POSITION_TIMEOUT_MS = 10_000;
 export const CACHED_POSITION_TIMEOUT_MS = 2_000;
+export const BALANCED_POSITION_TIMEOUT_MS = 3_000;
 type PositionRead = {
   listeners: Set<(value: Location.LocationObject | null) => void>;
   settled: boolean;
@@ -9,7 +11,11 @@ type PositionRead = {
   onIdle?: () => void;
 };
 const pendingReads = new Map<string, PositionRead>();
-const startingWatches = new Set<number>();
+// One orphaned native promise may outlive its cancelled/timed-out caller.
+// Allow one recovery registration on a NEW read, never an automatic retry loop.
+const startingWatches = new Map<string, number>();
+const MAX_REGISTERING_PER_KEY = 2;
+const freshKey = (accuracy: Location.Accuracy, requiredAccuracy: number) => `fresh:${accuracy}:${requiredAccuracy}`;
 
 // Cached reads have no cancellation handle: share them until the native call settles.
 function sharedRead(key: string, read: () => Promise<Location.LocationObject | null>) {
@@ -29,13 +35,12 @@ function sharedRead(key: string, read: () => Promise<Location.LocationObject | n
 }
 
 /** A short-lived, shared watch can be stopped even when GPS never produces a fix. */
-function sharedFreshRead(accuracy: Location.Accuracy): PositionRead {
-  const key = `fresh:${accuracy}`;
+function sharedFreshRead(accuracy: Location.Accuracy, requiredAccuracy: number): PositionRead {
+  const key = freshKey(accuracy, requiredAccuracy);
   const current = pendingReads.get(key);
   if (current) return current;
-  // If registration itself hangs in the native bridge, do not accumulate watchers.
-  // A late subscription is removed below; the next attempt can then register again.
-  if (startingWatches.has(accuracy)) return { listeners: new Set(), settled: true, value: null };
+  const starting = startingWatches.get(key) ?? 0;
+  if (starting >= MAX_REGISTERING_PER_KEY) return { listeners: new Set(), settled: true, value: null };
   const request: PositionRead = { listeners: new Set(), settled: false, value: null };
   let subscription: Location.LocationSubscription | undefined;
   const remove = (watch: Location.LocationSubscription | undefined) => {
@@ -52,20 +57,21 @@ function sharedFreshRead(accuracy: Location.Accuracy): PositionRead {
   };
   request.onIdle = () => finish(null);
   pendingReads.set(key, request);
-  startingWatches.add(accuracy);
+  startingWatches.set(key, starting + 1);
   void Promise.resolve().then(async () => {
     if (request.settled) return;
     subscription = await Location.watchPositionAsync({
       accuracy, timeInterval: 1000, distanceInterval: 0, mayShowUserSettingsDialog: false,
     }, location => {
-      if (!location?.coords) return;
-      const { latitude, longitude } = location.coords;
-      if (Number.isFinite(latitude) && Math.abs(latitude) <= 90 &&
-          Number.isFinite(longitude) && Math.abs(longitude) <= 180) finish(location);
+      if (isUsableLocationFix(location, 60_000, requiredAccuracy)) finish(location);
     }, () => finish(null));
     // The callback/timeout can run BEFORE the native subscription promise resolves.
     if (request.settled) remove(subscription);
-  }).catch(() => finish(null)).finally(() => { startingWatches.delete(accuracy); });
+  }).catch(() => finish(null)).finally(() => {
+    const remaining = (startingWatches.get(key) ?? 1) - 1;
+    if (remaining) startingWatches.set(key, remaining);
+    else startingWatches.delete(key);
+  });
   return request;
 }
 
@@ -95,17 +101,29 @@ function boundedRead(request: PositionRead, ms: number, signal: AbortSignal) {
 }
 
 export async function requestCurrentLocation(nearby: boolean, signal: AbortSignal,
-  options: { maxAge?: number; requiredAccuracy?: number; fallback?: boolean } = {}) {
-  const cached = (maxAge: number, requiredAccuracy: number) => boundedRead(
-    sharedRead(`cached:${maxAge}:${requiredAccuracy}`, () => Location.getLastKnownPositionAsync({ maxAge, requiredAccuracy })),
-    CACHED_POSITION_TIMEOUT_MS, signal,
-  );
+  options: { maxAge?: number; requiredAccuracy?: number; fallback?: boolean; allowHighAccuracyFallback?: boolean } = {}) {
+  const cached = async (maxAge: number, requiredAccuracy: number) => {
+    const location = await boundedRead(
+      sharedRead(`cached:${maxAge}:${requiredAccuracy}`, () => Location.getLastKnownPositionAsync({ maxAge, requiredAccuracy })),
+      CACHED_POSITION_TIMEOUT_MS, signal,
+    );
+    return isUsableLocationFix(location, maxAge, requiredAccuracy) ? location : null;
+  };
   if (signal.aborted) return null;
   const recent = await cached(options.maxAge ?? 2 * 60_000, options.requiredAccuracy ?? (nearby ? 250 : 100));
   if (signal.aborted) return null;
   if (recent) return recent;
+  const requiredAccuracy = options.requiredAccuracy ?? (nearby ? 250 : 100);
   const accuracy = nearby ? Location.Accuracy.Balanced : Location.Accuracy.High;
-  const fresh = await boundedRead(sharedFreshRead(accuracy), CURRENT_POSITION_TIMEOUT_MS, signal);
+  let fresh = await boundedRead(sharedFreshRead(accuracy, requiredAccuracy),
+    nearby ? BALANCED_POSITION_TIMEOUT_MS : CURRENT_POSITION_TIMEOUT_MS, signal);
+  if (signal.aborted) return null;
+  // Some devices/emulators have no network fix. Escalate once, never loop or keep high GPS running.
+  // A hung native registration must settle before another watch can be started for this request.
+  if (!fresh && nearby && options.allowHighAccuracyFallback !== false && !startingWatches.has(freshKey(accuracy, requiredAccuracy))) {
+    fresh = await boundedRead(sharedFreshRead(Location.Accuracy.High, requiredAccuracy),
+      CURRENT_POSITION_TIMEOUT_MS - BALANCED_POSITION_TIMEOUT_MS, signal);
+  }
   if (signal.aborted) return null;
   if (fresh) return fresh;
   if (options.fallback === false) return null;

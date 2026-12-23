@@ -79,8 +79,9 @@ public class RingCheck {
     } finally {server.stop(0);}
   }
 }`.replaceAll('\\\\\\"', '\\"'));
-  const compile = spawnSync('javac', ['-encoding', 'UTF-8', file], { encoding: 'utf8', timeout: 30000 });
-  assert.equal(compile.status, 0, compile.stderr);
-  const run = spawnSync('java', ['-cp', dir, 'RingCheck'], { encoding: 'utf8', timeout: 30000 });
-  assert.equal(run.status, 0, `${run.error?.code ?? ''}\n${run.stdout}\n${run.stderr}`);
+  // Limit JVM startup work on busy test hosts. Keep all HTTP and process deadlines intact.
+  const compile = spawnSync('javac', ['-J-XX:TieredStopAtLevel=1', '-encoding', 'UTF-8', file], { encoding: 'utf8', timeout: 30000 });
+  assert.equal(compile.status, 0, `javac ${compile.error?.code ?? ''}\n${compile.stderr}`);
+  const run = spawnSync('java', ['-XX:TieredStopAtLevel=1', '-cp', dir, 'RingCheck'], { encoding: 'utf8', timeout: 30000 });
+  assert.equal(run.status, 0, `RingCheck ${run.error?.code ?? ''}\n${run.stdout}\n${run.stderr}`);
 });

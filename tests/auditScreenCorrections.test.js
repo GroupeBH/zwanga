@@ -262,10 +262,13 @@ function documentFixture() {
     '@/hooks/useAppIsActive': { useScreenIsActive: () => state.active },
     '@/features/pro-services/ServiceLayout': { ServiceLayout: 'Layout', ServiceButton: 'Button', s: {} },
     './ServiceLayout': { ServiceLayout: 'Layout', ServiceButton: 'Button', s: {} },
-    './ServiceFormFields': { ServiceNeedStep: 'Need', ServiceContactStep: 'Contact' },
+    './ServiceFormFields': { ServiceNeedStep: 'Need', ServiceContactStep: 'Contact', ServiceDetailsStep: 'Details' },
+    './DocumentSelectionStep': { DocumentSelectionStep: 'Documents' },
+    './DocumentVehicleStep': { DocumentVehicleStep: 'Vehicle' },
     './ServiceFormReview': { ServiceFormReview: 'Review' }, './ServiceForm.styles': { f: {} },
     '@/store/api/proServicesApi': {
       useGetProOfferingsQuery: () => ({ data: state.catalogue }), useGetCurrentDocumentCaseQuery: () => state.query,
+      useLazyGetCurrentDocumentCaseQuery: () => [() => ({ unwrap: async () => ({ request: null }) }), {}],
       useCreateProCaseMutation: () => [body => { calls.push(body); return { unwrap: () => flight.promise }; }, {}],
       useUpdateDocumentCaseMutation: () => [noop, {}],
     },
@@ -274,13 +277,16 @@ function documentFixture() {
   const Form = load('features/pro-services/ServiceRequestForm.tsx').ServiceRequestForm;
   const renderParent = () => { currentHooks = parent; return parent.render(Screen); };
   const renderChild = element => { currentHooks = child; return child.render(() => element.type(element.props)); };
-  const controller = () => nodes(renderChild(renderParent())).find(n => ['Need', 'Contact', 'Review'].includes(n.type)).props.controller;
+  const controller = () => nodes(renderChild(renderParent())).find(n => ['Vehicle', 'Need', 'Documents', 'Contact', 'Details', 'Review'].includes(n.type)).props.controller;
   return { state, calls, flight, Form, renderParent, renderChild, controller, close: () => { parent.unmount(); child.unmount(); } };
 }
 test('documents: actual parent and form retain success through pre-response invalidation/refetch', async () => {
   const f = documentFixture(), initial = f.renderParent(); assert.equal(initial.type, f.Form);
-  f.controller().change('documents', ['permis']); f.controller().next(); f.controller().next(); f.controller().toggleConsent();
-  const sending = f.controller().submit(); assert.equal(f.calls.length, 1);
+  f.controller().change('documentVehicleType', 'moto');
+  f.controller().change('documents', ['permis']);
+  for (let i = 0; i < 4; i++) f.controller().next();
+  assert.equal(f.controller().stepId, 'review'); f.controller().toggleConsent();
+  const sending = f.controller().submit(); await new Promise(resolve => setImmediate(resolve)); assert.equal(f.calls.length, 1);
   f.state.query = { isFetching: true, currentData: undefined };
   const refreshing = f.renderParent(); assert.equal(refreshing.type, f.Form); assert.equal(refreshing.key, initial.key);
   f.state.query = { isFetching: false, currentData: { request: { id: 'new-case', canEdit: true } } };
@@ -288,7 +294,7 @@ test('documents: actual parent and form retain success through pre-response inva
   f.flight.resolve({ id: 'new-case' }); await sending;
   const success = f.renderChild(f.renderParent());
   assert.equal(success.props.title, 'Demande envoyée'); assert.match(words(success), /Votre demande a bien été reçue/);
-  nodes(success.props.footer).find(n => n.props.title === 'Suivre mon dossier').props.onPress();
+  // A confirmed creation replaces the form automatically; no extra tap is required.
   assert.equal(f.calls[1], '/services/new-case'); f.close();
 });
 test('documents: initial error/existing case still block creation; account switch resets admission', () => {
@@ -302,7 +308,8 @@ test('documents: initial error/existing case still block creation; account switc
   f.state.user = { ...f.state.user, id: 'account-b' };
   assert.notEqual(f.renderParent().type, f.Form);
   f.state.user = { ...f.state.user, id: 'account-a' };
-  assert.notEqual(f.renderParent().type, f.Form); assert.equal(f.calls.length, 0); f.close();
+  assert.notEqual(f.renderParent().type, f.Form);
+  assert.ok(f.calls.every(call => typeof call === 'string' && call.startsWith('/services/'))); f.close();
 });
 test('documents: failed refetch during an admitted draft cannot erase it', () => {
   const f = documentFixture(); f.controller().change('documents', ['permis']);
@@ -316,6 +323,7 @@ test('receipt: an old download cannot replace a detail; late account response ca
     const params = { isDownloadingRef: { current: false }, setDownloadingPaymentId: noop, selectedPayment: null,
       getPaymentDetails: () => ({ unwrap: () => flight.promise }), closeDetails: id => events.push(['close', id]), showDialog: d => events.push(['dialog', d.title]) };
     const { usePaymentReceiptDownload } = loader({ ...f.mocks, 'react-native': native,
+      'expo-modules-core': { Platform: { OS: 'ios' }, requireOptionalNativeModule: () => true },
       'expo-sharing': { isAvailableAsync: async () => true, shareAsync: async (uri, options) => events.push(['share', options.dialogTitle]) },
       'expo-file-system/legacy': { documentDirectory: '/test/', EncodingType: { Base64: 'base64' }, writeAsStringAsync: async () => events.push(['file']) },
       '../../features/payment-history/paymentReceipt': { buildPaymentPdfBase64: d => { events.push(['pdf', d.id]); return 'test'; } },

@@ -50,22 +50,17 @@ export function RequestSuccessModal({
       <View pointerEvents="none" style={styles.requestSuccessBackdropGlowBottom} />
 
       <Animated.View entering={FadeIn.duration(180)} style={styles.requestSuccessCard}>
-        <View style={styles.requestSuccessPill}>
-          <Ionicons name="radio-outline" size={14} color={Colors.primary} />
-          <Text style={styles.requestSuccessPillText}>Commande de trajet</Text>
-        </View>
-
         <View style={styles.requestSuccessIcon}>
           <Ionicons name={createdRequestId ? 'checkmark' : 'time-outline'} size={42} color={Colors.white} />
         </View>
 
         <Text style={styles.requestSuccessTitle}>{createdRequestId ? 'Commande envoyée' : isResolvingSentRequest ? 'Vérification en cours' : 'Envoi non confirmé'}</Text>
-        <Text style={styles.requestSuccessText}>{requestSuccessText}</Text>
+        {!isResolvingSentRequest && <Text style={styles.requestSuccessText}>{requestSuccessText}</Text>}
 
         {isResolvingSentRequest ? (
           <View style={styles.requestSuccessLoadingRow}>
             <ActivityIndicator size="small" color={Colors.primary} />
-            <Text style={styles.requestSuccessLoadingText}>Recherche du détail…</Text>
+            <Text style={styles.requestSuccessLoadingText}>{requestSuccessText}</Text>
           </View>
         ) : (
           <View style={styles.requestSuccessActions}>

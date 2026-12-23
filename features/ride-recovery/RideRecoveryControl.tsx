@@ -27,6 +27,7 @@ const EMPTY_SNAPSHOTS: RideSnapshot[] = [];
 const EMPTY_ENTRIES: RideOutboxEntry[] = [];
 // Same action orange as Home; readable white labels (> 4.5:1 contrast).
 const ACTION_ORANGE = '#D1430F';
+const riderName = (item?: Booking) => item?.guestPassenger?.name || item?.passengerName || 'Passager';
 export interface RecoveryFix { latitude: number; longitude: number; recordedAt: number; accuracy?: number }
 interface Props {
   tripId: string;
@@ -48,11 +49,13 @@ interface Props {
   driverOverviewOnly?: boolean;
   preferredBookingId?: string;
   preferredStage?: RideStage;
+  counterpartFixAt?: number;
+  missedBookingId?: string;
   fix?: RecoveryFix | null;
   destination?: { latitude: number; longitude: number } | null;
 }
 
-export const RideRecoveryControl = memo(function RideRecoveryControl({ tripId, tripRequestId, booking, bookings = EMPTY_BOOKINGS, actor, compact, condensed, driverNavigation, mapCompact, hideWhenCruising, subdued, secondaryActions, driverOverviewOnly, preferredBookingId, preferredStage, fix, destination }: Props) {
+export const RideRecoveryControl = memo(function RideRecoveryControl({ tripId, tripRequestId, booking, bookings = EMPTY_BOOKINGS, actor, compact, condensed, driverNavigation, mapCompact, hideWhenCruising, subdued, secondaryActions, driverOverviewOnly, preferredBookingId, preferredStage, counterpartFixAt, missedBookingId, fix, destination }: Props) {
   const active = useScreenIsActive();
   const feedback = useRideActionFeedback();
   const online = useAppSelector(state => state.zwangaApi.config.online);
@@ -66,6 +69,8 @@ export const RideRecoveryControl = memo(function RideRecoveryControl({ tripId, t
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [savedStageKey, setSavedStageKey] = useState<string | null>(null);
   const savingRef = useRef(false);
+  const liveAction = useRef<string | undefined>(undefined);
+  const nextTapAt = useRef(0);
   const savedStageRef = useRef<string | null>(null);
   const mounted = useRef(true);
   const shownArrivalPrompt = useRef<string | null>(null);
@@ -95,10 +100,19 @@ export const RideRecoveryControl = memo(function RideRecoveryControl({ tripId, t
   }, [active, actor, arrivalPrompt?.arrivalPromptId]);
   const rowsRef = useRef(bookingRows);
   rowsRef.current = bookingRows;
-  const selected = choice ? relevant.find(item => item.id === choice.bookingId) : relevant.find(item => item.id === selectedId) ?? relevant[0];
+  const preferred = driverNavigation && mapCompact && actor === 'driver' && !driverOverviewOnly
+    ? bookingRows.find(row => row.item.id === preferredBookingId) : undefined;
+  const missed = actor === 'driver' && driverNavigation && !driverOverviewOnly && missedBookingId
+    ? bookingRows.find(row => row.item.id === missedBookingId && row.stages.some(stage => !stage.unavailable)) : undefined;
+  const first = visible && missed?.item.id === selectedId ? missed : preferred;
+  const orderedRows = useMemo(() => first
+    ? [first, ...bookingRows.filter(row => row !== first)] : bookingRows, [bookingRows, first]);
+  const selected = choice ? relevant.find(item => item.id === choice.bookingId) : relevant.find(item => item.id === selectedId) ?? orderedRows[0]?.item;
   useEffect(() => {
-    if (!choice && !relevant.some(item => item.id === selectedId)) setSelectedId(relevant[0]?.id ?? null);
-  }, [choice, relevant, selectedId]);
+    if (!choice && ((!visible && preferred) || !relevant.some(item => item.id === selectedId))) {
+      setSelectedId(orderedRows[0]?.item.id ?? null);
+    }
+  }, [choice, relevant, selectedId, visible, orderedRows, preferred]);
   const trigger = useMemo(() => rideRecoveryTrigger(actor, bookingRows.flatMap(row => row.stages.filter(stage => !stage.unavailable).map(stage => stage.stage))), [actor, bookingRows]);
   const nearStop = relevant.some(item => {
     const pickedUp = item.pickedUp || snapshots.find(snapshot => snapshot.bookingId === item.id)?.pickup.status === 'confirmed';
@@ -128,7 +142,7 @@ export const RideRecoveryControl = memo(function RideRecoveryControl({ tripId, t
     setSaving(true);
     setError(null);
     const target = { tripId, bookingId: requested.bookingId, stage: requested.stage, actor,
-      passengerName: row?.item.passengerName, numberOfSeats: row?.item.numberOfSeats };
+      passengerName: row?.item.guestPassenger?.name || row?.item.passengerName, numberOfSeats: row?.item.numberOfSeats };
     try {
       const freshFix = fix && Date.now() - fix.recordedAt <= 30_000 && Date.now() >= fix.recordedAt && (fix.accuracy ?? 0) <= 100 ? fix : null;
       const receipt = await rideOutbox.enqueue({ ...requested, tripId, ...(stage.arrivalPromptId ? { arrivalPromptId: stage.arrivalPromptId } : {}), ...(freshFix ? {
@@ -137,6 +151,7 @@ export const RideRecoveryControl = memo(function RideRecoveryControl({ tripId, t
       if (mounted.current && latestLifecycle.current === lifecycle) {
         setChoice(null);
         if (requested.decision === 'confirm') {
+          if (driverNavigation && actor === 'driver') nextTapAt.current = Date.now() + 900;
           const key = `${requested.bookingId}:${requested.stage}`; savedStageRef.current = key; setSavedStageKey(key);
           setVisible(false);
           feedback.saved(target, receipt);
@@ -160,6 +175,7 @@ export const RideRecoveryControl = memo(function RideRecoveryControl({ tripId, t
   const directStage = overview ? undefined : directRow?.stages.find(stage => !stage.unavailable &&
     (actor !== 'driver' || !preferredStage || stage.stage === preferredStage));
   const directKey = directStage ? `${directRow!.item.id}:${directStage.stage}` : undefined;
+  liveAction.current = directKey;
   const saved = Boolean(directKey && savedStageKey === directKey);
   const handover = Boolean(directStage && directRow && handoverBlocked(directRow.item.id, directStage.stage));
   const pendingStage = directRow?.stages.find(stage => stage.status !== 'confirmed' && stage.entry?.state !== 'confirmed' &&
@@ -169,27 +185,41 @@ export const RideRecoveryControl = memo(function RideRecoveryControl({ tripId, t
     ? bookingRows.length > 1 ? 'Mes passagers' : driverNavigation ? 'Voir la réponse du passager' : 'Voir les confirmations'
     : trigger.label;
   const smallMap = Boolean(mapCompact && driverNavigation && actor === 'driver');
+  const sharedHint = smallMap && bookingRows.length > 1 && directStage && !pendingStage && !saved &&
+    !handover && directStage.status !== 'awaiting_other';
   const cruising = Boolean(smallMap && hideWhenCruising && !hasPending && online && !isError &&
     !error && !recovery.error && !saving && !visible);
   // Never quiet once proposed by the server, pending, offline or already answered. For an arrival, never quiet near the stop either;
   // for boarding the caller decides (the passenger stands at the pickup point long before the vehicle is there).
-  const quiet = Boolean(subdued && directStage && !directStage.arrivalPromptId && !hasPending && online && !isError &&
+  const now = Date.now();
+  const detecting = Boolean(((smallMap && directRow?.item.id === preferredBookingId) || (actor === 'passenger' && condensed)) &&
+    directStage && !directStage.guest && !directStage.arrivalPromptId &&
+    online && !isError && !hasPending && !handover && !saving && !saved && !error && !recovery.error &&
+    fix && fix.accuracy != null && fix.accuracy >= 0 && fix.accuracy <= 70 &&
+    now >= fix.recordedAt && now - fix.recordedAt < 10_000 &&
+    counterpartFixAt && now >= counterpartFixAt && now - counterpartFixAt < 10_000);
+  const quiet = detecting || Boolean(subdued && directStage && !directStage.arrivalPromptId && !hasPending && online && !isError &&
     (directStage.stage === 'pickup' || (!nearStop && !delayed)) && !saving && !saved && !error && !recovery.error);
   const actionLabel = directStage ? saving ? 'Enregistrement…' : saved ? 'Confirmation enregistrée'
+    : detecting ? 'Confirmer à la main'
+    : smallMap && bookingRows.length > 1 ? directStage.stage === 'pickup' ? 'Confirmer l’embarquement' : 'Confirmer la dépose'
     : smallMap ? directStage.stage === 'pickup' ? 'Confirmer : passager à bord' : 'Confirmer l’arrivée du passager'
     : RIDE_CONFIRM_LABEL : entryLabel;
+  // Cancel an in-progress touch if GPS or synchronization changes the target before release.
   const triggerButton =
-    <TouchableOpacity disabled={!active || saving || saved || handover} onPress={() => {
-      if (!active || savingRef.current) return;
+    <TouchableOpacity key={smallMap ? directKey ?? 'overview' : undefined}
+      disabled={!active || saving || saved || handover} onPress={() => {
+      if (!active || savingRef.current || liveAction.current !== directKey) return;
       if (directStage && directRow) {
+        if (Date.now() < nextTapAt.current) return;
         if (!saved && savedStageRef.current !== directKey) void saveChoice({ bookingId: directRow.item.id, stage: directStage.stage, decision: 'confirm' });
       } else setVisible(true);
     }} style={[styles.trigger, compact && styles.compact, highlighted && styles.triggerHighlighted, Boolean(directStage) && styles.primaryTrigger, quiet && styles.quietTrigger, driverNavigation && styles.navigationTrigger, overview && styles.navigationOverview, smallMap && styles.mapTrigger]}
       accessibilityRole="button" accessibilityLabel={directStage
-        ? `${saving || saved ? actionLabel : `${directStage.question} ${actionLabel}`}${actor === 'driver' ? ` : ${directRow?.item.passengerName || 'Passager'}` : ''}`
+        ? `${saving || saved ? actionLabel : `${directStage.question} ${actionLabel}`}${actor === 'driver' ? ` : ${riderName(directRow?.item)}` : ''}`
         : actor === 'driver' ? entryLabel : trigger.accessibilityLabel}
       accessibilityState={{ disabled: !active || saving || saved || handover, busy: saving || pendingStage?.entry?.state === 'sending' }}
-      accessibilityHint={directStage?.arrivalPromptId ? 'Confirme votre arrivée réelle, termine votre course et ouvre le paiement après validation du serveur.' : directStage ? `Enregistre votre validation pour toutes les places de cette réservation${actor === 'driver' ? `, ${directRow?.item.passengerName || 'Passager'}` : ''}.${directStage.driverOnly ? ' Votre confirmation suffit ; la détection automatique reste active.' : ' L’autre personne confirme de son côté.'}` : 'Consulte les confirmations du trajet.'}>
+      accessibilityHint={directStage?.arrivalPromptId ? 'Confirme votre arrivée réelle, termine votre course et ouvre le paiement après validation du serveur.' : directStage ? `Enregistre votre validation pour toutes les places de cette réservation${actor === 'driver' ? `, ${riderName(directRow?.item)}` : ''}.${directStage.driverOnly ? ' Votre confirmation suffit ; la détection automatique reste active.' : ' L’autre personne confirme de son côté.'}` : 'Consulte les confirmations du trajet.'}>
       {saving ? <ActivityIndicator color={directStage ? Colors.white : Colors.primaryDark} /> : !overview && !quiet && <Ionicons name={directStage ? directStage.stage === 'pickup' ? 'car-outline' : 'flag-outline' : trigger.icon} size={20} color={directStage ? Colors.white : Colors.primaryDark} />}
       <Text style={[styles.triggerLabel, Boolean(directStage) && styles.primaryLabel, quiet && styles.quietLabel]}>{actionLabel}</Text>
       {!overview && !compact && !directStage && <Ionicons name="chevron-forward" size={18} color={Colors.gray[600]} />}
@@ -197,40 +227,45 @@ export const RideRecoveryControl = memo(function RideRecoveryControl({ tripId, t
   return <>
     {!cruising && <>
     {quiet ? <View testID="ride-action-quiet" style={styles.quietRow}>
-      <Text testID="ride-action-question" style={styles.quietQuestion}>{directStage!.question}</Text>
+      <Text testID="ride-action-question" style={styles.quietQuestion}>{detecting ? 'Détection GPS automatique' : directStage!.question}</Text>
       {triggerButton}
     </View> : <>
     {directStage && !smallMap && <Text testID="ride-action-question" style={[styles.actionQuestion, compact && styles.compactQuestion]}>{directStage.question}</Text>}
     {!overview && triggerButton}
     </>}
     {handover && <Text style={styles.hint} accessibilityLiveRegion="polite">Embarquement confirmé. La validation d’arrivée sera disponible dans un instant.</Text>}
-    {quiet ? null : inlineStage ? <Text style={styles.hint} accessibilityLiveRegion="polite">{inlineStage.arrivalPromptId || inlineStage.readOnly || pendingStage || inlineStage.status === 'awaiting_other'
+    {quiet || sharedHint ? null : inlineStage ? <Text style={styles.hint} accessibilityLiveRegion="polite">{inlineStage.arrivalPromptId || inlineStage.readOnly || pendingStage || inlineStage.status === 'awaiting_other'
       ? rideStageMessage(inlineStage, actor)
       : saved ? 'Enregistré sur ce téléphone. Envoi dès que la connexion le permet.'
       : smallMap ? 'À confirmer uniquement à l’arrêt.'
       : driverNavigation && actor === 'driver' ? directStage?.stage === 'pickup'
         ? 'Appuyez quand le passager est dans le véhicule. Véhicule à l’arrêt.'
         : 'Appuyez quand le passager est descendu. Véhicule à l’arrêt.'
-      : condensed && actor === 'driver' ? `${directRow?.item.passengerName || 'Passager'} · ${directRow?.item.numberOfSeats} place(s). À confirmer à l’arrêt.`
+      : condensed && actor === 'driver' ? `${riderName(directRow?.item)} · ${directRow?.item.numberOfSeats} place(s). À confirmer à l’arrêt.`
       : condensed && actor === 'passenger' ? directStage?.stage === 'dropoff'
         ? 'À destination, confirmez pour passer au paiement.'
         : 'Appuyez une fois dans le véhicule.'
-      : actor === 'driver' ? `Pour ${directRow?.item.passengerName || 'ce passager'} · ${directRow?.item.numberOfSeats} place(s). ${driverOnly ? 'Votre confirmation suffit ; la détection automatique reste active.' : 'Le passager confirme de son côté.'}`
+      : actor === 'driver' ? `Pour ${riderName(directRow?.item)} · ${directRow?.item.numberOfSeats} place(s). ${driverOnly ? 'Votre confirmation suffit ; la détection automatique reste active.' : 'Le passager confirme de son côté.'}`
       : directStage?.stage === 'dropoff' ? 'Appuyez une fois à destination. Le conducteur confirme aussi votre arrivée à destination ; la détection automatique reste active.'
       : 'Appuyez une fois dans le véhicule. Le conducteur confirme aussi de son côté ; la détection automatique reste active.'}</Text>
       : !compact && !overview && highlighted && <Text style={styles.hint}>{!online ? 'Connexion indisponible : vos confirmations peuvent être enregistrées sur ce téléphone.' : hasPending ? 'Une confirmation du trajet est en attente.' : 'La validation tarde ? Vérifiez les confirmations du trajet.'}</Text>}
     </>}
     <View style={[driverNavigation && styles.navigationSecondary, smallMap && styles.mapSecondary]}>
+    {!cruising && !detecting && sharedHint && <Text style={[styles.hint, styles.sharedHint]}>À l’arrêt uniquement</Text>}
     {cruising && <TouchableOpacity disabled={!active} accessibilityRole="button" accessibilityLabel="Voir les confirmations des passagers"
       style={styles.navigationPassengers} onPress={() => { if (active && !savingRef.current) setVisible(true); }}>
       <Text style={styles.rejectLabel}>Passagers</Text>
     </TouchableOpacity>}
     {overview && triggerButton}
-    {!cruising && ((actor === 'driver' && bookingRows.length > 1 && directStage) ||
+    {!cruising && (missed || (actor === 'driver' && bookingRows.length > 1 && directStage) ||
       (directRow && directStage && directRow.stages.some(stage => stage.other === 'confirm' && !stage.unavailable))) &&
       <TouchableOpacity disabled={!active || saving} accessibilityRole="button" style={[styles.refresh, condensed && styles.condensedRefresh, driverNavigation && styles.navigationPassengers]}
-        onPress={() => { if (active && !savingRef.current) setVisible(true); }}>
-        <Text style={styles.rejectLabel}>{actor === 'driver' && bookingRows.length > 1 ? driverNavigation ? 'Passagers' : 'Tous les passagers' : 'Voir les confirmations'}</Text>
+        onPress={() => {
+          if (!active || savingRef.current) return;
+          if (missed) setSelectedId(missed.item.id);
+          setVisible(true);
+        }}>
+        <Text style={styles.rejectLabel}>{missed ? 'Arrêt dépassé · Vérifier' : actor === 'driver' && bookingRows.length > 1 ? driverNavigation ? 'Passagers' : 'Tous les passagers' : 'Voir les confirmations'}</Text>
       </TouchableOpacity>}
     {secondaryActions}
     </View>
@@ -242,21 +277,24 @@ export const RideRecoveryControl = memo(function RideRecoveryControl({ tripId, t
             <View style={styles.heading}><Text style={styles.title}>{actor === 'driver' ? 'Mes passagers' : 'Mon trajet'}</Text>{actor === 'driver' && <Text style={styles.subtitle}>Confirmez uniquement à l’arrêt.</Text>}</View>
             <TouchableOpacity onPress={close} disabled={saving} style={styles.close} accessibilityRole="button" accessibilityLabel="Fermer les confirmations"><Ionicons name="close" size={25} color={Colors.gray[800]} /></TouchableOpacity>
           </View>
-          <FlatList data={bookingRows} keyExtractor={row => row.item.id} extraData={[selected?.id, choice, saving, active, visible, savedStageKey, handoverBlocked]}
+          <FlatList data={orderedRows} keyExtractor={row => row.item.id} extraData={[selected?.id, choice, saving, active, visible, savedStageKey, handoverBlocked]}
             initialNumToRender={6} maxToRenderPerBatch={6} windowSize={3} removeClippedSubviews={false}
             contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled"
             ListHeaderComponent={<>
-            <Text style={styles.explanation}>{arrivalPrompt ? 'Votre accord suffit pour valider votre arrivée près de la destination. Ne confirmez pas si vous êtes encore en route.' : driverOnly ? 'Le conducteur confirme l’embarquement et l’arrivée. La détection automatique reste active.' : 'Chaque personne confirme de son côté. Un appui suffit pour toutes les places de la réservation.'}</Text>
+            <Text style={styles.explanation}>{arrivalPrompt ? 'Votre accord suffit pour valider votre arrivée près de la destination. Ne confirmez pas si vous êtes encore en route.'
+              : selected?.isGuestRide ? 'Le conducteur confirme les étapes de l’invité.'
+              : actor === 'passenger' && driverOnly ? 'Le conducteur confirme les étapes si le GPS ne les détecte pas.'
+              : 'Le GPS détecte l’embarquement et la dépose. En cas de doute, confirmez à l’arrêt.'}</Text>
             {isError && <Text style={styles.notice}>Le serveur n’est pas joignable pour le moment. Les informations ci-dessous peuvent ne pas être à jour.</Text>}
             {relevant.length === 0 && <Text style={styles.explanation}>Aucune réservation à confirmer pour ce trajet.</Text>}
             </>}
             renderItem={({ item: { item, stages } }) => {
               return <View key={item.id} style={styles.booking}>
                 {actor === 'driver' && <TouchableOpacity disabled={Boolean(choice) || saving} onPress={() => setSelectedId(item.id)}
-                  accessibilityRole="button" accessibilityLabel={`Voir les confirmations de ${item.passengerName || 'Passager'}`}
+                  accessibilityRole="button" accessibilityLabel={`Voir les confirmations de ${riderName(item)}`}
                   accessibilityState={{ expanded: selected?.id === item.id }} style={styles.passengerRow}>
                   <View style={styles.heading}>
-                    <Text style={styles.passenger}>{item.passengerName || 'Passager'} · {item.numberOfSeats} place{item.numberOfSeats > 1 ? 's' : ''}</Text>
+                    <Text style={styles.passenger}>{riderName(item)} · {item.numberOfSeats} place{item.numberOfSeats > 1 ? 's' : ''}</Text>
                     <Text style={styles.status} numberOfLines={1}>{item.passengerOrigin || 'Départ'} → {item.passengerDestination || 'Destination'}</Text>
                   </View>
                   <Ionicons name={selected?.id === item.id ? 'chevron-up' : 'chevron-down'} size={20} color={Colors.gray[600]} />
@@ -272,7 +310,7 @@ export const RideRecoveryControl = memo(function RideRecoveryControl({ tripId, t
                       <DriverBookingRevenue bookingId={item.id} active={active && visible} />}
                     {!unavailable && <View style={styles.actions}>
                       <TouchableOpacity disabled={Boolean(choice) || saving || !active || savedStageKey === `${item.id}:${stage}` || handoverBlocked(item.id, stage)} style={styles.confirm} onPress={() => { if (!choice) void saveChoice({ bookingId: item.id, stage, decision: 'confirm' }); }} accessibilityRole="button"
-                        accessibilityLabel={`${stageLabel === RIDE_CONFIRM_LABEL ? `${question} ${stageLabel}` : stageLabel}${actor === 'driver' ? ` : ${item.passengerName || 'Passager'}` : ''}`}><Text style={styles.confirmLabel}>{stageLabel}</Text></TouchableOpacity>
+                        accessibilityLabel={`${stageLabel === RIDE_CONFIRM_LABEL ? `${question} ${stageLabel}` : stageLabel}${actor === 'driver' ? ` : ${riderName(item)}` : ''}`}><Text style={styles.confirmLabel}>{stageLabel}</Text></TouchableOpacity>
                       {other === 'confirm' && <TouchableOpacity disabled={Boolean(choice) || saving || !active} style={styles.reject} onPress={() => { if (!savingRef.current && !choice && active) setChoice({ bookingId: item.id, stage, decision: 'reject' }); }} accessibilityRole="button"><Text style={styles.rejectLabel}>Ce n’est pas exact</Text></TouchableOpacity>}
                     </View>}
                     {stage === 'dropoff' && !canArrive && status !== 'confirmed' && <Text style={styles.hint}>{actor === 'driver' ? 'Confirmez d’abord que le passager est dans le véhicule.' : 'Confirmez d’abord que vous êtes dans le véhicule.'}</Text>}
@@ -281,7 +319,7 @@ export const RideRecoveryControl = memo(function RideRecoveryControl({ tripId, t
               </View>;
             }} />
           {choice && <View style={styles.review}>
-            <Text style={styles.passenger}>{selected?.passengerName || 'Réservation indisponible'} · {selected?.numberOfSeats ?? '—'} place(s)</Text>
+            <Text style={styles.passenger}>{selected ? riderName(selected) : 'Réservation indisponible'} · {selected?.numberOfSeats ?? '—'} place(s)</Text>
             <Text style={styles.stageTitle}>{choice.decision === 'reject' ? 'Signaler votre désaccord ?' : rideActionQuestion(actor, choice.stage)}</Text>
             <Text style={styles.status}>Cette réponse concerne toutes les places de cette réservation, pas les autres réservations du trajet. Elle sera sauvegardée, puis transmise au serveur.</Text>
             <View style={styles.actions}>
@@ -305,6 +343,7 @@ const styles = StyleSheet.create({
   navigationTrigger: { minHeight: 52, paddingVertical: 12 },
   mapTrigger: { minHeight: 44, paddingVertical: 8 },
   mapSecondary: { marginTop: 4 },
+  sharedHint: { flex: 1, marginTop: 0 },
   navigationSecondary: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 6, marginTop: 8 },
   navigationPassengers: { marginRight: 'auto', paddingHorizontal: 4, minHeight: 44, justifyContent: 'center' },
   navigationOverview: { flex: 1, minHeight: 48, paddingVertical: 8, paddingHorizontal: 4, borderWidth: 0, backgroundColor: Colors.gray[100] },

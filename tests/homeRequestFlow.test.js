@@ -32,6 +32,7 @@ function fixture(t, { withDeparture = true, entry = 'home', gpsFails = false } =
     'react-redux': { useStore: () => store },
     '@/store/hooks': { useAppDispatch: () => store.dispatch, useAppSelector: select => select(store.getState()) },
     '@/hooks/useAppIsActive': { useScreenIsActive: () => state.active },
+    '@/hooks/useGuestRideAvailability': { useGuestRideAvailability: eligible => eligible },
     '@/hooks/useUserLocation': { useUserLocation: () => ({ getCurrentLocation: async () => {
       state.gps++; return state.gpsRead();
     } }) },

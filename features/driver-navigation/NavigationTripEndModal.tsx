@@ -9,6 +9,7 @@ import React from 'react';
 import { RideModal as Modal } from '@/features/navigation/RideModal';
 import { ActivityIndicator, Text, TouchableOpacity, View } from 'react-native';
 import type { EdgeInsets } from 'react-native-safe-area-context';
+import { RideInformationAutoDismiss } from '@/features/navigation/RideInformationAutoDismiss';
 
 interface NavigationTripEndModalProps {
   tripEndNotice: TripEndNotice | null;
@@ -41,6 +42,8 @@ export function NavigationTripEndModal({
       onRequestClose={dismissTripEndNotice}
     >
       <View style={styles.waypointModalOverlay}>
+        <RideInformationAutoDismiss noticeKey={tripEndNotice?.tripId} onDismiss={dismissTripEndNotice}
+          enabled={Boolean(tripEndNotice?.revenueSummary || tripEndNotice?.revenueSummaryUnavailable)} />
         <View style={[styles.waypointModalContent, { paddingBottom: Math.max(insets.bottom, Spacing.xl) + Spacing.lg }]}>
           <View style={styles.waypointModalHandle} />
           <View style={[styles.waypointModalIcon, { backgroundColor: Colors.success }]}>

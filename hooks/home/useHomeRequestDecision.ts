@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import type { Router } from 'expo-router';
+import { schedulePreview } from '@/features/request-detail/scheduleConflict';
+import type { Href, Router } from 'expo-router';
 import type { TripRequest } from '@/types';
 import { homePriorityKeys } from '@/features/home/homePriorityDismissal';
 import { isRequestUnassigned, isTripRequestWithinAcceptanceWindow } from '@/features/trip-request/requestExpiration';
@@ -20,7 +21,7 @@ type Props = {
   enabled: boolean;
   dismissPriority: (key: string) => void;
   router: Router;
-  onOpenRequestDetail?: (id: string) => void;
+  onOpenRequestDetail?: (id: string, destination?: Href) => void;
 };
 
 /** Shared Home/post-trip decision. No push listener, audio player, native modal or automatic mutation. */
@@ -37,7 +38,7 @@ export function useHomeRequestDecision({ request, userId, enabled, dismissPriori
   const [closedKey, setClosedKey] = useState('');
   const [vehicleChoice, setVehicleChoice] = useState({ requestId: '', vehicleId: '' });
   const [failure, setFailure] = useState({ requestId: '', message: '' });
-  const pendingRoute = useRef<string | null>(null);
+  const pendingRoute = useRef<{ id: string; destination?: Href } | null>(null);
   useEffect(() => {
     setFlight(null);
     setVehicleChoice({ requestId: '', vehicleId: '' });
@@ -52,7 +53,9 @@ export function useHomeRequestDecision({ request, userId, enabled, dismissPriori
   const vehiclesQuery = useGetVehiclesQuery(undefined, displayReadOptions(readsEnabled));
   const { isIdentityVerified } = useIdentityCheck();
   const [acceptRequest] = useAcceptTripRequestMutation();
-  const live = detail.currentData?.id === candidate?.id ? detail.currentData : undefined;
+  const stale = candidate?.renewedInvitation && detail.currentData &&
+    Date.parse(detail.currentData.updatedAt) < Date.parse(candidate.updatedAt);
+  const live = !stale && detail.currentData?.id === candidate?.id ? detail.currentData : undefined;
   const order = live ?? candidate;
   const vehicles = (vehiclesQuery.currentData ?? []).filter(vehicle => vehicle.ownerId === userId && vehicle.isActive !== false &&
     acceptedRequestVehicleTypes(order ?? {}).includes(normalizeTripRequestVehicleType(vehicle.type)));
@@ -62,30 +65,32 @@ export function useHomeRequestDecision({ request, userId, enabled, dismissPriori
     isTripRequestWithinAcceptanceWindow(live) && !live.offers?.some(offer => offer.driverId === userId && offer.status === 'pending'));
   const loading = !live || detail.isFetching || vehiclesQuery.isFetching;
   const readError = detail.isError || vehiclesQuery.isError;
-  const canAccept = readsEnabled && available && Number.isFinite(Date.parse(live?.departureDateMin ?? '')) &&
+  const conflict = available && !readError ? schedulePreview(live?.driverScheduleConflict, userId, live?.id) : undefined;
+  const canAccept = readsEnabled && available && !conflict && Number.isFinite(Date.parse(live?.departureDateMin ?? '')) &&
     isIdentityVerified && Boolean(vehicle) && !loading && !readError && !flight;
   const current = () => session.mounted && getTokenSessionVersion() === version;
   const interactive = () => current() && session.active && AppState.currentState === 'active' && !session.leaving;
-  const latest = useRef({ canAccept, requestId: order?.id });
-  latest.current = { canAccept, requestId: order?.id };
+  const decision = { canAccept, key, requestId: order?.id, conflict, ready: readsEnabled && !loading && !flight };
+  const latest = useRef(decision);
+  latest.current = decision;
 
   const close = () => {
     if (!interactive() || session.busy || !candidate) return;
     setClosedKey(key);
     dismissPriority(key); // Local presentation only; still available in the full command list.
   };
-  const openDetails = () => {
-    if (!interactive() || session.busy || !candidate) return;
-    pendingRoute.current = candidate.id;
+  const open = (destination?: Href) => {
+    if (!interactive() || session.busy || !candidate || latest.current.requestId !== candidate.id) return;
+    pendingRoute.current = { id: candidate.id, destination };
     session.leaving = true;
     setClosedKey(key);
   };
   const onDismiss = () => {
-    const id = pendingRoute.current;
+    const next = pendingRoute.current;
     pendingRoute.current = null;
-    if (id && current() && session.active && AppState.currentState === 'active') {
-      if (onOpenRequestDetail) onOpenRequestDetail(id);
-      else router.push({ pathname: '/request-details/[id]', params: { id } });
+    if (next && current() && session.active && AppState.currentState === 'active') {
+      if (onOpenRequestDetail) onOpenRequestDetail(next.id, next.destination);
+      else router.push(next.destination ?? { pathname: '/request-details/[id]', params: { id: next.id } });
     }
   };
   useEffect(() => {
@@ -94,9 +99,11 @@ export function useHomeRequestDecision({ request, userId, enabled, dismissPriori
 
   const accept = async () => {
     if (!interactive() || session.busy || !canAccept || !latest.current.canAccept ||
-      latest.current.requestId !== live?.id || !live || !vehicle || !isTripRequestWithinAcceptanceWindow(live)) return;
+      latest.current.key !== key || latest.current.requestId !== live?.id || !live || !vehicle ||
+      (candidate?.renewedInvitation && !(Date.parse(candidate.renewedInvitation.expiresAt) > Date.now())) ||
+      !isTripRequestWithinAcceptanceWindow(live)) return;
     session.busy = true; // Synchronous lock, including two taps before React commits.
-    setFlight(live);
+    setFlight({ ...live, renewedInvitation: candidate?.renewedInvitation });
     setFailure({ requestId: live.id, message: '' });
     try {
       // Same endpoint as the detail; backend remains authoritative for price, schedule and ownership.
@@ -106,11 +113,12 @@ export function useHomeRequestDecision({ request, userId, enabled, dismissPriori
       if (!current()) return;
       // The existing fulfilled-mutation middleware owns alert/audio cleanup.
       // Do not start a parallel native cleanup path from this modal.
-      dismissPriority(homePriorityKeys.nearbyRequest(live));
+      dismissPriority(key);
       session.leaving = session.active && AppState.currentState === 'active';
-      setClosedKey(homePriorityKeys.nearbyRequest(live));
-      if (session.active && AppState.currentState === 'active') pendingRoute.current = live.id;
+      setClosedKey(key);
+      if (session.active && AppState.currentState === 'active') pendingRoute.current = { id: live.id };
     } catch (error) {
+      if (current() && session.active && (error as { status?: number })?.status === 409) void detail.refetch().catch(() => {});
       if (current()) setFailure({ requestId: live.id,
         message: getApiErrorMessage(error, 'Acceptation non confirmée. Vérifiez la connexion ou ouvrez les détails.') });
     } finally {
@@ -127,5 +135,10 @@ export function useHomeRequestDecision({ request, userId, enabled, dismissPriori
     busy: Boolean(flight), error: failure.requestId === order?.id ? failure.message : '',
     selectVehicle: (vehicleId: string) => {
       if (interactive() && !session.busy && order) setVehicleChoice({ requestId: order.id, vehicleId });
-    }, close, openDetails, onDismiss, accept, retry };
+    }, conflict, openConflict: (action: 'edit' | 'manage') => {
+      const destination = conflict?.[action];
+      const current = latest.current.conflict?.[action];
+      if (current && latest.current.ready && destination?.params.id === current.params.id &&
+          current.pathname === destination.pathname && live && isTripRequestWithinAcceptanceWindow(live)) open(current);
+    }, close, openDetails: () => open(), onDismiss, accept, retry };
 }

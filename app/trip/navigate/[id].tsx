@@ -16,7 +16,7 @@ import { NavigationAssistanceModals } from '@/features/navigation/NavigationAssi
 import { useNavigationAssistance } from '@/hooks/navigation/useNavigationAssistance';
 import { Colors } from '@/constants/styles';
 import { Ionicons } from '@expo/vector-icons';
-import React from 'react';
+import React, { useState } from 'react';
 import { DriverPaidRequestCompletionPrompt } from '@/features/driver-navigation/DriverPaidRequestCompletionPrompt';
 import { useDriverPaidTripCompletion } from '@/hooks/driver-navigation/useDriverPaidTripCompletion';
 import { NextRequestAfterTrip } from '@/components/trip/NextRequestAfterTrip';
@@ -32,6 +32,7 @@ export default function NavigationScreen() {
 
 function DriverNavigationScreen() {
   const model = useDriverNavigationController();
+  const [dockHeight, setDockHeight] = useState<number>();
   const assistance = useNavigationAssistance({
     role: 'driver', trip: model.session.foundation.data.trip,
     bookings: model.session.foundation.data.bookings,
@@ -139,7 +140,8 @@ function DriverNavigationScreen() {
         </View>
       )}
 
-      <DriverNavigationTopPanel model={model} assistance={assistance} />
+      <DriverNavigationTopPanel model={model} assistance={assistance} dockHeight={dockHeight}
+        onCompleteTrip={paidCompletion.available ? paidCompletion.reopen : undefined} />
 
       <DriverNavigationGuidance
         step={model.session.foundation.data.isTripOngoing ? currentStep : undefined}
@@ -161,13 +163,15 @@ function DriverNavigationScreen() {
       {/* Boutons d'action flottants */}
       {model.session.foundation.data.isTripOngoing && (
       <DriverNavigationControls
+        dockHeight={dockHeight} onDockHeight={setDockHeight}
         foundation={model.session.foundation}
         tripActions={model.tripActions}
+        onContacts={assistance.openContacts}
+        contactsEnabled={assistance.enabled && assistance.contactCount > 0}
         voice={model.voice}
         passengerPresentation={model.passengerPresentation}
         forceRecalculateRoute={model.forceRecalculateRoute}
         canToggleRouteSections={model.presentation.canToggleRouteSections}
-        onCompleteTrip={paidCompletion.available ? paidCompletion.reopen : undefined}
       />
       )}
 
@@ -193,7 +197,7 @@ function DriverNavigationScreen() {
       <NextRequestAfterTrip trip={model.session.foundation.data.trip}
         active={model.session.foundation.data.isScreenActive}
         coordinate={model.presentation.currentDriverCoordinate}
-        onOpenRequestDetail={id => model.session.foundation.exitActions.navigateSafely({
+        onOpenRequestDetail={(id, destination) => model.session.foundation.exitActions.navigateSafely(destination ?? {
           pathname: '/request-details/[id]', params: { id },
         })}
         blocked={assistanceOrSecurityVisible || model.session.foundation.data.offlineTrip ||

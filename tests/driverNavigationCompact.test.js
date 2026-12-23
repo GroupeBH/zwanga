@@ -11,6 +11,7 @@ const native = { View: 'View', Text: 'Text', TouchableOpacity: 'Button', ScrollV
   StyleSheet: { create: value => value }, useWindowDimensions: () => ({ width: 320, height: 640 }) };
 const base = { 'react-native': native, '@expo/vector-icons': { Ionicons: 'Icon' },
   '@/features/request-detail/WithdrawRequestDriverButton': { TripDriverWithdrawal: 'DriverWithdrawal' },
+  '@/store/api/driverRideActionsApi': { useDriverRideActions: () => undefined },
   '@/features/destination-change/DriverDestinationChangeRequests': { DriverDestinationChangeRequests: 'DestinationChanges' }, '@/features/ride-waiting/DriverRideWaiting': { DriverRideWaiting: 'RideWaiting' },
   '../screen-styles/app/trip/navigate/detail/index': { styles: {} },
   './DriverInterruptionPrompt': { DriverInterruptionPrompt: 'Interruption' },
@@ -62,14 +63,30 @@ test('top guidance preserves full directions, metrics and a guarded return witho
   assert.deepEqual(calls, ['exit']);
   assert.match(words(DriverNavigationGuidance({ ...props, step: undefined })), /Guidage indisponible/);
   const sos = all(tree).find(n => n.props.accessibilityLabel?.startsWith('SOS'));
-  assert.ok(flat(sos.props.style).minHeight >= 44);
+  assert.ok(flat(sos.props.style).minHeight >= 44 && flat(sos.props.style).minWidth >= 44);
+  const pill = all(sos).find(n => n.type === 'View');
+  assert.equal(flat(pill.props.style).backgroundColor, '#DC2626', 'SOS is a filled red pill, recognised without reading');
+  assert.equal(words(pill), 'SOS'); assert.equal(flat(all(pill).find(n => n.type === 'Text').props.style).color, '#FFFFFF');
+  assert.equal(flat(pill.props.style).opacity, undefined);
   sos.props.onPress(); assert.deepEqual(calls, ['exit', 'sos']);
   const disabledSos = all(DriverNavigationGuidance({ ...props, assistanceEnabled: false })).find(n => n.props.accessibilityLabel?.startsWith('SOS'));
   assert.equal(disabledSos.props.disabled, true);
+  assert.equal(flat(all(disabledSos).find(n => n.type === 'View').props.style).opacity, 0.5, 'an unavailable SOS looks unavailable');
   disabledSos.props.onPress(); assert.deepEqual(calls, ['exit', 'sos']);
   const scroll = all(tree).find(n => n.type === 'Scroll');
   assert.ok(!all(scroll).includes(sos), 'SOS never scrolls away with directions');
   assert.doesNotMatch(words(scroll), /8 min/, 'remaining time stays fixed below long instructions');
+});
+
+test('the measured command row moves the panel and menu without locking the row at its tallest height', () => {
+  const first = getDriverNavigationLayout(568, 20, 12, 2);
+  assert.ok(first.controlsHeight >= 73);
+  for (const measured of [83, 61, 56]) {
+    const layout = getDriverNavigationLayout(568, 20, 12, 2, measured);
+    assert.equal(layout.panelBottom, layout.controlsBottom + measured + 6);
+    assert.equal(layout.menuBottom, measured + 8);
+    assert.equal(layout.controlsMinHeight, 56);
+  }
 });
 
 test('portrait, landscape and large-text layout keep directions separate from the action dock', () => {
@@ -108,7 +125,7 @@ test('next stop is readable without opening a modal or confirming anything', () 
     foundation.mapState.currentWaypointIndex = 1;
     const noCurrent = DriverNavigationPassengersBar(props);
     assert.match(words(noCurrent), /Vérifiez le prochain passager/);
-    assert.match(words(noCurrent), /Les arrêts/);
+    assert.match(words(noCurrent), /Ouvrez « Étapes »/, 'the passenger list is a direct dock action');
     foundation.mapState.waypoints = [];
     assert.equal(all(DriverNavigationPassengersBar(props)).filter(n => n.type === 'Button').length, 0);
   }
@@ -172,29 +189,77 @@ test('compact passenger summary limits map coverage but full address remains acc
   assert.equal(disabled.props.disabled, true); assert.equal(disabled.props.accessibilityState.disabled, true);
 });
 
-test('completion remains accessible in Options after continuing and disappears when no longer eligible', () => {
+test('shared stop summary identifies the action, group size, address and only recent proximity', () => {
+  const { DriverNavigationPassengersBar } = load('features/driver-navigation/DriverNavigationPassengersBar.tsx');
+  const next = { id: 'dropoff-b', type: 'dropoff', passenger: { name: 'Test B' }, booking: { numberOfSeats: 2 },
+    address: 'Arrêt B', location: { lat: -4.32, lng: 15.32 }, driverStep: { number: 3, total: 4, ranked: true } };
+  const fix = { coords: { latitude: -4.32, longitude: 15.32, accuracy: 10 }, timestamp: Date.now() };
+  const foundation = { data: { isScreenActive: true }, passengers: {},
+    mapState: { waypoints: [next], currentWaypointIndex: 0, currentLocation: fix } };
+  const stopRoute = { positions: new Map([[next.id, 1720]]), project: () => ({ distanceFromStartMeters: 420 }) };
+  const render = () => words(DriverNavigationPassengersBar({ foundation, stopRoute, compact: true }));
+  assert.match(render(), /Étape 3\/4 · Dépose.*Test B · 2 places.*Arrêt B.*≈ 1,3 km/);
+  fix.timestamp -= 60000;
+  assert.doesNotMatch(render(), /≈|< 10 m/);
+  next.driverStep.ranked = false;
+  assert.match(render(), /Ordre à vérifier/);
+  next.type = 'pickup';
+  assert.match(render(), /Embarquement/);
+});
+
+test('after continuing, the end of the trip is one visible tap in the panel, never hidden in Options', () => {
   const hooks = hookHarness(); let opens = 0;
-  const { DriverNavigationControls } = loader({ ...base, react: { ...React, ...hooks.react },
-    './navigationBooking': { normalizeDriverLocationObject: value => value },
+  const { DriverNavigationTopPanel } = loader({ ...base,
+    '@/components/location/LocationAccessBanner': { LocationAccessBanner: 'LocationAccess' },
+    react: { ...React, ...hooks.react },
+    './DriverNavigationPassengersBar': { DriverNavigationPassengersBar: 'Passengers' },
+    './DriverDropoffReceipts': { DriverDropoffReceipts: 'Receipts' },
+    './DriverNearArrivalPaymentNotice': { DriverNearArrivalPaymentNotice: 'PaymentReminder' },
+    '@/features/ride-payment/RidePaymentNotice': { RidePaymentNotice: 'PaymentNotice' },
+    '@/features/driver-payments/ConfirmCashReceipt': { ConfirmCashReceipt: 'CashReceipt' },
+    '@/features/ride-recovery/RideRecoveryControl': { RideRecoveryControl: 'Recovery' },
+    '@/features/navigation/NavigationAssistanceButtons': { NavigationAssistanceButtons: 'Assistance' },
+  })('features/driver-navigation/DriverNavigationTopPanel.tsx');
+  const foundation = { data: { insets: { top: 24, bottom: 24, left: 0, right: 0 }, tripId: 'trip', isTripOngoing: true, isScreenActive: true,
+    bookings: [{ id: 'done', tripId: 'trip', status: 'completed', droppedOff: true }] },
+    passengers: {}, mapState: { currentWaypointIndex: 0, waypoints: [{ booking: { id: 'done' }, type: 'dropoff', completed: true }] } };
+  const props = { model: { session: { foundation }, presentation: {}, tripActions: {}, passengerPresentation: {}, bookingActions: {} },
+    assistance: {}, onCompleteTrip: () => opens++ };
+  const render = () => hooks.render(() => DriverNavigationTopPanel(props));
+  const finish = tree => all(tree).find(n => n.type === 'Button' && n.props.accessibilityLabel === 'Terminer le trajet');
+  const { getDriverNavigationLayout } = load('features/driver-navigation/driverNavigationLayout.ts');
+  const layout = getDriverNavigationLayout(640, 24, 24);
+  let tree = render();
+  const button = finish(tree);
+  assert.match(button.props.accessibilityHint, /paiement de tous les passagers/);
+  assert.ok(flat(button.props.style).minHeight >= 48);
+  assert.match(words(button), /Terminer le trajet/);
+  const order = all(all(tree).find(n => n.type === 'Scroll')).filter(n => n === button || ['Passengers', 'Recovery'].includes(n.type));
+  assert.deepEqual(order.map(n => n === button ? 'Finish' : n.type), ['Passengers', 'Finish', 'Recovery'], 'where the driver goes, the action, then the history');
+  assert.equal(flat(tree.props.style).maxHeight, layout.priorityPanelMaxHeight, 'the end of the trip gets room, like a decision');
+  button.props.onPress(); assert.equal(opens, 1);
+  foundation.data.isScreenActive = false; tree = render();
+  assert.equal(finish(tree).props.disabled, true); finish(tree).props.onPress(); assert.equal(opens, 1);
+  foundation.data.isScreenActive = true;
+  // A pending booking or a stop request comes first; without eligibility, nothing is offered.
+  foundation.passengers.activePendingBooking = { id: 'new' }; assert.equal(finish(render()), undefined);
+  foundation.passengers.activePendingBooking = undefined;
+  props.onCompleteTrip = undefined; tree = render();
+  assert.equal(finish(tree), undefined);
+  assert.equal(flat(tree.props.style).maxHeight, layout.panelMaxHeight);
+  hooks.unmount();
+  // Options no longer carry the end of the trip.
+  const controlHooks = hookHarness();
+  const { DriverNavigationControls } = loader({ ...base, react: { ...React, ...controlHooks.react },
+    './navigationBooking': { normalizeDriverLocationObject: value => value, isPassengerOnBoard: () => false },
     './DriverDropoffReceiptsSheet': { DriverDropoffReceiptsSheet: 'Receipts' }, '@/features/navigation/RideModal': { RideModal: 'Modal' },
   })('features/driver-navigation/DriverNavigationControls.tsx');
-  const foundation = { data: { insets: { top: 24, bottom: 24, left: 0, right: 0 }, tripId: 'trip', isScreenActive: true },
-    passengers: { passengerMapLocations: [] }, mapState: {} };
-  const props = { foundation, tripActions: {}, voice: {}, passengerPresentation: {}, onCompleteTrip: () => opens++ };
-  const render = () => hooks.render(() => DriverNavigationControls(props));
-  const button = label => all(render()).find(n => n.type === 'Button' && n.props.accessibilityLabel === label);
-  render();
-  assert.equal(button('Terminer le trajet'), undefined, 'keep the map clear outside the options menu');
-  button('Options de navigation').props.onPress();
-  assert.match(button('Terminer le trajet').props.accessibilityHint, /paiement de tous les passagers/);
-  button('Terminer le trajet').props.onPress(); assert.equal(opens, 1);
-  assert.equal(button('Terminer le trajet'), undefined, 'menu closes before opening the confirmation');
-  props.onCompleteTrip = undefined;
-  button('Options de navigation').props.onPress(); assert.equal(button('Terminer le trajet'), undefined);
-  props.onCompleteTrip = () => opens++;
-  const oldButton = button('Terminer le trajet');
-  foundation.data.isScreenActive = false; oldButton.props.onPress(); assert.equal(opens, 1);
-  hooks.unmount();
+  const controls = { foundation: { ...foundation, passengers: { passengerMapLocations: [] } }, tripActions: {}, voice: {}, passengerPresentation: {},
+    onCompleteTrip: () => opens++ };
+  const menu = () => controlHooks.render(() => DriverNavigationControls(controls));
+  all(menu()).find(n => n.props?.accessibilityLabel === 'Options de navigation').props.onPress();
+  assert.equal(all(menu()).find(n => n.props?.accessibilityLabel === 'Terminer le trajet'), undefined);
+  controlHooks.unmount();
 });
 
 test('a new reservation does not move/remount the ongoing confirmation control', () => {
@@ -258,18 +323,34 @@ test('the dock reads top-down: what is waiting, who is next, the action, then re
     'the confirmation is never pushed below the payment reminder or the tracking notice');
   assert.equal(all(tree).find(node => node.type === 'Passengers').props.compact, true);
   assert.doesNotMatch(words(tree), /Passager test/, 'the passenger row already names this passenger');
-  // Contact follows the passenger row: beside the name while the row is shown, under the confirmation while cruising.
-  assert.equal(all(tree).find(node => node.type === 'Recovery').props.secondaryActions.type, 'Assistance', 'no passenger account on the stop: the general contact stays');
+  // One payment line while driving; on the way to a pickup only a payment problem is shown (the fare is settled at the dropoff).
+  let payment = all(tree).find(node => node.type === 'PaymentNotice');
+  assert.equal(payment.props.compact, true); assert.equal(payment.props.warningsOnly, true);
+  foundation.mapState.waypoints[0].type = 'dropoff'; payment = all(render()).find(node => node.type === 'PaymentNotice');
+  assert.equal(payment.props.compact, true); assert.equal(payment.props.warningsOnly, false, 'approaching the dropoff the payment is always shown');
+  foundation.mapState.waypoints[0].type = 'pickup'; tree = render();
+  // Global contact lives in the fixed dock, even while cruising.
+  assert.equal(all(tree).find(node => node.type === 'Recovery').props.secondaryActions, undefined);
   foundation.mapState.waypoints[0].booking.passengerId = 'account'; tree = render();
   assert.equal(all(tree).find(node => node.type === 'Recovery').props.secondaryActions, undefined);
   foundation.passengers.activeDriverInterruptionRequest = { id: 'stop-request' }; tree = render();
-  assert.equal(all(tree).find(node => node.type === 'Recovery').props.secondaryActions.type, 'Assistance', 'the row turns into a status card: contact stays reachable');
+  assert.equal(all(tree).find(node => node.type === 'Recovery').props.secondaryActions, undefined);
   foundation.passengers.activeDriverInterruptionRequest = undefined;
   hidden = true; tree = render();
-  assert.equal(all(tree).find(node => node.type === 'Recovery').props.secondaryActions.type, 'Assistance');
+  assert.equal(all(tree).find(node => node.type === 'Recovery').props.secondaryActions, undefined);
   assert.deepEqual(sequence(tree), ['DestinationChanges', 'RideWaiting', 'PaymentReminder', 'Recovery', 'PaymentNotice', 'GpsWarning']);
   assert.match(words(tree), /Passager test/, 'without the passenger row the payment reminder says whose it is');
   assert.equal(all(tree).find(node => node.type === 'Recovery').props.hideWhenCruising, true);
+  const stop = foundation.mapState.waypoints[0];
+  stop.id = 'dropoff-active'; stop.type = 'dropoff'; stop.driverStep = { number: 3, total: 4 };
+  tree = render();
+  const shared = all(tree).find(node => node.type === 'Recovery');
+  assert.equal(shared.props.hideWhenCruising, false);
+  assert.equal(shared.props.preferredStage, 'dropoff');
+  assert.equal(shared.props.preferredBookingId, 'active');
+  assert.ok(sequence(tree).includes('Passengers'));
+  assert.ok(sequence(tree).indexOf('Recovery') < sequence(tree).indexOf('PaymentReminder'));
+  delete stop.driverStep;
   // After dropoff, the payment form gets the safe expanded budget; no instruction to drive on.
   hidden = false;
   foundation.data.driverId = 'driver';

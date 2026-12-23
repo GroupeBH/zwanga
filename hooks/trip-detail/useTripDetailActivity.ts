@@ -140,7 +140,9 @@ export function useTripDetailActivity({
     trip &&
     trip.status === 'ongoing' &&
     user &&
-    (isTripDriver || hasAcceptedBooking || trackParam)
+    (isTripDriver || (activeBooking?.isGuestRide
+      ? hasAcceptedBooking && !activeBooking.droppedOff && !activeBooking.droppedOffAt && !activeBooking.droppedOffConfirmedByPassenger
+      : hasAcceptedBooking || trackParam))
   );
 
   return {

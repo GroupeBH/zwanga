@@ -55,12 +55,18 @@ export function usePassengerDestinationChange({ booking, trip, active, refetchBo
   const live = useRef(lifecycle);
   live.current = lifecycle;
   const working = useRef(false);
+  const mutating = useRef(false);
+  const quoteAttempt = useRef(0);
   /** A late answer never updates another booking, another account or a screen that was left. */
   const isCurrent = useCallback(() => mounted.current && live.current === lifecycle && lifecycle.active &&
     lifecycle.version === getTokenSessionVersion(), [lifecycle]);
 
   // Leaving the ride (or losing the connection) drops an unconfirmed estimate: its price would be stale on return.
-  useEffect(() => { if (!active) { setPickerVisible(false); setDraft(null); setBusy(null); working.current = false; } }, [active, bookingId]);
+  useEffect(() => {
+    setPickerVisible(false); setDraft(null); setBusy(null); working.current = false; mutating.current = false;
+    ++quoteAttempt.current;
+    return () => { ++quoteAttempt.current; };
+  }, [active, bookingId]);
   useEffect(() => { setPollMs(change?.status === 'pending_driver' ? PENDING_POLL_MS : 0); }, [change?.status]);
 
   const view = passengerDestinationChangeView(change, now, dismissedId);
@@ -97,14 +103,16 @@ export function usePassengerDestinationChange({ booking, trip, active, refetchBo
 
   const loadQuote = useCallback(async (input: DestinationChangeInput, notice: string | null = null) => {
     if (working.current || !isCurrent()) return;
+    const attempt = ++quoteAttempt.current;
+    const current = () => attempt === quoteAttempt.current && isCurrent();
     working.current = true; setBusy('quote');
     setDraft({ input, quote: null, notice, error: null });
     try {
       const quote = await preview(input).unwrap();
-      if (isCurrent()) setDraft({ input, quote, notice, error: quote ? null : QUOTE_UNAVAILABLE });
+      if (current()) setDraft({ input, quote, notice, error: quote ? null : QUOTE_UNAVAILABLE });
     } catch (error) {
-      if (isCurrent()) setDraft({ input, quote: null, notice: null, error: getApiErrorMessage(error, QUOTE_UNAVAILABLE) });
-    } finally { working.current = false; if (isCurrent()) setBusy(null); }
+      if (current()) setDraft({ input, quote: null, notice: null, error: getApiErrorMessage(error, QUOTE_UNAVAILABLE) });
+    } finally { if (current()) { working.current = false; setBusy(null); } }
   }, [isCurrent, preview]);
 
   const openPicker = useCallback(() => {
@@ -120,12 +128,16 @@ export function usePassengerDestinationChange({ booking, trip, active, refetchBo
   }, [bookingId, isCurrent, loadQuote]);
 
   const requote = useCallback(() => { if (draft) void loadQuote(draft.input); }, [draft, loadQuote]);
-  const closeDraft = useCallback(() => { if (busy !== 'submit') setDraft(null); }, [busy]);
+  const closeDraft = useCallback(() => {
+    if (mutating.current) return;
+    ++quoteAttempt.current;
+    working.current = false; setBusy(null); setDraft(null);
+  }, []);
 
   const confirm = useCallback(async () => {
     const quote = draft?.quote;
-    if (!draft || !quote || working.current || !isCurrent() || remainingSeconds(quote.expiresAt, Date.now()) === 0) return;
-    working.current = true; setBusy('submit');
+    if (!draft || draft.input.bookingId !== bookingId || !quote || working.current || !isCurrent() || remainingSeconds(quote.expiresAt, Date.now()) === 0) return;
+    working.current = true; mutating.current = true; setBusy('submit');
     setDraft({ ...draft, notice: null, error: null });
     let refresh = false;
     try {
@@ -140,19 +152,19 @@ export function usePassengerDestinationChange({ booking, trip, active, refetchBo
       // Any other refusal invalidates the displayed estimate: a new one is required before confirming again.
       else setDraft({ input: draft.input, quote: null, notice: null,
         error: getApiErrorMessage(error, 'La demande n’a pas pu être envoyée. La destination et le prix n’ont pas été modifiés.') });
-    } finally { working.current = false; if (isCurrent()) setBusy(null); }
+    } finally { if (isCurrent()) { working.current = false; mutating.current = false; setBusy(null); } }
     // The new price was not delivered with the refusal: ask for it, then require a new confirmation.
     if (refresh && isCurrent()) void loadQuote(draft.input, FARE_CHANGED_NOTICE);
   }, [bookingId, draft, isCurrent, loadQuote, request]);
 
   const cancelRequest = useCallback(async () => {
     if (view.kind !== 'pending' || working.current || !isCurrent()) return;
-    working.current = true; setBusy('cancel'); setCancelError(null);
+    working.current = true; mutating.current = true; setBusy('cancel'); setCancelError(null);
     try {
       await cancel(bookingId).unwrap();
     } catch (error) {
       if (isCurrent()) setCancelError(getApiErrorMessage(error, 'La demande n’a pas pu être annulée. Vérifiez son état puis réessayez.'));
-    } finally { working.current = false; if (isCurrent()) setBusy(null); }
+    } finally { if (isCurrent()) { working.current = false; mutating.current = false; setBusy(null); } }
   }, [bookingId, cancel, isCurrent, view.kind]);
 
   const dismissResult = useCallback(() => { if (view.kind === 'result') setDismissedId(view.change.id); }, [view]);

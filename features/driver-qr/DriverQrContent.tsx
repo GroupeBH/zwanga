@@ -1,3 +1,4 @@
+import { clipboardModule } from '@/utils/expoCapabilities';
 import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, RefreshControl, ScrollView, Share, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
@@ -36,7 +37,7 @@ export function DriverQrContent({ driverId }: { driverId: string }) {
     try {
       if (action === 'preview') await Linking.openURL(link);
       else if (action === 'copy') {
-        const Clipboard = await import('expo-clipboard');
+        const Clipboard = clipboardModule();
         if (!current()) return;
         await Clipboard.setStringAsync(link);
         if (current()) setFeedback('Lien copié.');

@@ -29,7 +29,7 @@ function fixture(options = {}) {
     } } } } },
     '@/store/hooks': { useAppSelector: selector => selector(store.getState()) },
     'expo-router': { Redirect: 'Redirect' },
-    '@/features/auth/AuthWelcome': { AuthWelcome: 'Welcome' },
+    '@/features/auth/AuthEntryExperience': { AuthEntryExperience: 'GuestEntry' },
   });
   const auth = load('store/slices/authSlice.ts');
   store = configureStore({ reducer: { auth: auth.default } });
@@ -48,13 +48,13 @@ test('valid stored tokens open Home on cold start without a network call or onbo
   }
 });
 
-test('a new install reaches a single welcome screen directly, while a signed-out user has no private session', async () => {
+test('a signed-out user reaches the optional introduction entry without a private session or network call', async () => {
   const e = fixture(); await e.store.dispatch(e.auth.initializeAuth()).unwrap();
   assert.equal(e.store.getState().auth.isAuthenticated, false);
   for (const route of ['app/index.tsx', 'app/splash.tsx', 'app/onboarding.tsx', 'app/background-location-disclosure.tsx']) {
     assert.equal(e.load(route).default().props.href, '/auth-entry', route);
   }
-  assert.equal(e.load('app/auth-entry.tsx').default().type, 'Welcome');
+  assert.equal(e.load('app/auth-entry.tsx').default().type, 'GuestEntry');
   assert.equal(e.io.requests.length, 0);
 });
 

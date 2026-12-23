@@ -10,12 +10,12 @@ export function buildConfirmDriverTripInterruptionEndpoints(builder: BaseEndpoin
   return {
 confirmDriverTripInterruption: builder.mutation<
       Trip,
-      { tripId: string; bookingId?: string }
+      { tripId: string; bookingId?: string; requestId?: string }
     >({
-      query: ({ tripId, bookingId }) => ({
+      query: ({ tripId, bookingId, requestId }) => ({
         url: `/trips/${tripId}/interruption-request/confirm`,
         method: 'PUT',
-        body: bookingId ? { bookingId } : {},
+        body: cleanObject({ bookingId, requestId }),
         timeout: CRITICAL_MUTATION_TIMEOUT_MS,
       }),
       transformResponse: (response: ServerTrip) => mapServerTripToClient(response),
@@ -29,16 +29,17 @@ confirmDriverTripInterruption: builder.mutation<
     }),
 rejectDriverTripInterruption: builder.mutation<
       Trip,
-      { tripId: string; bookingId?: string; reason?: string }
+      { tripId: string; bookingId?: string; requestId?: string; reason?: string }
     >({
-      query: ({ tripId, bookingId, reason }) => ({
+      query: ({ tripId, bookingId, requestId, reason }) => ({
         url: `/trips/${tripId}/interruption-request/reject`,
         method: 'PUT',
-        body: cleanObject({ bookingId, reason }),
+        body: cleanObject({ bookingId, requestId, reason }),
         timeout: CRITICAL_MUTATION_TIMEOUT_MS,
       }),
       transformResponse: (response: ServerTrip) => mapServerTripToClient(response),
       invalidatesTags: (_result, _error, { tripId }) => [
+        'Booking',
         { type: 'Trip', id: tripId },
         { type: 'MyTrips', id: tripId },
         tripListTag,
@@ -91,6 +92,7 @@ rejectDriverTripInterruption: builder.mutation<
               { type: 'Trip' as const, id: tripId },
               { type: 'Trip' as const, id: 'LIST' },
               { type: 'Booking' as const, id: 'LIST' },
+              ...(result.autoProgress.events.some(event => event.type === 'dropoff_confirmed') ? [myTripsListTag] : []),
               ...result.autoProgress.events
                 .filter((event) => Boolean(event.bookingId))
                 .map((event) => ({ type: 'Booking' as const, id: event.bookingId! })),
@@ -104,19 +106,6 @@ rejectDriverTripInterruption: builder.mutation<
     >({
       query: (tripId: string) => `/trips/${tripId}/driver-location`,
       providesTags: (_result, _error, tripId: string) => [{ type: 'Trip', id: tripId }],
-    }),
-// Réserver des places sur un trajet
-    bookTrip: builder.mutation<void, { tripId: string; seats: number }>({
-      query: ({ tripId, seats }: { tripId: string; seats: number }) => ({
-        url: `/trips/${tripId}/book`,
-        method: 'POST',
-        body: { seats },
-        timeout: CRITICAL_MUTATION_TIMEOUT_MS,
-      }),
-      invalidatesTags: (_result, _error, { tripId }: { tripId: string }) => [
-        { type: 'Trip', id: tripId },
-        tripListTag,
-      ],
     }),
 setDriverEmergencyContacts: builder.mutation<
       DriverEmergencyContactsResponse,

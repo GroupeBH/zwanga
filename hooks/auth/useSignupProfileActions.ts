@@ -49,7 +49,7 @@ export function useSignupProfileActions({
   setStep,
   handleFinalRegister,
 }: Params) {
-  const { choosePhoto, isSelecting } = useProfilePhotoSelection({ enabled: photoEnabled });
+  const { choosePhoto, isSelecting } = useProfilePhotoSelection({ enabled: photoEnabled, scope: 'signup' });
   const active = useScreenIsActive();
   const selecting = useRef(false);
   useEffect(() => {
@@ -57,7 +57,7 @@ export function useSignupProfileActions({
     let cancelled = false;
     void (async () => {
       if (selecting.current) return;
-      const uri = await claimPendingProfileImageUri();
+      const uri = await claimPendingProfileImageUri('signup');
       if (cancelled || !uri || selecting.current) return;
       selecting.current = true;
       try {

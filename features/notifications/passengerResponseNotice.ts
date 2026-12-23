@@ -18,6 +18,8 @@ export function passengerResponseNotice(alert: RideAlert) {
     const amount = total !== null ? `Prix proposé pour le trajet : ${total.toLocaleString('fr-FR')} FC. ` : '';
     const message = `${amount}${alert.data.negotiationStage === 'passenger_counter'
       ? 'Ouvrez la commande pour accepter ou proposer votre prix ferme.'
+      : alert.data.negotiationStage === 'driver_initial'
+      ? 'Ouvrez la commande pour accepter ce prix, négocier ou chercher un autre conducteur.'
       : 'Ouvrez votre commande pour choisir « Accepter ce prix » ou « Chercher un autre conducteur ».'}`;
     return { title, message, speech: { key: `response-notice:${alert.key}`, text: `${title}. ${message}` } };
   }

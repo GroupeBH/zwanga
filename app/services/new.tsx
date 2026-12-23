@@ -7,6 +7,8 @@ import {
   s,
 } from "@/features/pro-services/ServiceLayout";
 import { ServiceRequestForm } from "@/features/pro-services/ServiceRequestForm";
+import { useOpeningRefresh } from "@/features/pro-services/useOpeningRefresh";
+import type { ProOffering } from "@/types/proServices";
 import { proError } from "@/features/pro-services/model";
 import { useGetProOfferingsQuery, useGetCurrentDocumentCaseQuery } from "@/store/api/proServicesApi";
 import { useAppSelector } from "@/store/hooks";
@@ -17,43 +19,57 @@ export default function NewServiceScreen() {
   const { service } = useLocalSearchParams<{ service?: string }>();
   const user = useAppSelector(selectUser);
   const active = useScreenIsActive();
-  const catalogue = useGetProOfferingsQuery(undefined, { skip: !active });
+  const catalogue = useGetProOfferingsQuery(undefined, { skip: !active, refetchOnMountOrArgChange: service === 'documents' });
   const current = useGetCurrentDocumentCaseQuery(undefined, { skip: !active || service !== 'documents', refetchOnMountOrArgChange: true });
-  const offering = catalogue.data?.find((item) => item.code === service);
+  const refreshingCatalogue = useOpeningRefresh(catalogue, service === 'documents');
+  const checkingCase = useOpeningRefresh(current);
+  const latestOffering = catalogue.data?.find((item) => item.code === service);
   // Check uniqueness before opening the form, not during its own cache invalidation.
   // Keep the wizard (draft, idempotency key and success receipt) mounted once admitted.
   const formScope = useMemo(() => ({ userId: user?.id, service }), [user?.id, service]);
-  const [admittedScope, setAdmittedScope] = useState<typeof formScope>();
-  const canOpenDocumentForm = active && !current.isFetching && !current.isError &&
-    !!current.currentData && !current.currentData.request;
+  const [snapshot, setSnapshot] = useState<{ scope: typeof formScope; offering: ProOffering }>();
+  const admittedScope = snapshot?.scope;
+  const offering = snapshot?.scope === formScope ? snapshot.offering : latestOffering;
+  const freshCatalogue = !refreshingCatalogue && !catalogue.isError && !catalogue.isLoading;
+  const canOpenDocumentForm = active && !checkingCase && !current.isError &&
+    current.currentData?.request === null;
+  const existingId = current.currentData?.request?.id;
   useEffect(() => {
-    if (service === 'documents' && canOpenDocumentForm) setAdmittedScope(formScope);
-  }, [service, canOpenDocumentForm, formScope]);
+    if (service === 'documents' && active && admittedScope !== formScope &&
+        !checkingCase && !current.isError && existingId)
+      router.replace(`/services/${existingId}` as Href);
+  }, [service, active, admittedScope, formScope, checkingCase, current.isError, existingId]);
+  useEffect(() => {
+    if (service === 'documents' && admittedScope !== formScope && canOpenDocumentForm && freshCatalogue && latestOffering)
+      setSnapshot({ scope: formScope, offering: latestOffering });
+  }, [service, admittedScope, canOpenDocumentForm, formScope, freshCatalogue, latestOffering]);
   if (service === 'documents' && admittedScope !== formScope && !canOpenDocumentForm) {
     const request = current.currentData?.request;
     return <ServiceLayout title="Ma demande de documents">
-      {current.isFetching ? <ActivityIndicator /> : current.isError || !current.currentData ? <>
+      {checkingCase ? <ActivityIndicator /> : current.isError || !current.currentData ? <>
         <Text style={s.error}>Impossible de vérifier votre demande existante. Réessayez.</Text>
         <ServiceButton title="Réessayer" disabled={!active} onPress={() => current.refetch()} />
       </> : request && <>
-        <Text style={s.text}>{request.canEdit ? 'Vous avez déjà une demande. Modifiez-la au lieu d’en créer une autre.' : 'Votre demande est déjà engagée. Consultez son suivi ou contactez l’assistance.'}</Text>
-        <ServiceButton title={request.canEdit ? 'Modifier ma demande' : 'Voir ma demande'}
-          onPress={() => router.replace((request.canEdit ? `/services/edit?id=${request.id}` : `/services/${request.id}`) as Href)} />
+        <Text style={s.text}>Votre demande existe déjà. Retrouvez son avancement et les messages de l’équipe.</Text>
+        <ServiceButton title="Suivre ma demande" disabled={!active}
+          onPress={() => { if (active) router.replace(`/services/${request.id}` as Href); }} />
       </>}
     </ServiceLayout>;
   }
-  if (offering)
+  if (offering && (service !== 'documents' || admittedScope === formScope || freshCatalogue))
     return (
       <ServiceRequestForm
         key={`${user?.id ?? "anonymous"}:${offering.code}`}
         offering={offering}
         active={active}
+        currentDocumentId={service === 'documents' && !checkingCase && !current.isError ? existingId : undefined}
+        cancelledRequest={service === 'documents' && current.currentData?.request === null ? current.currentData.cancelledRequest : undefined}
         initial={{ fullName: user?.name ?? "", phone: user?.phone ?? "" }}
       />
     );
   return (
     <ServiceLayout title="Nouvelle demande">
-      {catalogue.isLoading ? (
+      {catalogue.isLoading || refreshingCatalogue ? (
         <ActivityIndicator
           color="#D84D16"
           accessibilityLabel="Chargement du formulaire"
@@ -78,7 +94,7 @@ export default function NewServiceScreen() {
               secondary
               title="Réessayer"
               disabled={!active}
-              busy={catalogue.isFetching}
+              busy={refreshingCatalogue}
               onPress={() => catalogue.refetch()}
             />
           )}

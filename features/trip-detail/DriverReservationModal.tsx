@@ -35,6 +35,7 @@ export function DriverReservationModal({ workspace, blocked = false }: {
             <View style={styles.copy}><Text style={styles.name}>{booking.passengerName || 'Passager'}</Text>
               <Text style={styles.muted}>{booking.numberOfSeats} place{booking.numberOfSeats > 1 ? 's' : ''} · {homeDepartureLabel(trip.departureTime)}</Text></View>
           </View>
+          {booking.isGuestRide && <Text style={styles.muted}>Vous confirmerez l’embarquement et l’arrivée de cet invité.</Text>}
           <Text style={styles.muted}>{proposal ? 'Prix proposé par le passager' : 'Prix de la réservation'}</Text>
           <Text style={styles.fare}>{bookingFareLabel(booking, trip.price)}</Text>
           <View style={styles.route}>

@@ -58,6 +58,11 @@ export function useSupportTicketActions({
   const handleSubmitTicket = async () => {
     const isCurrent = captureScope();
     if (submitting.current || !isCurrent()) return;
+    if (ticketSubject.trim().length > 120 || ticketMessage.trim().length > 4000) {
+      showDialog({ variant: 'warning', title: 'Demande trop longue',
+        message: 'Limitez le sujet à 120 caractères et le message à 4 000 caractères.' });
+      return;
+    }
     if (!ticketSubject.trim()) {
       showDialog({
         variant: 'warning',

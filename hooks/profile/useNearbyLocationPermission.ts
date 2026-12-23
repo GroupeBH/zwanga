@@ -11,6 +11,7 @@ import { notifyLocationAccessChanged } from '@/services/locationAccessSignal';
 export function useNearbyLocationPermission(options: {
   userId?: string; driver: boolean; active: boolean; available: boolean;
   deferTrackingToCoordinator?: boolean;
+  stopDispatch?: () => Promise<boolean>;
   purpose?: 'nearby-driver' | 'passenger-trip';
 }) {
   const [, update] = useState(0);
@@ -168,6 +169,13 @@ export function useNearbyLocationPermission(options: {
       const enabled = await wait(isNearbyDriverLocationEnabled(entry.userId!), controller.signal);
       if (!valid()) return;
       entry.enabled = enabled; entry.consent = false;
+      // Revoke on the device even without a network. A failed server update must remain visible.
+      const stopDispatch = latest.current.options.stopDispatch;
+      if (stopDispatch && !await stopDispatch().catch(() => false)) {
+        if (valid()) entry.message = 'GPS hors trajet coupé. Passez hors ligne dès que le réseau revient pour suspendre les demandes.';
+        return;
+      }
+      if (!valid()) return;
       entry.message = 'Le suivi hors trajet est désactivé. Le suivi d’un trajet en cours reste inchangé.';
     } catch { if (valid()) entry.message = 'Impossible de désactiver. Réessayez.'; }
     finally { finish(controller); }

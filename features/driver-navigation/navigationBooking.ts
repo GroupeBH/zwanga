@@ -1,7 +1,7 @@
 import { RouteCoordinate, LivePassengerLocation, FRESH_DRIVER_LOCATION_MAX_AGE_MS } from './navigationModel';
 import type { Booking, Trip } from '@/types';
 import { normalizeTripMapCoordinate } from '@/utils/tripCoordinates';
-import { isFreshLocationTimestamp } from '@/utils/navigation/routeProgress';
+import { calculateDistanceMeters, isFreshLocationTimestamp } from '@/utils/navigation/routeProgress';
 import * as Location from 'expo-location';
 
 export const hasBookingPickupCompleted = (booking?: Booking | null): boolean =>
@@ -20,6 +20,9 @@ export const hasBookingDropoffCompleted = (booking?: Booking | null): boolean =>
       booking?.droppedOffAt ||
       booking?.droppedOffConfirmedAt,
   );
+
+export const isPassengerOnBoard = (booking: Booking) =>
+  booking.status === 'accepted' && hasBookingPickupCompleted(booking) && !hasBookingDropoffCompleted(booking);
 
 export const getTripLocationLabel = (
   location: Trip['departure'] | Trip['arrival'] | undefined,
@@ -73,12 +76,12 @@ export const isFreshLocationObject = (
     return false;
   }
 
-  if (!normalizeTripMapCoordinate(location.coords.latitude, location.coords.longitude)) {
+  if (!location.coords || !normalizeTripMapCoordinate(location.coords.latitude, location.coords.longitude)) {
     return false;
   }
 
   const timestamp = Number(location.timestamp);
-  return Number.isFinite(timestamp) && Date.now() - timestamp <= maxAgeMs;
+  return isFreshLocationTimestamp(timestamp, Date.now(), maxAgeMs);
 };
 
 export const normalizeDriverLocationObject = (
@@ -119,7 +122,7 @@ export const isFreshLivePassengerLocation = (
   }
 
   const timestamp = new Date(location.updatedAt).getTime();
-  return Number.isFinite(timestamp) && Date.now() - timestamp <= maxAgeMs;
+  return isFreshLocationTimestamp(timestamp, Date.now(), maxAgeMs);
 };
 
 export const hasFreshBookingPassengerLocation = (booking: Booking) => {
@@ -129,3 +132,16 @@ export const hasFreshBookingPassengerLocation = (booking: Booking) => {
 
   return isFreshLocationTimestamp(new Date(booking.passengerLocationUpdatedAt).getTime());
 };
+
+/** Suppress the missed-pickup prompt while the two phones are still together.
+ * This signal can never confirm boarding, remove a seat or hide the manual fallback. */
+export function possibleSharedMovement(booking: Booking, live: LivePassengerLocation | undefined,
+  driver: RouteCoordinate, now = Date.now()) {
+  if (booking.isGuestRide) return false;
+  const liveAt = Date.parse(live?.updatedAt ?? '');
+  const apiAt = Date.parse(booking.passengerLocationUpdatedAt ?? '');
+  const useLive = Number.isFinite(liveAt) && (!Number.isFinite(apiAt) || liveAt >= apiAt);
+  const point = useLive ? live?.coordinate : booking.passengerLocationCoordinates;
+  const at = useLive ? liveAt : apiAt;
+  return Boolean(point && now >= at && now - at <= 10_000 && calculateDistanceMeters(driver, point) <= 60);
+}

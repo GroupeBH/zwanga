@@ -1,3 +1,4 @@
+import { guestInfo } from '@/features/trip-request/guestPassenger';
 import {
   ServerUser,
   ServerBooking,
@@ -163,9 +164,10 @@ export const mapServerBookingToClient = (booking: ServerBooking): Booking => ({
   id: booking.id,
   tripId: booking.tripId,
   passengerId: booking.passengerId,
-  passengerName: formatPassengerName(booking.passenger),
-  passengerAvatar: booking.passenger?.profilePicture ?? undefined,
-  passengerPhone: booking.passenger?.phone ?? undefined,
+  ...guestInfo(booking),
+  passengerName: booking.isGuestRide ? 'Passager invité' : formatPassengerName(booking.passenger),
+  passengerAvatar: booking.isGuestRide ? undefined : booking.passenger?.profilePicture ?? undefined,
+  passengerPhone: booking.isGuestRide ? undefined : booking.passenger?.phone ?? undefined,
   numberOfSeats: booking.numberOfSeats,
   status: booking.status ?? 'pending',
   paymentMode: booking.paymentMode ?? undefined,

@@ -84,14 +84,16 @@ export function ChangeRequestDriverButton({ request, booking, trip, disabled: su
 }
 
 /** Reads only for the passenger's current, unboarded request-based reservation. */
-export function PickupDriverChange({ requestId, booking, trip, active, onChanged, onPendingChange }: {
+export function PickupDriverChange({ requestId, booking, trip, active, onChanged, onPendingChange, compact }: {
   requestId: string; booking: Booking; trip: Trip; active: boolean; onChanged?: (requestId: string) => void;
   onPendingChange?: (pending: boolean) => void;
+  /** Ride panel: a single button, with its note only once the wait has become long. */
+  compact?: boolean;
 }) {
   const enabled = useDisplayReadsEnabled(active);
   const { currentData, isError } = useGetTripRequestByIdQuery(requestId, displayReadOptions(enabled));
   return <ChangeRequestDriverButton request={currentData?.id === requestId && currentData.tripId === trip.id ? currentData : undefined}
-    booking={booking} trip={trip} disabled={!enabled || isError} onChanged={onChanged} onPendingChange={onPendingChange} />;
+    booking={booking} trip={trip} disabled={!enabled || isError} onChanged={onChanged} onPendingChange={onPendingChange} compact={compact} />;
 }
 const s = StyleSheet.create({
   section: { width: '100%', gap: 6 },

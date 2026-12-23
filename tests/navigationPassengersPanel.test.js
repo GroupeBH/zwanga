@@ -8,6 +8,7 @@ const { getNavigationPassengerStats } = loader()('features/driver-navigation/pas
 const native = { FlatList: 'List', View: 'View', Text: 'Text', TouchableOpacity: 'Button',
   StyleSheet: { create: x => x, absoluteFillObject: {}, hairlineWidth: 1 } };
 const mocks = { 'react-native': native, '@expo/vector-icons': { Ionicons: 'Icon' },
+  '@/features/navigation/RideInformationAutoDismiss': { RideInformationAutoDismiss: 'AutoDismiss' },
   '@/features/navigation/RideModal': { RideModal: 'Modal' } };
 const all = node => !node || typeof node !== 'object' ? [] : Array.isArray(node) ? node.flatMap(all)
   : [node, ...all(node.props?.children)];

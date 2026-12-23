@@ -1,4 +1,5 @@
 import { ManualAddressStatus } from '@/components/address/ManualAddressStatus';
+import { RequestReferenceField } from './RequestReferenceField';
 import { requiresRequestReference } from '@/features/trip-request/requestReference';
 import { Colors } from '@/constants/styles';
 import { toggleRequestVehicleType } from '@/features/trip-request/vehicleSelection';
@@ -108,20 +109,8 @@ export function RequestRouteStep({
             <ManualAddressStatus status={departureManualGeocodeStatus} appearance={styles} />
           </View>
         ) : null}
-        <View style={styles.routeManualWrap}>
-          <Text style={styles.routeReferenceLabel}>{departureRequired ? 'Repère au départ · obligatoire' : 'Référence au départ · facultative'}</Text>
-          <TextInput
-            style={styles.rideReferenceInput}
-            value={departureReference}
-            onChangeText={setDepartureReference}
-            placeholder="Ex. Devant la pharmacie"
-            placeholderTextColor={Colors.gray[500]}
-            accessibilityLabel={departureRequired ? 'Repère au départ, obligatoire' : 'Référence au départ, facultative'}
-            autoCapitalize="sentences"
-            returnKeyType="done"
-            maxLength={200}
-          />
-        </View>
+        {hasDepartureAddress && <RequestReferenceField target="departure" required={departureRequired}
+          value={departureReference} onChangeText={setDepartureReference} collapsible />}
       </View>
 
       <View style={styles.routeStackDivider} />
@@ -161,20 +150,8 @@ export function RequestRouteStep({
             <ManualAddressStatus status={arrivalManualGeocodeStatus} appearance={styles} />
           </View>
         ) : null}
-        <View style={styles.routeManualWrap}>
-          <Text style={styles.routeReferenceLabel}>{arrivalRequired ? 'Repère à l’arrivée · obligatoire' : 'Référence à l’arrivée · facultative'}</Text>
-          <TextInput
-            style={styles.rideReferenceInput}
-            value={arrivalReference}
-            onChangeText={setArrivalReference}
-            placeholder="Ex. Portail bleu, entrée principale"
-            placeholderTextColor={Colors.gray[500]}
-            accessibilityLabel={arrivalRequired ? 'Repère à l’arrivée, obligatoire' : 'Référence à l’arrivée, facultative'}
-            autoCapitalize="sentences"
-            returnKeyType="done"
-            maxLength={200}
-          />
-        </View>
+        {hasArrivalAddress && <RequestReferenceField target="arrival" required={arrivalRequired}
+          value={arrivalReference} onChangeText={setArrivalReference} collapsible />}
       </View>
     </View>
 
@@ -255,8 +232,8 @@ export function RequestRouteStep({
 
     <View style={styles.routeVehicleChoice}>
       <View style={styles.routeVehicleChoiceHeader}>
-        <Text style={styles.routeVehicleChoiceTitle}>Types de véhicule</Text>
-        <Text style={styles.routeVehicleChoiceHint}>Cochez un ou plusieurs types.</Text>
+        <Text style={styles.routeVehicleChoiceTitle}>Véhicules · tarifs estimés</Text>
+        <Text style={styles.routeVehicleChoiceHint}>Choix multiple</Text>
       </View>
       <View style={styles.routeVehicleChoiceRow}>
         {REGISTERED_VEHICLE_TYPE_OPTIONS.map((option) => {
@@ -309,7 +286,6 @@ export function RequestRouteStep({
                 {option.label}
               </Text>
               <View style={styles.routeVehicleEstimate}>
-                <Text style={styles.routeVehicleEstimateLabel}>Estimation</Text>
                 <Text style={styles.routeVehicleEstimatePrice}>{estimate}</Text>
               </View>
               <Ionicons

@@ -35,21 +35,25 @@ test('zones are read defensively and listed by demand, then activity, then dista
   assert.equal(new Set(['high', 'medium', 'low'].map(level => model.demandLevel(level).color)).size, 3);
 });
 
-test('reception text is honest: orders follow the transmitted position, up to about three minutes, never instantly', () => {
-  const far = model.zoneReceptionMessage(zone(), { receivingOrders: true, positionTransmitted: true });
-  assert.match(plain(far), /Approchez-vous de 2,4 km pour recevoir ses commandes\./);
-  assert.match(far, /une fois votre nouvelle position transmise, ce qui peut prendre jusqu’à environ 3 minutes/);
+test('reception text is short and honest: nothing is promised before the position is transmitted, never instantly', () => {
+  const far = model.zoneReceptionStatus(zone(), { receivingOrders: true, positionTransmitted: true });
+  assert.match(plain(far.text), /Rapprochez-vous de 2,4 km pour recevoir ses commandes/);
+  assert.equal(far.reachable, false);
   const near = zone({ withinReceptionRadius: true, approachMeters: 0, distanceMeters: 1200 });
-  assert.equal(model.zoneReceptionMessage(near, { receivingOrders: true, positionTransmitted: true }), 'Vous recevez déjà les commandes de cette zone.');
-  const waiting = model.zoneReceptionMessage(near, { receivingOrders: true, positionTransmitted: false });
-  assert.match(waiting, /à portée/); assert.match(waiting, /environ 3 minutes/);
-  assert.doesNotMatch(waiting, /recevez déjà/, 'a device position the server has not acknowledged proves nothing yet');
-  const offline = model.zoneReceptionMessage(near, { receivingOrders: false, positionTransmitted: true });
-  assert.match(offline, /Activez la réception des commandes/);
-  assert.doesNotMatch(offline, /recevez déjà/);
-  for (const message of [far, waiting, offline, model.zoneReceptionMessage(zone(), { receivingOrders: false, positionTransmitted: false })]) {
+  assert.deepEqual(model.zoneReceptionStatus(near, { receivingOrders: true, positionTransmitted: true }),
+    { reachable: true, text: 'Vous recevez ses commandes' });
+  const waiting = model.zoneReceptionStatus(near, { receivingOrders: true, positionTransmitted: false });
+  assert.equal(waiting.reachable, false, 'a device position the server has not acknowledged proves nothing yet');
+  assert.match(waiting.text, /position en cours d’envoi/);
+  const offline = model.zoneReceptionStatus(near, { receivingOrders: false, positionTransmitted: true });
+  assert.match(offline.text, /mettez-vous en ligne/); assert.equal(offline.reachable, false);
+  const note = plain(model.zoneReceptionNote(5000));
+  assert.match(note, /à moins de 5 km\..*jusqu’à environ 3 minutes/);
+  for (const message of [far.text, waiting.text, offline.text, note]) {
     assert.doesNotMatch(message, /immédiat|instantan|aussitôt|tout de suite|dès votre arrivée/i);
   }
+  assert.equal(model.zoneHeadline(zone(), 60), '2 commandes en attente');
+  assert.equal(model.zoneHeadline(zone({ waitingRequests: 0 }), 60), '6 passagers ont commandé dans l’heure');
 });
 
 test('each zone states its distance and real counters, with correct singular and plural', () => {
@@ -84,13 +88,6 @@ test('the outline is a closed ring at the zone radius, and the map frames the dr
   const many = Array.from({ length: 9 }, (_, index) => zone({ id: `z${index}`, latitude: -4.3 - index }));
   assert.ok(model.demandZonesRegion(many, null).latitudeDelta < 9, 'only the first zones set the initial frame');
   assert.deepEqual(model.demandZoneFocusRegion({ latitude: 1, longitude: 2 }), { latitude: 1, longitude: 2, latitudeDelta: 0.03, longitudeDelta: 0.03 });
-});
-
-test('directions use the existing external maps link, and only for a valid place', () => {
-  assert.equal(model.demandZoneDirectionsUrl(zone()), 'https://www.google.com/maps/dir/?api=1&destination=-4.325,15.315&travelmode=driving');
-  for (const invalid of [null, undefined, { latitude: 91, longitude: 0 }, { latitude: Number.NaN, longitude: 0 }, { latitude: '1', longitude: 2 }]) {
-    assert.equal(model.demandZoneDirectionsUrl(invalid), null);
-  }
 });
 
 test('position: rounded for the request, explained when missing, and refreshes are paced', () => {

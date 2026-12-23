@@ -1,4 +1,5 @@
 import { useTripsController } from '../../hooks/trips/useTripsController';
+import { GuestRideEntry } from '@/features/guest-rides/GuestRideEntry';
 import { TripsEditModal } from '../../features/trips/TripsEditModal';
 import { TripsHeader } from '../../features/trips/TripsHeader';
 import { styles } from '../../features/screen-styles/app/tabs/trips/index';
@@ -109,7 +110,9 @@ function TripsContent() {
           />
         }
         ListHeaderComponent={
-          model.state.mainTab === 'published' ? (
+          <>
+          <GuestRideEntry />
+          {model.state.mainTab === 'published' ? (
             <TouchableOpacity
               style={styles.recurringHubCard}
               onPress={() => model.state.router.push('/recurring-trips')}
@@ -130,7 +133,8 @@ function TripsContent() {
                 <Ionicons name="chevron-forward" size={16} color={Colors.primary} />
               </View>
             </TouchableOpacity>
-          ) : null
+          ) : null}
+          </>
         }
         ListEmptyComponent={
           model.list.showLoader ? (

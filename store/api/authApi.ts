@@ -296,25 +296,6 @@ export const authApi = baseApi.injectEndpoints({
       invalidatesTags: [currentUserTag],
     }),
 
-    // Vérification du numéro de téléphone avec code SMS
-    verifyPhone: builder.mutation<{ verified: boolean }, { phone: string; code: string }>({
-      query: (data: { phone: string; code: string }) => ({
-        url: '/auth/verify-phone',
-        method: 'POST',
-        body: data,
-      }),
-    }),
-
-    // Vérification KYC (Know Your Customer)
-    verifyKYC: builder.mutation<{ verified: boolean }, { idNumber: string; fullName: string }>({
-      query: (data: { idNumber: string; fullName: string }) => ({
-        url: '/auth/verify-kyc',
-        method: 'POST',
-        body: data,
-      }),
-      invalidatesTags: [currentUserTag],
-    }),
-
     // Déconnexion - invalide le refresh token côté serveur
     logout: builder.mutation<{ message: string }, void>({
       query: () => ({
@@ -349,8 +330,6 @@ export const {
   useVerifyPinResetOtpMutation,
   useResetPinMutation,
   useRegisterMutation,
-  useVerifyPhoneMutation,
-  useVerifyKYCMutation,
   useRefreshTokenMutation,
   useGoogleMobileMutation,
   useAppleMobileMutation,

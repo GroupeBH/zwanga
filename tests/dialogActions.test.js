@@ -17,6 +17,7 @@ function setup(os = 'android') {
       ActivityIndicator: 'Loader', Platform: { OS: os }, StyleSheet: { create: s => s } },
     '@expo/vector-icons': { Ionicons: 'Icon' },
     '@/features/navigation/RideModal': { RideModal: 'Modal' },
+    '@/features/navigation/RideInformationAutoDismiss': { RideInformationAutoDismiss: 'AutoDismiss' },
     '@/features/navigation/RideOverlayProvider': { RideOverlayProvider: 'Overlays' },
     '@/features/navigation/rideOverlayStore': { RIDE_OVERLAY_PRIORITY: { confirmation: 100 } },
     '@/utils/errorHelpers': { getApiErrorMessage: error => error.message },
@@ -28,6 +29,26 @@ function setup(os = 'android') {
 }
 const buttons = tree => nodes(tree).filter(n => n.type === 'Button');
 const modal = tree => nodes(tree).find(n => n.type === 'Modal');
+const autoDismiss = tree => nodes(tree).find(n => n.type === 'AutoDismiss');
+
+test('only explicitly opted-in passive dialogs expire; a stale timeout cannot close a newer decision', () => {
+  const { show, draw } = setup();
+  assert.equal(autoDismiss(show({ title: 'Information standard' })).props.enabled, false);
+  const info = autoDismiss(show({ title: 'Embarquement confirmé', variant: 'success', autoDismiss: true }));
+  assert.equal(info.props.enabled, true);
+  info.props.onDismiss(); assert.equal(modal(draw()).props.visible, false);
+  for (const options of [
+    { title: 'Annuler ?', actions: [{ label: 'Oui', onPress() {} }] },
+    { title: 'Attention', variant: 'warning' },
+    { title: 'Formulaire', content: React.createElement('Text') },
+    { title: 'Consentement', dismissible: false },
+  ]) {
+    const tree = show({ ...options, autoDismiss: true });
+    assert.equal(autoDismiss(tree).props.enabled, false);
+    info.props.onDismiss();
+    assert.equal(modal(draw()).props.visible, true);
+  }
+});
 
 test('every dialog action has an opaque background, readable text and a 48px touch target', () => {
   const { show } = setup();

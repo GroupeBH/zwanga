@@ -5,6 +5,8 @@ import { subscribeRideLocation } from '@/services/rideLocationStream';
 import { normalizeTripMapCoordinate } from '@/utils/tripCoordinates';
 import { requestCurrentLocation } from '@/services/currentLocationRequest';
 import { requestLocationPermission } from '@/services/locationPermissionWait';
+import { readLocationNative } from '@/services/locationNativeDeadline';
+import { isUsableLocationFix } from '@/services/locationFix';
 
 import { selectPermissionStatus, selectUserTrackedLocation } from '@/store/selectors';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
@@ -33,6 +35,7 @@ export function useUserLocation(options: UserLocationOptions = { autoRequest: tr
   const watcherGenerationRef = useRef(0);
   const passiveRequestRef = useRef<AbortController | null>(null);
   const passiveCompleteRef = useRef(false);
+  const bootstrapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mountedRef = useRef(true);
   const permissionInFlightRef = useRef<Promise<Location.LocationPermissionResponse> | null>(null);
   const manualRequestRef = useRef<{ controller: AbortController; promise: Promise<Location.LocationObject | null> } | null>(null);
@@ -42,6 +45,8 @@ export function useUserLocation(options: UserLocationOptions = { autoRequest: tr
   const sharedLocationKey = rideLocationKey ?? (isNearbyTracking && userId ? `nearby:${userId}` : null);
 
   const stopWatching = useCallback(() => {
+    if (bootstrapTimerRef.current) clearTimeout(bootstrapTimerRef.current);
+    bootstrapTimerRef.current = null;
     passiveRequestRef.current?.abort();
     passiveRequestRef.current = null;
     passiveCompleteRef.current = false;
@@ -62,7 +67,7 @@ export function useUserLocation(options: UserLocationOptions = { autoRequest: tr
     if (permissionInFlightRef.current) return permissionInFlightRef.current;
     const generation = watcherGenerationRef.current;
     const pending = (async () => {
-      let permission = await Location.getForegroundPermissionsAsync();
+      let permission = await readLocationNative(Location.getForegroundPermissionsAsync());
       if (mountedRef.current && generation === watcherGenerationRef.current
         && AppState.currentState === 'active' && allowPrompt && permission.status !== Location.PermissionStatus.GRANTED
         && permission.canAskAgain !== false) {
@@ -83,7 +88,7 @@ export function useUserLocation(options: UserLocationOptions = { autoRequest: tr
     watcherGenerationRef.current = generation;
 
     try {
-      const enabled = await Location.hasServicesEnabledAsync();
+      const enabled = await readLocationNative(Location.hasServicesEnabledAsync());
       if (!mountedRef.current || generation !== watcherGenerationRef.current || AppState.currentState !== 'active') {
         return;
       }
@@ -99,7 +104,7 @@ export function useUserLocation(options: UserLocationOptions = { autoRequest: tr
         const controller = new AbortController();
         passiveRequestRef.current = controller;
         try {
-          const location = await requestCurrentLocation(isNearbyTracking, controller.signal);
+          const location = await requestCurrentLocation(isNearbyTracking, controller.signal, { fallback: false });
           if (!location || controller.signal.aborted || !mountedRef.current ||
               generation !== watcherGenerationRef.current || AppState.currentState !== 'active') return;
           const coordinate = normalizeTripMapCoordinate(location.coords.latitude, location.coords.longitude);
@@ -123,10 +128,17 @@ export function useUserLocation(options: UserLocationOptions = { autoRequest: tr
         mayShowUserSettingsDialog: false,
       };
       let lastPublishedAt = -Infinity;
+      let receivedFix = false;
       const onLocation = (location: Location.LocationObject) => {
         if (generation !== watcherGenerationRef.current || AppState.currentState !== 'active') return;
+        if (!isUsableLocationFix(location, 120_000, 1000)) return;
         const coordinate = normalizeTripMapCoordinate(location.coords.latitude, location.coords.longitude);
         if (!coordinate) return;
+        receivedFix = true;
+        if (bootstrapTimerRef.current) clearTimeout(bootstrapTimerRef.current);
+        bootstrapTimerRef.current = null;
+        passiveRequestRef.current?.abort();
+        passiveRequestRef.current = null;
         // iOS ignores timeInterval. Limit Redux/UI updates, never the native ride progress stream.
         const now = Date.now();
         if (now - lastPublishedAt < (isNearbyTracking ? 15000 : 5000)) return;
@@ -147,6 +159,20 @@ export function useUserLocation(options: UserLocationOptions = { autoRequest: tr
       }
 
       watcherRef.current = subscription;
+      if (isNearbyTracking && !rideLocationKey && !receivedFix) {
+        // A silent balanced watcher must not leave Home empty forever. One bounded
+        // high-accuracy bootstrap, cancelled as soon as the shared/native stream delivers.
+        bootstrapTimerRef.current = setTimeout(() => {
+          bootstrapTimerRef.current = null;
+          if (!mountedRef.current || generation !== watcherGenerationRef.current ||
+              AppState.currentState !== 'active' || receivedFix) return;
+          const controller = new AbortController(); passiveRequestRef.current = controller;
+          void requestCurrentLocation(false, controller.signal, { requiredAccuracy: 250, fallback: false })
+            .then(location => { if (location && !controller.signal.aborted) onLocation(location); })
+            .catch(() => { /* A failed bootstrap leaves the shared stream and manual retry available. */ })
+            .finally(() => { if (passiveRequestRef.current === controller) passiveRequestRef.current = null; });
+        }, 3000);
+      }
     } catch (error) {
       console.warn('Impossible de suivre la position', error);
     }
@@ -164,8 +190,8 @@ export function useUserLocation(options: UserLocationOptions = { autoRequest: tr
       }
     } catch (error) {
       if (!mountedRef.current || generation !== watcherGenerationRef.current) return;
-      console.warn('Permission localisation refusée', error);
-      dispatch(setLocationPermission('denied'));
+      console.warn('Vérification de la permission de localisation indisponible', error);
+      // A native timeout is not a user refusal. Keep the last known grant and allow retry.
     }
   }, [dispatch, getPermission, startWatching]);
 
@@ -181,7 +207,7 @@ export function useUserLocation(options: UserLocationOptions = { autoRequest: tr
         dispatch(setLocationPermission(status));
         if (status !== Location.PermissionStatus.GRANTED) return null;
 
-        const enabled = await Location.hasServicesEnabledAsync();
+        const enabled = await readLocationNative(Location.hasServicesEnabledAsync());
         if (!isCurrent() || AppState.currentState !== 'active') return null;
         dispatch(setTrackingEnabled(enabled));
         if (!enabled) return null;
@@ -189,7 +215,7 @@ export function useUserLocation(options: UserLocationOptions = { autoRequest: tr
         activityListener = AppState.addEventListener('change', state => {
           if (state === 'background') controller.abort();
         });
-        const location = await requestCurrentLocation(isNearbyTracking, controller.signal);
+        const location = await requestCurrentLocation(isNearbyTracking, controller.signal, { fallback: false });
         if (!isCurrent() || !location) return null;
         const coordinate = normalizeTripMapCoordinate(location.coords.latitude, location.coords.longitude);
         if (!coordinate) return null;

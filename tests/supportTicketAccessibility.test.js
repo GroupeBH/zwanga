@@ -39,6 +39,7 @@ test('category selection and labeled input callbacks remain unchanged', () => {
   assert.equal(categories.find(n => n.props.accessibilityLabel === 'Général').props.accessibilityState.selected, true);
   categories.find(n => n.props.accessibilityLabel === 'Paiement').props.onPress();
   const inputs = f.all.filter(n => n.type === 'Input');
+  assert.deepEqual(inputs.map(n => n.props.maxLength), [120, 4000]);
   assert.deepEqual(inputs.map(n => n.props.accessibilityLabel), ['Sujet de la demande', 'Message de la demande']);
   inputs[0].props.onChangeText('Sujet modifié'); inputs[1].props.onChangeText('Message modifié');
   assert.deepEqual(f.calls, [['category', 'payment'], ['subject', 'Sujet modifié'], ['message', 'Message modifié']]);

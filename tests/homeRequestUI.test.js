@@ -104,7 +104,7 @@ test('confirmed locations show the quote immediately even if the legacy step is 
   }
   const footer = all.find(n => n.props.testID === 'home-request-footer');
   assert.equal(nodes(footer).filter(n => n.type === 'Button').length, 1);
-  assert.equal(words(footer), 'Commander le trajet');
+  assert.equal(words(footer), 'Commander · 3 500 FC');
   nodes(footer).find(n => n.type === 'Button').props.onPress(); assert.equal(f.calls.at(-1), 'submit');
   assert.ok(all.some(n => n.type === 'Scroll'), 'quote and options remain scrollable at small heights');
   assert.equal(nodes(all.find(n => n.type === 'Scroll')).some(n => n.props.testID === 'home-request-footer'), false);
@@ -204,11 +204,10 @@ test('payment, seat count, references, notes and driver targeting remain availab
   const render = () => f.hooks.render(() => HomeRequestExtras({ form: f.form }));
   let all = nodes(render()); assert.equal(all.some(n => n.type === 'Input'), false);
   const paymentToggle = all.find(n => n.props.accessibilityLabel?.startsWith('Modifier le paiement'));
-  assert.equal(words(paymentToggle), 'Cash');
-  assert.doesNotMatch(words(render()), /1 place/);
+  assert.equal(words(paymentToggle), 'Cash · 1 place');
   all.find(n => n.props.accessibilityLabel?.startsWith('Modifier le paiement')).props.onPress();
   all = nodes(render()); assert.ok(all.some(n => n.props.section === 'options'));
-  all.find(n => n.type === 'Button' && words(n).includes('Ajouter une précision')).props.onPress();
+  all.find(n => n.type === 'Button' && words(n).includes('Repères, note et conducteur')).props.onPress();
   all = nodes(render()); assert.deepEqual(all.filter(n => n.type === 'Input').map(n => n.props.accessibilityLabel),
     ['Repère au départ', 'Repère à l’arrivée', 'Note pour le conducteur']);
   assert.ok(all.some(n => n.type === 'DriverPicker'));
@@ -241,15 +240,28 @@ test('creation prominently displays the whole command price without changing the
   assert.deepEqual(f.calls, [4000], 'the existing creation controller still receives a unit price');
 });
 
-test('the compact footer removes the summary for planned orders but preserves submission errors', t => {
+test('the compact footer keeps the confirmed total for planned orders but preserves submission errors', t => {
   const f = fixture(t);
-  Object.assign(f.form, { timePreset: 'custom', numberOfSeats: 3, requestSeatsLabel: '3 places' });
+  Object.assign(f.form, { timePreset: 'custom', numberOfSeats: 3, totalBudgetLabel: '10 500 FC', requestSeatsLabel: '3 places' });
   let footer = nodes(f.render()).find(n => n.props.testID === 'home-request-footer');
-  assert.equal(words(footer), 'Commander le trajet');
+  assert.equal(words(footer), 'Commander · 10 500 FC');
   f.form.submissionError = 'Connexion interrompue. Réessayez.';
   footer = nodes(f.render()).find(n => n.props.testID === 'home-request-footer');
-  assert.equal(words(footer), 'Connexion interrompue. Réessayez.Commander le trajet');
+  assert.equal(words(footer), 'Connexion interrompue. Réessayez.Commander · 10 500 FC');
   assert.equal(nodes(footer).find(n => n.props.accessibilityLiveRegion === 'polite').props.children, f.form.submissionError);
+});
+
+test('the order button identifies guest or direct requests and hides a stale price', t => {
+  const f = fixture(t);
+  const label = () => words(nodes(f.render()).find(n => n.props.testID === 'home-request-footer'));
+  f.form.traveller = { draft: { name: 'Test' } };
+  assert.equal(label(), 'Commander pour l’invité · 3 500 FC');
+  f.form.targetDriver = { name: 'Test' };
+  assert.equal(label(), 'Envoyer à ce conducteur · 3 500 FC');
+  f.form.canSubmitRequestDetails = false;
+  assert.doesNotMatch(label(), /FC/);
+  f.form.hasChosenDepartureTime = false;
+  assert.equal(label(), 'Choisir l’heure de départ');
 });
 
 test('payment and seat controls remain usable after opening the simplified payment row', t => {
@@ -267,5 +279,5 @@ test('payment and seat controls remain usable after opening the simplified payme
   assert.notEqual(f.form.requestPaymentMode, 'cash');
   const paymentToggle = nodes(render()).find(n => n.props.accessibilityLabel?.startsWith('Modifier le paiement'));
   assert.notEqual(words(paymentToggle), 'Cash');
-  assert.doesNotMatch(words(paymentToggle), /place/);
+  assert.match(words(paymentToggle), /2 places/);
 });

@@ -2,7 +2,7 @@ import { useTripDetailData } from '../../hooks/trip-detail/useTripDetailData';
 import { useTripDetailBookingState } from '../../hooks/trip-detail/useTripDetailBookingState';
 import { useTripDetailAccess } from '../../hooks/trip-detail/useTripDetailAccess';
 import { styles } from '../screen-styles/app/trip/detail/index';
-import { type MapLocationSelection } from '@/components/LocationPickerModal';
+import type { useTripBookingLocationForm } from '@/hooks/trip-detail/useTripBookingLocationForm';
 import { Colors, Spacing } from '@/constants/styles';
 import { isTripExpired } from './tripDetailAvailability';
 import { bookingPassengerTotal, bookingProposalPrice } from './bookingPriceProposal';
@@ -24,7 +24,7 @@ interface TripDetailActionsFooterProps {
   payment: { handlePayActiveBooking: () => Promise<void>; };
   bookingState: ReturnType<typeof useTripDetailBookingState>;
   bookingSubmission: { confirmCancelBooking: () => void; handleConfirmBooking: () => Promise<void>; };
-  bookingLocation: { defaultPassengerOriginSelection: MapLocationSelection | null; openBookingModal: () => void; passengerOriginDisplay: string; passengerDestinationDisplay: string; };
+  bookingLocation: Pick<ReturnType<typeof useTripBookingLocationForm>, 'openBookingModal' | 'canInvite'>;
   /** Hauteur réelle du footer, pour réserver la place sous le contenu défilant. */
   onHeightChange?: (height: number) => void;
 }
@@ -42,10 +42,15 @@ export function TripDetailActionsFooter({
   onHeightChange,
 }: TripDetailActionsFooterProps) {
   const [changingDriver, setChangingDriver] = useState(false);
-  const { height, fontScale } = useWindowDimensions();
+  const { height, width, fontScale } = useWindowDimensions();
   const activeBooking = activity.activeBooking;
   const trip = data.trip;
   if (!trip) return null;
+  const showGuestBooking = bookingLocation.canInvite && !trip.tripRequestId && !trip.requiresPassengerKyc;
+  const stacked = width < 350 || fontScale > 1.15;
+  const choiceStyle = [styles.actionButton, styles.bookingChoice, !stacked && styles.sideBySideChoice];
+  const fare = trip.price === 0 ? 'Gratuit' : Number.isFinite(trip.price)
+    ? `${trip.price.toLocaleString('fr-FR')} FC` : 'Prix à confirmer';
   return (
     <View
       style={[styles.stickyFooter, { paddingBottom: Math.max(data.insets.bottom, 10) + 10, maxHeight: height * (fontScale > 1.3 ? 0.5 : 0.45) }]}
@@ -108,7 +113,7 @@ export function TripDetailActionsFooter({
                           <Ionicons name="ticket-outline" size={20} color={Colors.primary} />
                         </View>
                         <View style={styles.bookingHeaderCopy}>
-                          <Text style={styles.bookingCardTitle}>Ma réservation</Text>
+                          <Text style={styles.bookingCardTitle}>{activeBooking.isGuestRide ? 'Pour mon invité' : 'Ma réservation'}</Text>
                           <Text style={styles.bookingCardSubtitle}>
                             {activeBooking.numberOfSeats} place{activeBooking.numberOfSeats > 1 ? 's' : ''}{' • '}
                             {activeBooking.status === 'pending' && bookingProposalPrice(activeBooking) !== null ? 'Prix proposé : ' : 'Total : '}
@@ -193,11 +198,11 @@ export function TripDetailActionsFooter({
                               onPress={() => data.router.push(`/booking/navigate/${activeBooking.id}`)}
                               accessibilityRole="button"
                               disabled={changingDriver}
-                              accessibilityLabel={!activeBooking.pickedUp ? 'Voir l’arrivée estimée du conducteur' : 'Suivre le trajet'}
+                              accessibilityLabel={activeBooking.isGuestRide ? 'Suivre à distance' : !activeBooking.pickedUp ? 'Voir l’arrivée estimée du conducteur' : 'Suivre le trajet'}
                             >
                               <Ionicons name="navigate" size={18} color={Colors.white} />
                               <Text style={[styles.bookingActionText, styles.bookingActionNavigationText]}>
-                                {!activeBooking.pickedUp ? 'Voir l’arrivée' : 'Suivre'}
+                                {activeBooking.isGuestRide ? 'Suivre à distance' : !activeBooking.pickedUp ? 'Voir l’arrivée' : 'Suivre'}
                               </Text>
                             </TouchableOpacity>
                           )}
@@ -227,13 +232,36 @@ export function TripDetailActionsFooter({
                   <Text style={[styles.actionButtonText, styles.actionButtonTextDisabled]}>Complet • Plus de places disponibles</Text>
                 </View>
               ) : (
-                <TouchableOpacity
-                  style={[styles.actionButton, { backgroundColor: rideColors.ink, shadowOpacity: 0, elevation: 0 }]}
-                  onPress={bookingLocation.openBookingModal}
-                >
-                  <Ionicons name="car-sport-outline" size={20} color={Colors.white} />
-                  <Text style={styles.actionButtonText}>Réserver • {trip.price === 0 ? 'Gratuit' : `${trip.price} FC`}</Text>
-                </TouchableOpacity>
+                <View style={[styles.bookingChoices, stacked && styles.stackedBookingChoices]}>
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel={`Réserver · ${fare}`}
+                    accessibilityHint={trip.requiresPassengerKyc ? 'Compte vérifié requis. Invités non admis.' : undefined}
+                    style={[choiceStyle, { backgroundColor: rideColors.ink }]}
+                    onPress={() => bookingLocation.openBookingModal()}
+                  >
+                    <Ionicons name="car-sport-outline" size={20} color={Colors.white} />
+                    <View style={styles.bookingChoiceCopy}>
+                      <Text style={styles.actionButtonText}>{showGuestBooking ? 'Réserver' : `Réserver · ${fare}`}</Text>
+                      {showGuestBooking && <Text style={styles.bookingChoiceHint}>{fare}</Text>}
+                      {trip.requiresPassengerKyc && <Text style={styles.bookingChoiceHint}>Compte vérifié requis · Invités non admis</Text>}
+                    </View>
+                  </TouchableOpacity>
+                  {showGuestBooking && (
+                    <TouchableOpacity
+                      accessibilityRole="button"
+                      accessibilityLabel="Réserver pour un invité sans compte Zwanga"
+                      style={[choiceStyle, { backgroundColor: rideColors.peach }]}
+                      onPress={() => bookingLocation.openBookingModal('guest')}
+                    >
+                      <Ionicons name="person-add-outline" size={20} color={rideColors.orange} />
+                      <View style={styles.bookingChoiceCopy}>
+                        <Text style={[styles.actionButtonText, { color: rideColors.ink }]}>Pour un invité</Text>
+                        <Text style={[styles.bookingChoiceHint, { color: rideColors.muted }]}>Sans compte Zwanga</Text>
+                      </View>
+                    </TouchableOpacity>
+                  )}
+                </View>
               )}
             </View>
           );

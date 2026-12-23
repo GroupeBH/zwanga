@@ -25,6 +25,7 @@ test('missing, old, future, inaccurate or invalid GPS never creates a continuati
 function fixture() {
   const hooks = hookHarness(), calls = [], routes = [];
   let active = true, version = 0, bookingId = 'b', readState = { ...state }, location = fix();
+  let rejection;
   let previewWork = async () => ({ bookingId, passengerAmount: 2000 });
   const read = { get currentData() { return readState; }, isError: false,
     refetch: () => ({ unwrap: async () => readState }) };
@@ -36,10 +37,10 @@ function fixture() {
     '@/services/tokenSession': { getTokenSessionVersion: () => version },
     '@/utils/errorHelpers': { getApiErrorMessage: e => e.message },
     '@/store/api/destinationRecoveryApi': { useGetDestinationRecoveryQuery: () => read,
-      useChooseDestinationRecoveryMutation: () => [v => ({ unwrap: async () => { calls.push(v); return readState; } })] },
+      useChooseDestinationRecoveryMutation: () => [v => ({ unwrap: async () => { calls.push(v); if (rejection) throw rejection; return readState; } })] },
     '@/store/api/bookingApi': { useLazyGetPassengerInterruptionFarePreviewQuery: () => [() => ({ unwrap: () => previewWork(), unsubscribe() {} })] },
   })('hooks/destination-change/useDestinationRecovery.ts');
-  return { calls, routes, render: () => hooks.render(() => useDestinationRecovery(bookingId)), hooks,
+  return { calls, routes, reject: e => { rejection = e; }, render: () => hooks.render(() => useDestinationRecovery(bookingId)), hooks,
     blur: () => { active = false; }, switchAccount: () => version++, switchBooking: () => { bookingId = 'other'; },
     setRead: v => { readState = v; }, setLocation: v => { location = v; }, setPreview: fn => { previewWork = fn; },
     failRead: () => { read.isError = true; }, startRead: () => { read.isFetching = true; } };
@@ -103,4 +104,37 @@ test('completed unpaid stop cannot launch a search; an existing replacement is r
 for (const action of ['failRead', 'startRead']) test(`an old exit quote cannot be confirmed after ${action}`, async () => {
   const f = fixture(); await f.render().chooseMode('passenger_exit'); f.render().setSafe(true);
   f[action](); await f.render().confirmExit(); assert.equal(f.calls.length, 0);
+});
+
+test('a legacy preview rejected by the new server clears the amount and requires fresh consent', async () => {
+  const f = fixture();
+  await f.render().chooseMode('passenger_exit');
+  f.render().setSafe(true);
+  f.reject({ status: 409, data: { code: 'DESTINATION_EXIT_QUOTE_REFRESH_REQUIRED' } });
+  await f.render().confirmExit();
+  assert.equal(f.render().quote, null);
+  assert.equal(f.render().safe, false);
+  assert.match(f.render().error, /nouvelle estimation/);
+  assert.equal(f.calls.length, 1);
+  f.reject(null);
+  f.setPreview(async () => ({ bookingId: 'b', passengerAmount: 2300, quoteExpiresAt: new Date(Date.now() + 20000).toISOString() }));
+  await f.render().chooseMode('passenger_exit');
+  await f.render().confirmExit();
+  assert.equal(f.calls.length, 1);
+  f.render().setSafe(true);
+  await f.render().confirmExit();
+  assert.equal(f.calls[1].confirmedPassengerAmount, 2300);
+  f.hooks.unmount();
+});
+
+test('server expiry takes precedence even with a fresh position', async () => {
+  for (const quoteExpiresAt of [new Date(Date.now() - 10).toISOString(), 'invalid']) {
+    const f = fixture();
+    f.setPreview(async () => ({ bookingId: 'b', passengerAmount: 2300, quoteExpiresAt }));
+    await f.render().chooseMode('passenger_exit');
+    assert.equal(f.render().quote, null);
+    assert.match(f.render().error, /expirée/);
+    assert.equal(f.calls.length, 0);
+    f.hooks.unmount();
+  }
 });

@@ -7,6 +7,7 @@ import { homeDriverStatusView } from '@/features/home/homeDriverStatus';
 import { HOME_DASHBOARD_COLORS } from '@/features/home/homeDashboardTheme';
 import { styles } from '@/features/home/HomeHeader.styles';
 import { useDriverPositionRefresh } from '@/hooks/home/useDriverPositionRefresh';
+import { DriverAvailabilitySwitch } from './DriverAvailabilitySwitch';
 
 /** Shared status cache, plus an explicit one-shot refresh for stale positions. No extra polling or lease. */
 export const HomeDriverStatus = React.memo(function HomeDriverStatus({ active, onPress }: {
@@ -15,7 +16,7 @@ export const HomeDriverStatus = React.memo(function HomeDriverStatus({ active, o
   const online = useAppSelector(state => state.zwangaApi.config.online);
   const userId = useAppSelector(state => state.auth.logoutRequestId ? undefined : state.auth.user?.id);
   const refresh = useDriverPositionRefresh({ userId, active, online });
-  const { data, isError } = useDriverDispatchStatusQuery(undefined, { skip: !active || !online });
+  const { data, isError } = useDriverDispatchStatusQuery(undefined, { skip: !active || !online, refetchOnMountOrArgChange: true });
   const [now, setNow] = useState(() => Date.now());
   // Keeps "il y a N min" truthful while Home is visible; stopped in background.
   useEffect(() => {
@@ -25,6 +26,9 @@ export const HomeDriverStatus = React.memo(function HomeDriverStatus({ active, o
     return () => clearInterval(timer);
   }, [active, data]);
   const view = homeDriverStatusView({ online, data, isError, now });
+  if (data?.enabled && typeof data.driverOnline === 'boolean') {
+    return <DriverAvailabilitySwitch data={data} active={active} onPress={onPress} />;
+  }
   if (!view) return null;
   // A concurrent automatic acknowledgement supersedes an earlier retry message.
   const feedback = online && active && (view.action === 'refresh' || refresh.result === 'sent') ? refresh.feedback : null;

@@ -50,10 +50,11 @@ export function useTripDetailTracking({
   const tripStatus = trip?.status;
   const latitude = lastKnownLocation?.coords?.latitude;
   const longitude = lastKnownLocation?.coords?.longitude;
+  const remote = !isTripDriver && !!(activeBooking ?? bookingForTrip)?.isGuestRide;
   const latest = useRef({ presentTripDetailAutoProgressEvent, refetchTrip, refetchMyBookings, refetchTripBookings });
   latest.current = { presentTripDetailAutoProgressEvent, refetchTrip, refetchMyBookings, refetchTripBookings };
   useEffect(() => {
-    if (!isScreenActive || !trip || !canTrackTrip) {
+    if (!isScreenActive || !trip || !canTrackTrip || remote) {
       return;
     }
 
@@ -110,6 +111,7 @@ export function useTripDetailTracking({
     trip,
     tripBookings,
     tripDetailBookingStateRef,
+    remote,
   ]);
 
   useEffect(() => {
@@ -148,7 +150,7 @@ export function useTripDetailTracking({
         return;
       }
 
-      [...payload.events]
+      if (!remote) [...payload.events]
         .sort(
           (first, second) =>
             TRIP_DETAIL_AUTO_PROGRESS_PRIORITY[first.type] -
@@ -174,6 +176,7 @@ export function useTripDetailTracking({
     isScreenActive,
     tripId,
     tripStatus,
+    remote,
     canTrackTrip,
     setTrackingError,
     setLiveDriverCoordinate,

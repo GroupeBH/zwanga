@@ -138,7 +138,7 @@ export function DriverNavigationMap({
             anchor={PASSENGER_TRACKING_MARKER_ANCHOR}
             title={passenger.passengerName}
             description={passengerDescription}
-            onPress={() => {
+            onPress={passenger.isGuestRide ? undefined : () => {
               foundation.mapState.stopDriverMarkerAnimation();
               foundation.mapState.navigateAfterRelease(() => foundation.data.router.push(`/passenger/${passenger.passengerId}`));
             }}

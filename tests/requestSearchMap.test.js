@@ -53,21 +53,17 @@ test('rendering is bounded, even if an unexpected server response contains too m
 });
 
 test('map freshness uses the local receipt time even when the phone clock differs from the server', () => {
-  assert.deepEqual(searchVehicles({ ...snapshot, generatedAt: new Date(now + 3600000).toISOString() }, 'request', now, now), [{ ...marker, ageMs: 3600000 }]);
+  assert.deepEqual(searchVehicles({ ...snapshot, generatedAt: new Date(now + 3600000).toISOString() }, 'request', now, now), []);
   assert.deepEqual(searchVehicles(snapshot, 'request', now, now - 91000), []);
   assert.deepEqual(searchVehicles({ ...snapshot, vehicles: [{ ...vehicle, latitude: '15.3011', longitude: '-4.3011' }] }, 'request', now), [marker]);
 });
 
-test('old positions remain explicit last-known positions; their age advances from local receipt time', () => {
+test('stale positions disappear at one minute without depending on device wall clock', () => {
   const old = { ...vehicle, positionUpdatedAt: new Date(now - 8 * 3600000).toISOString() };
-  const [point] = searchVehicles({ ...snapshot, vehicles: [old] }, 'request', now + 30000, now);
-  assert.equal(point.ageMs, 8 * 3600000 + 30000);
-  assert.match(searchVehicleAppearance(point).description, /il y a 8 h · position ancienne/);
-  assert.equal(searchVehicleAppearance(point).opacity, 0.55);
-  assert.equal(searchVehicleAppearance({ ...marker, ageMs: 599999 }).opacity, 1);
-  assert.equal(searchVehicleAppearance({ ...marker, ageMs: 600000 }).opacity, 0.55);
+  assert.deepEqual(searchVehicles({ ...snapshot, vehicles: [old] }, 'request', now + 30000, now), []);
+  assert.equal(searchVehicles(snapshot, 'request', now + 59999, now).length, 1);
+  assert.deepEqual(searchVehicles(snapshot, 'request', now + 60000, now), []);
   assert.match(searchVehicleAppearance(marker).description, /moins d’une minute/);
-  assert.match(searchVehicleAppearance({ ...marker, ageMs: 3 * 86400000 }).description, /3 j/);
   for (const [type, title, imageType] of [['car', 'Voiture', 'car'], ['motorcycle_2_wheels', 'Moto', 'moto'], ['motorcycle_3_wheels', 'Tricycle', 'tricycle']]) {
     const appearance = searchVehicleAppearance({ ...marker, vehicleType: type });
     assert.equal(appearance.title, title);

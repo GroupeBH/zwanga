@@ -39,6 +39,39 @@ test('a failed arrival is retried after backoff even after moving beyond destina
   assert.equal(f.requests.length, 2);
 });
 
+test('passenger task loads the appropriate endpoints only for a snapshot and releases each request', async () => {
+  const calls = [];
+  const endpoint = (name) => ({
+    initiate(id, options) {
+      assert.deepEqual(options, { forceRefetch: true, subscribe: false });
+      return { name, id };
+    },
+  });
+  const load = loader({
+    '@/services/tokenRefresh': {},
+    get '@/store/api/bookingApi'() {
+      calls.push('booking');
+      return { bookingApi: { endpoints: { getBookingById: endpoint('booking') } } };
+    },
+    get '@/store/api/tripApi'() {
+      calls.push('trip');
+      return { tripApi: { endpoints: { getTripById: endpoint('trip') } } };
+    },
+    get '@/store'() {
+      calls.push('store');
+      return { store: { dispatch: data => Object.assign(Promise.resolve({ data }), {
+        unsubscribe: () => calls.push('release'), abort() {},
+      }) } };
+    },
+  });
+  const reads = load('services/background/passengerTrackingReads.ts');
+  assert.deepEqual(calls, []);
+  assert.deepEqual(await reads.getBookingSnapshot('a'), { data: { name: 'booking', id: 'a' } });
+  assert.deepEqual(calls, ['store', 'booking', 'release']);
+  assert.deepEqual(await reads.getTripSnapshot('b'), { data: { name: 'trip', id: 'b' } });
+  assert.deepEqual(calls, ['store', 'booking', 'release', 'store', 'trip', 'release']);
+});
+
 test('a recent persisted pending arrival survives process restart but expires after 90 seconds', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
   for (const [age, expected] of [[46000, true], [91000, false]]) {
@@ -101,6 +134,7 @@ test('an old saved checkpoint cannot invent a crossing, while two fresh observat
 });
 
 function driverFixture() {
+  let storeReads = 0;
   let callback, tokenFailure = false, diskFailure = false;
   let stored = JSON.stringify({ tripId: 'test-trip' }), stops = 0, sends = 0;
   const token = `x.${Buffer.from(JSON.stringify({ sub: 'synthetic-driver', exp: Math.floor(Date.now() / 1000) + 3600 })).toString('base64url')}.x`;
@@ -130,12 +164,14 @@ function driverFixture() {
     './locationDelivery': { isLocationDeliveryPending: () => false, wasLocationDeliveredRecently: () => false, recordLocationDelivery() {} },
     './rideLocationStream': { publishNativeRideLocation() {} },
     '@/store/api/tripApi': { tripApi: { endpoints: { updateDriverLocation: { initiate: value => value } } } },
-    '@/store': { store: { dispatch: () => {
+    get '@/store'() { storeReads++; return { store: { dispatch: () => {
       sends++; return Object.assign(Promise.resolve({ data: {} }), { reset() {}, abort() {} });
-    } } },
+    } } }; },
   });
   load('services/driverBackgroundLocationTask.ts');
+  assert.equal(storeReads, 0, 'task registration does not initialize Redux');
   return {
+    storeReads: () => storeReads,
     sample: () => callback({ data: { locations: [{ timestamp: Date.now(), coords: { ...destination, accuracy: 5 } }] } }),
     tokenFailure: value => { tokenFailure = value; }, diskFailure: value => { diskFailure = value; },
     stops: () => stops, sends: () => sends, stored: () => stored,
@@ -147,7 +183,9 @@ test('temporary cold SecureStore failure preserves driver tracking and delivery 
   const f = driverFixture(); f.tokenFailure(true);
   await f.sample();
   assert.equal(f.stops(), 0); assert.ok(f.stored()); assert.equal(f.sends(), 0);
+  assert.equal(f.storeReads(), 0);
   f.tokenFailure(false); t.mock.timers.tick(30000); await f.sample();
+  assert.equal(f.storeReads(), 1);
   assert.equal(f.sends(), 1); assert.equal(f.stops(), 0);
 });
 

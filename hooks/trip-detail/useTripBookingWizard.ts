@@ -6,6 +6,7 @@ import { useIsFocused } from '@react-navigation/native';
 import { useAppIsActive } from '@/hooks/useAppIsActive';
 import { Keyboard } from 'react-native';
 import type { Router } from 'expo-router';
+import type { BookingSuccess } from './useTripDetailBookingState';
 
 interface Params {
   isBooking: boolean;
@@ -29,7 +30,7 @@ interface Params {
   setBookingModalError: React.Dispatch<React.SetStateAction<string>>;
   seatLimit: number;
   isIdentityVerified: boolean;
-  setBookingSuccess: React.Dispatch<React.SetStateAction<{ visible: boolean; seats: number; }>>;
+  setBookingSuccess: React.Dispatch<React.SetStateAction<BookingSuccess>>;
   router: Router;
 }
 
@@ -148,15 +149,15 @@ export function useTripBookingWizard({
     }
   };
 
-  const openBookingSuccessModal = (seats: number) => {
-    setBookingSuccess({ visible: true, seats });
+  const openBookingSuccessModal = (seats: number, forGuest: boolean) => {
+    setBookingSuccess({ visible: true, seats, forGuest });
   };
 
   const closeBookingSuccessModal = () => {
     if (isBooking) {
       return;
     }
-    setBookingSuccess({ visible: false, seats: 0 });
+    setBookingSuccess({ visible: false, seats: 0, forGuest: false });
   };
 
   const handleViewBookings = () => {

@@ -25,7 +25,9 @@ import { usePassengerApproachAnnouncement } from '@/hooks/notifications/usePasse
 
 export function usePassengerNavigationController() {
   const data = usePassengerNavigationData();
-  const showNotice = useRideNotice(`passenger:${data.bookingId}`, data.isScreenActive);
+  const remote = !!data.booking?.isGuestRide;
+  const passengerActive = data.isScreenActive && !remote;
+  const showNotice = useRideNotice(`passenger:${data.bookingId}`, passengerActive);
 
   const state = usePassengerNavigationState({
     bookingId: data.bookingId,
@@ -59,8 +61,8 @@ export function usePassengerNavigationController() {
   });
 
   const notices = usePassengerNavigationNotices({
-    approachAnnouncements: true,
-    isScreenActive: data.isScreenActive,
+    approachAnnouncements: !remote,
+    isScreenActive: passengerActive,
     trip: data.trip,
     showNotice,
     isMountedRef: state.isMountedRef,
@@ -83,7 +85,7 @@ export function usePassengerNavigationController() {
   });
 
   const destinationNotice = usePassengerTripDestinationNotice({
-    isScreenActive: data.isScreenActive,
+    isScreenActive: passengerActive,
     isMountedRef: state.isMountedRef,
     hasPresentedTripCompletedNoticeRef: state.hasPresentedTripCompletedNoticeRef,
     hasPresentedTripDestinationApproachNoticeRef: state.hasPresentedTripDestinationApproachNoticeRef,
@@ -122,14 +124,15 @@ export function usePassengerNavigationController() {
   );
 
   usePassengerDriverLocationSync({
-    trip: data.trip,
+    remote,
+    trip: remote && !data.isTripOngoing ? undefined : data.trip,
     lastUpdate: state.lastUpdate,
     driverLocation: state.driverLocation,
     lastAcceptedDriverCoordinateRef: state.lastAcceptedDriverCoordinateRef,
     lastAcceptedDriverTimestampRef: state.lastAcceptedDriverTimestampRef,
     setDriverLocation: state.setDriverLocation,
     setLastUpdate: state.setLastUpdate,
-    driverLocationSnapshot: data.driverLocationSnapshot,
+    driverLocationSnapshot: remote && !data.isTripOngoing ? undefined : data.driverLocationSnapshot,
   });
 
   // Fonction pour récupérer la route
@@ -155,6 +158,7 @@ export function usePassengerNavigationController() {
 
   // Récupérer la route au chargement
   usePassengerNavigationTracking({
+    remote,
     isScreenActive: data.isScreenActive,
     routeFetchedRef: state.routeFetchedRef,
     setIsLoadingRoute: state.setIsLoadingRoute,
@@ -183,7 +187,7 @@ export function usePassengerNavigationController() {
     refetchTrip: data.refetchTrip,
   });
 
-  usePassengerLocationSharing({
+  const locationSharing = usePassengerLocationSharing({
     booking: data.booking,
     isTripOngoing: data.isTripOngoing,
     passengerLocationSubscriptionRef: state.passengerLocationSubscriptionRef,
@@ -214,14 +218,14 @@ export function usePassengerNavigationController() {
     passengerLocation: state.passengerLocation,
     dropoffCoordinate: coordinates.dropoffCoordinate,
     booking: data.booking,
-    isTripOngoing: data.isTripOngoing,
+    isTripOngoing: !remote && data.isTripOngoing,
     presentArrivalModal: notices.presentArrivalModal,
     presentNoShowNotice: notices.presentNoShowNotice,
     presentBoardingUncertainNotice: notices.presentBoardingUncertainNotice,
   });
 
   const driverCamera = usePassengerDriverCameraTracking({
-    isScreenActive: data.isScreenActive,
+    isScreenActive: passengerActive,
     driverLocation: state.driverLocation,
     routeCoordinates: state.routeCoordinates,
     booking: data.booking,
@@ -265,7 +269,10 @@ export function usePassengerNavigationController() {
   });
 
   const interruption = usePassengerNavigationInterruption({
-    isScreenActive: data.isScreenActive,
+    cancellation: { passengerId: data.passengerId,
+      enabled: data.isOnline && !data.offlineBooking && !data.offlineTrip && !data.isRequestingPassengerInterruption,
+      cancel: data.cancelPassengerTripInterruption, commit: data.commitPassengerInterruptionCancellation },
+    isScreenActive: passengerActive,
     booking: data.booking,
     trip: data.trip,
     requestPassengerTripInterruption: data.requestPassengerTripInterruption,
@@ -282,11 +289,11 @@ export function usePassengerNavigationController() {
 
   usePassengerApproachAnnouncement({
     userId: data.passengerId, trip: data.trip, booking: data.booking,
-    isScreenActive: data.isScreenActive && data.isOnline && !data.offlineBooking && !data.offlineTrip &&
+    isScreenActive: passengerActive && data.isOnline && !data.offlineBooking && !data.offlineTrip &&
       !interruption.canRespondToDriverInterruption && !interruption.pendingPassengerInterruptionRequest,
     locationSnapshot: data.driverLocationSnapshot,
   });
-  usePassengerEntryAnnouncement(data, interruption);
+  usePassengerEntryAnnouncement(remote ? { ...data, isScreenActive: false } : data, interruption);
   // État du trajet pour le passager
   const presentation = usePassengerNavigationPresentation({
     routeAnalysis: driverCamera.routeAnalysis,
@@ -306,7 +313,7 @@ export function usePassengerNavigationController() {
   });
 
   const pickupEstimate = usePassengerPickupEstimate({
-    booking: data.booking, trip: data.trip, isScreenActive: data.isScreenActive,
+    booking: data.booking, trip: data.trip, isScreenActive: passengerActive,
     online: data.isOnline && !data.offlineBooking && !data.offlineTrip,
     hasDriverLocation: Boolean(state.driverLocation), locationTimestamp: state.lastUpdate?.getTime(),
     routeInfo: state.routeInfo, routeSignature: context.passengerRouteSignature,
@@ -316,6 +323,7 @@ export function usePassengerNavigationController() {
   });
 
   return {
+    locationSharing,
     pickupEstimate,
     data,
     state,

@@ -175,6 +175,36 @@ test('hiding the nearest request shows the next one without restarting its highl
   hooks.unmount();
 });
 
+test('only an active personal invitation renews a spent Home highlight, even with the same departure deadline', t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() });
+  const hooks = hookHarness();
+  const store = configureStore({ reducer: { homeRequestHighlights: highlights.default,
+    auth: () => ({ user: { id: 'driver' } }) } });
+  const { useHomeRequestHighlight } = loader({ ...native, react: hooks.react,
+    '@/hooks/useAppIsActive': { useAppIsActive: () => true },
+    '@/store/hooks': { useAppDispatch: () => store.dispatch, useAppSelector: selector => selector(store.getState()) },
+  })('hooks/home/useHomeRequestHighlight.ts');
+  const original = request('a');
+  const props = { enabled: true, userId: 'driver', requests: [original], driverCoordinate: null };
+  const render = () => hooks.render(() => useHomeRequestHighlight(props)).highlightedDriverRequest;
+  render(); assert.equal(render(), original);
+  t.mock.timers.tick(610000);
+  assert.equal(render(), null);
+  props.hiddenHomePriorities = { [keys.nearbyRequest(original)]: true };
+  props.requests = [{ ...original, renewedInvitation: null }];
+  assert.equal(render(), null);
+  const fresh = { ...original, renewedInvitation: { id: 'new', expiresAt: later(40000) } };
+  props.requests = [request('other'), fresh];
+  render(); assert.equal(render(), fresh);
+  props.requests = [fresh];
+  props.hiddenHomePriorities[keys.nearbyRequest(fresh)] = true;
+  assert.equal(render(), null);
+  props.hiddenHomePriorities = {};
+  t.mock.timers.tick(40001);
+  assert.equal(render(), null);
+  hooks.unmount();
+});
+
 test('hiding a personal request affects only its priority, not the request feed or passenger bookings', () => {
   const hooks = hookHarness(), a = { ...request('a'), passengerId: 'driver' }, b = { ...request('b'), passengerId: 'driver' }, available = [request('available')];
   const { useHomePassengerActivity } = loader({ ...native, react: hooks.react,

@@ -16,6 +16,7 @@ function fixture(size = 6, os = 'android') {
     onChange: value => { changes.push(value); props.code = value; } };
   const { OtpCodeInput } = loader({ react: { ...React, ...hooks.react },
     'react-native': { View: 'View', Text: 'Text', TextInput: 'Input', TouchableOpacity: 'Button', ActivityIndicator: 'Spinner', Platform: { OS: os }, StyleSheet: { create: value => value } },
+    'expo-modules-core': { Platform: { OS: 'ios' }, requireOptionalNativeModule: () => !io.missing },
     'expo-clipboard': { getStringAsync: () => { reads.push(1); return io.clipboard(); } },
   })('components/auth/OtpCodeInput.tsx');
   const render = () => hooks.render(() => OtpCodeInput(props));
@@ -122,6 +123,17 @@ test('compact OTP keeps exactly one paste action before the boxes and preserves 
   app.paste(); await tick();
   assert.equal(app.props.code.join(''), '012345');
   assert.deepEqual(app.focuses, []);
+  app.hooks.unmount();
+});
+
+test('a missing native clipboard does not prevent typing the code', async () => {
+  const app = fixture(6, 'ios');
+  app.io.missing = true;
+  app.paste(); await tick();
+  assert.equal(app.reads.length, 0);
+  assert.match(text(app.render()), /Impossible de lire/);
+  app.inputs()[0].props.onChangeText('012345');
+  assert.deepEqual(app.props.code, Array.from('012345'));
   app.hooks.unmount();
 });
 

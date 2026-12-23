@@ -25,8 +25,20 @@ const { Notification } = load('src/notifications/entities/notification.entity.ts
 const { PassengerTripInterruptionRequest, DriverTripInterruptionRequest } = load('src/trips/entities/trip-interruption.entity.ts');
 const { BookingsService } = load('src/bookings/bookings.service.ts');
 const { BookingsController } = load('src/bookings/bookings.controller.ts');
+const { DriverRideActionsController } = load('src/bookings/waiting/booking-waiting.controller.ts');
+const { BookingWaitingService } = load('src/bookings/waiting/booking-waiting.service.ts');
+const { BookingDestinationChangesController } = load('src/bookings/destination-changes/booking-destination-changes.controller.ts');
+const { BookingDestinationChangesService } = load('src/bookings/destination-changes/booking-destination-changes.service.ts');
+const { DestinationRecoveryService } = load('src/bookings/destination-changes/destination-recovery.service.ts');
 const { CacheService } = load('src/common/services/cache.service.ts');
 const { RideDeclarationsService } = load('src/ride-declarations/ride-declarations.service.ts');
+const { RideDeclarationsController } = load('src/ride-declarations/ride-declarations.controller.ts');
+const { DeclareRideStageService } = load('src/ride-declarations/commands/declare-ride-stage.service.ts');
+const { TypeOrmRideDeclarationRepository } = load('src/ride-declarations/repositories/typeorm-ride-declaration.repository.ts');
+const { TypeOrmAutomaticRideProgressRepository } = load('src/bookings/repositories/typeorm-automatic-ride-progress.repository.ts');
+const { TypeOrmAutomaticBoardingRepository } = load('src/bookings/repositories/typeorm-automatic-boarding.repository.ts');
+const { AutomaticBoardingService } = load('src/bookings/progression/automatic-boarding.service.ts');
+const { AutomaticDropoffService } = load('src/bookings/progression/automatic-dropoff.service.ts');
 const { TransactionalNotificationsSubscriber } = load('src/notifications/transactional-notifications.subscriber.ts');
 const { BookingPriceProposal1780000113000 } = load('src/database/migrations/1780000113000-BookingPriceProposal.ts');
 const { bookingDomainProviders } = require('./bookingDomainProviders.cjs');
@@ -73,7 +85,11 @@ async function startBookingBackend() {
       validate(payload) { return { userId: payload.sub }; }
     }
     const module = await Test.createTestingModule({ imports: [PassportModule],
-      controllers: [BookingsController], providers: [TestJwtStrategy,
+      controllers: [BookingsController, RideDeclarationsController, BookingDestinationChangesController, DriverRideActionsController],
+      providers: [TestJwtStrategy, DestinationRecoveryService,
+        { provide: BookingWaitingService, useValue: new BookingWaitingService(db, cache) },
+        // The rejected change is seeded. Only the recovery endpoints are used here.
+        { provide: BookingDestinationChangesService, useValue: {} },
         // Keep the real response interceptor and its fresh access-control query.
         ...[Booking, Trip, User, PassengerTripInterruptionRequest, DriverTripInterruptionRequest]
           .map(entity => ({ provide: getRepositoryToken(entity), useValue: repo(entity) })),
@@ -81,7 +97,10 @@ async function startBookingBackend() {
         { provide: CacheService, useValue: cache },
         { provide: ConfigService, useValue: new ConfigService({ FIRST_TRIP_SUBSIDY_ENABLED: true }) },
         ...bookingDomainProviders(load),
-        { provide: RideDeclarationsService, useValue: {} }],
+        // Run the real declaration write and after-commit cache invalidation. No effects worker.
+        { provide: RideDeclarationsService, inject: [BookingsService], useFactory: bookings =>
+          new RideDeclarationsService(new DeclareRideStageService(new TypeOrmRideDeclarationRepository(db)),
+            undefined, undefined, bookings) }],
     }).compile();
     const service = module.get(BookingsService);
     app = module.createNestApplication(); app.setGlobalPrefix('api/v1');
@@ -105,12 +124,24 @@ async function startBookingBackend() {
       return { driver, passenger, stranger, trip };
     };
     return { db, service, fixture, close, actor, baseUrl: `http://127.0.0.1:${port}/api/v1`,
+      gpsServices(history) {
+        return {
+          boarding: new AutomaticBoardingService(new TypeOrmAutomaticBoardingRepository(repo(Booking), repo(User)),
+            history, { get: () => undefined }),
+          dropoff: new AutomaticDropoffService(new TypeOrmAutomaticRideProgressRepository(repo(Booking), db), history),
+          refresh: async booking => { await service.invalidateBookingCaches(booking); return booking; },
+        };
+      },
+      autoProgress: new TypeOrmAutomaticRideProgressRepository(repo(Booking), db),
+      cacheDiscovery: () => cache.set(CacheService.getTripsListKey('discovery-v2'), [], 60),
+      discovery: () => cache.get(CacheService.getTripsListKey('discovery-v2')),
       cachedBooking: id => cache.get(CacheService.getBookingKey(id)),
       blockedConnections: () => protection.count(),
       booking: id => repo(Booking).findOneByOrFail({ id }),
       trip: id => repo(Trip).findOneByOrFail({ id }),
-      notifications: () => repo(Notification).find(),
-      notices: async bookingId => (await repo(Notification).find()).filter(n => n.data?.bookingId === bookingId),
+      notificationCount: () => repo(Notification).count(),
+      notices: bookingId => repo(Notification).createQueryBuilder('notice')
+        .where("notice.data ->> 'bookingId' = :bookingId", { bookingId }).getMany(),
     };
   } catch (error) {
     try { await close(); } catch (cleanupError) { console.error('Disposable test cleanup:', cleanupError.message); }

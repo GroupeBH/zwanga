@@ -89,7 +89,12 @@ test('passenger activity removes completed transport but preserves another reser
 
 test('Home releases navigation GPS when participation ends, regardless of the old notification role', () => {
   const hooks = hookHarness(), calls = [];
+  const data = { enabled: true, driverOnline: true };
   const { useHomeLocation } = loader({ react: hooks.react,
+    '@/store/hooks': { useAppSelector: select => select({}) },
+    '@/store/api/driverDispatchApi': { driverDispatchApi: { endpoints: {
+      driverDispatchStatus: { select: () => () => ({ data }) },
+    } } },
     '@/hooks/useUserLocation': { useUserLocation: options => { calls.push(options); return {}; } },
   })('hooks/home/useHomeLocation.ts');
   const props = { isFocused: true, ongoingDriverTrip: null, ongoingPassengerBooking: booking,
@@ -105,5 +110,12 @@ test('Home releases navigation GPS when participation ends, regardless of the ol
   props.isDriver = true;
   hooks.render(() => useHomeLocation(props));
   assert.equal(calls.at(-1).continuous, true, 'driver discovery remains independent of the displayed role tab');
+  data.driverOnline = false;
+  hooks.render(() => useHomeLocation(props));
+  assert.equal(calls.at(-1).continuous, false, 'no continuous location on an idle offline driver home');
+  props.ongoingDriverTrip = { id: 'ongoing' };
+  hooks.render(() => useHomeLocation(props));
+  assert.equal(calls.at(-1).continuous, true);
+  assert.equal(calls.at(-1).rideLocationKey, 'driver:ongoing');
   hooks.unmount();
 });

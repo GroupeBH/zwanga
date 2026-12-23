@@ -22,6 +22,7 @@ function fixture(os = 'android', publicWebUrl = 'https://web.example.test') {
     'react-native-qrcode-svg': 'QR', '@/config/env': { PUBLIC_WEB_URL: publicWebUrl },
     '@/store/api/publicDriverApi': { useGetPublicDriverCardQuery: (arg, options) => { state.options = options; state.id = arg; return query; } },
     '@/services/tokenSession': { getTokenSessionVersion: () => state.version },
+    'expo-modules-core': { Platform: { OS: 'ios' }, requireOptionalNativeModule: () => true },
     'expo-clipboard': { setStringAsync: async value => { actions.push(['copy', value]); } },
     '@/utils/shareDriverQr': { shareDriverQr: async (svg, url, current) => {
       actions.push(['qr', url, current]);

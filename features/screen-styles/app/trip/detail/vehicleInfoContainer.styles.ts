@@ -32,6 +32,15 @@ export const styles = StyleSheet.create({
   actionsContainer: {
     // Container inside sticky footer
   },
+  bookingChoices: { flexDirection: 'row', gap: Spacing.sm },
+  stackedBookingChoices: { flexDirection: 'column' },
+  sideBySideChoice: { flex: 1 },
+  bookingChoice: {
+    paddingHorizontal: 8, paddingVertical: 9,
+    gap: 6, shadowOpacity: 0, elevation: 0,
+  },
+  bookingChoiceCopy: { flexShrink: 1, gap: 2 },
+  bookingChoiceHint: { fontSize: 12, fontWeight: '500', textAlign: 'center', color: Colors.white },
   actionButton: {
     backgroundColor: Colors.primary,
     minHeight: 56,

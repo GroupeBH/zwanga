@@ -17,6 +17,43 @@ function nodes(element) {
   return [element, ...nodes(element.props.children)];
 }
 
+const flattenStyle = style => Object.assign({}, ...[style].flat(Infinity).filter(Boolean));
+
+test('long messages use a measured outer width, without nested percentage or text truncation', () => {
+  const hooks = hookHarness();
+  let windowWidth = 390, fontScale = 1;
+  const load = loader({ react: { ...hooks.react, memo: React.memo },
+    'react-native': { ...native, useWindowDimensions: () => ({ width: windowWidth, fontScale }) },
+    '@expo/vector-icons': { Ionicons: 'Icon' } });
+  const { ChatMessageList } = load('components/chat/ChatMessageList.tsx');
+  const content = 'Bonjour, je vous attends devant la pharmacie.\nEntrée à droite, merci ! 🙂 '.repeat(6).slice(0, 500);
+  const message = { ...msg('long', '2026-12-15T12:00:00Z'), content };
+  const props = { messages: [message], userId: 'me', onMessageActions() {}, onRefresh() {} };
+  const render = () => hooks.render(() => ChatMessageList.type(props));
+  const inspect = list => {
+    const row = nodes(list.props.renderItem({ item: list.props.data[0] }));
+    const bubble = row.find(node => node.type === 'Button');
+    const text = row.find(node => node.type === 'Text' && node.props.children === content);
+    const width = flattenStyle(bubble.props.style).maxWidth;
+    assert.equal(typeof width, 'number');
+    assert.equal(text.props.numberOfLines, undefined);
+    assert.equal(flattenStyle(text.props.style).height, undefined);
+    assert.equal(row.some(node => String(flattenStyle(node.props.style).maxWidth).includes('%')), false);
+    return width;
+  };
+  const initial = inspect(render());
+  assert.ok(initial >= 300 && initial < 358);
+  render().props.onLayout({ nativeEvent: { layout: { width: 320 } } });
+  const narrow = inspect(render());
+  assert.ok(narrow >= 240 && narrow < 288);
+  fontScale = 2;
+  assert.ok(inspect(render()) > narrow, 'large fonts get more available line width');
+  windowWidth = 900;
+  render().props.onLayout({ nativeEvent: { layout: { width: 900 } } });
+  assert.ok(inspect(render()) <= 600, 'tablet lines stay readable');
+  hooks.unmount();
+});
+
 test('message list preserves chronological grouping, deduplication and own-message actions', () => {
   const hooks = hookHarness(), actions = [];
   const load = loader({ react: { ...hooks.react, memo: React.memo }, 'react-native': native,
@@ -46,7 +83,8 @@ test('message list preserves chronological grouping, deduplication and own-messa
 
 function screenFixture() {
   const hooks = hookHarness(), queryCalls = [], socketCalls = [];
-  let active = true;
+  let active = true, editing = false;
+  const dialogs = [];
   const router = { canGoBack: () => true, back() {}, replace() {} };
   const dispatch = () => {};
   const read = () => ({ unwrap: async () => ({}) });
@@ -55,7 +93,7 @@ function screenFixture() {
   const fetchNextPage = () => {};
   const conversation = { id: 'chat', bookingId: 'booking', participants: [] };
   const refetch = async () => {};
-  const showDialog = () => {};
+  const showDialog = value => dialogs.push(value);
   const load = loader({ react: { ...hooks.react, memo: React.memo }, 'react-native': native,
     '@expo/vector-icons': { Ionicons: 'Icon' },
     'expo-router': { useRouter: () => router, useLocalSearchParams: () => ({ id: 'chat' }) },
@@ -78,15 +116,58 @@ function screenFixture() {
         return { data: messagePages, refetch, hasNextPage: false, isFetchingNextPage: false, fetchNextPage };
       },
       useSendConversationMessageMutation: () => [read, { isLoading: false }],
-      useEditConversationMessageMutation: () => [read], useDeleteConversationMessageMutation: () => [read],
+      useEditConversationMessageMutation: () => [read, { isLoading: editing }], useDeleteConversationMessageMutation: () => [read],
       useMarkConversationAsReadMutation: () => [read],
     },
   });
   const { default: ChatScreen } = load('app/chat/[id].tsx');
   const { ChatMessageList } = load('components/chat/ChatMessageList.tsx');
-  return { hooks, queryCalls, socketCalls, ChatMessageList, setActive: value => { active = value; },
+  return { hooks, queryCalls, socketCalls, ChatMessageList, dialogs, setActive: value => { active = value; },
+    setEditing: value => { editing = value; },
     render: () => nodes(hooks.render(ChatScreen)) };
 }
+
+test('conversation has a wide multiline composer, truthful header and only actionable buttons', () => {
+  const app = screenFixture(), tree = app.render();
+  const input = tree.find(node => node.type === 'Input');
+  assert.equal(input.props.multiline, true);
+  assert.equal(input.props.scrollEnabled, true);
+  assert.equal(input.props.maxLength, 500);
+  assert.ok(flattenStyle(input.props.style).maxHeight >= 120);
+  assert.ok(!tree.some(node => node.props.children === 'En ligne'));
+  assert.deepEqual(tree.find(node => node.type === 'SafeArea').props.edges, ['top', 'left', 'right']);
+  for (const button of tree.filter(node => node.type === 'Button')) {
+    assert.equal(typeof button.props.onPress, 'function');
+    assert.equal(button.props.accessibilityRole, 'button');
+    assert.ok(button.props.accessibilityLabel);
+    assert.ok(flattenStyle(button.props.style).width >= 44);
+  }
+  const send = () => app.render().find(node => node.props.accessibilityLabel === 'Envoyer le message');
+  assert.equal(send().props.disabled, true);
+  input.props.onChangeText('Un message de plusieurs mots\nAvec une deuxième ligne.');
+  assert.equal(send().props.disabled, false);
+  input.props.onChangeText('a'.repeat(500));
+  assert.ok(app.render().some(node => JSON.stringify(node.props.children) === '[500,"/500"]'));
+  app.hooks.unmount();
+});
+
+test('editing is visible, cancellable, and cannot be cancelled or sent twice during mutation', () => {
+  const app = screenFixture();
+  app.render().find(node => node.type === app.ChatMessageList).props.onMessageActions(msg('edit', '2026-12-15T12:00:00Z'));
+  app.dialogs[0].actions.find(action => action.label === 'Modifier').onPress();
+  const button = label => app.render().find(node => node.props.accessibilityLabel === label);
+  assert.equal(button('Enregistrer la modification').props.disabled, false);
+  assert.equal(button('Annuler la modification').props.disabled, false);
+  app.setEditing(true);
+  assert.equal(button('Enregistrer la modification').props.accessibilityState.busy, true);
+  assert.equal(button('Annuler la modification').props.disabled, true);
+  assert.equal(app.render().find(node => node.type === 'Input').props.editable, false);
+  app.setEditing(false);
+  button('Annuler la modification').props.onPress();
+  assert.equal(button('Enregistrer la modification'), undefined);
+  assert.equal(app.render().find(node => node.type === 'Input').props.value, '');
+  app.hooks.unmount();
+});
 
 test('typing a draft leaves memoized list props stable; back detaches it and stops reads/socket', () => {
   const app = screenFixture();

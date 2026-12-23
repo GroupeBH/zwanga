@@ -40,6 +40,8 @@ export function ProtectedAppStack() {
         <Stack.Screen name="booking/navigate/[id]" />
         <Stack.Screen name="booking/payment" />
         <Stack.Screen name="bookings" />
+        <Stack.Screen name="guest-rides" />
+        <Stack.Screen name="ride-rescue" />
         <Stack.Screen name="chat/[id]" />
         <Stack.Screen name="driver/[id]" />
         <Stack.Screen name="driver-earnings" />
@@ -67,6 +69,7 @@ export function ProtectedAppStack() {
         <Stack.Screen name="search" options={{ presentation: 'card' }} />
         <Stack.Screen name="security" />
         <Stack.Screen name="services/[id]" />
+        <Stack.Screen name="services/document-contract" />
         <Stack.Screen name="services/edit" />
         <Stack.Screen name="services/index" />
         <Stack.Screen name="services/history" />

@@ -21,7 +21,7 @@ export function buildDriverEntryAnnouncement(input: {
   if (next && !next.completed) return message(`${next.type}:${next.id}`, next.type === 'pickup'
     ? `Votre trajet est en cours. Allez chercher le passager${address ? ` à ${address}` : ''}. Suivez la carte.`
     : `Un passager est à bord. Emmenez-le à son arrivée${address ? ` : ${address}` : ''}. Suivez la carte.`);
-  return message('ongoing', 'Votre trajet est en cours. Suivez la carte. Pour voir les passagers, ouvrez Plus, puis Les arrêts.');
+  return message('ongoing', 'Votre trajet est en cours. Suivez la carte. Pour voir les passagers, appuyez sur Arrêts, en bas de l’écran.');
 }
 
 export function buildPassengerEntryAnnouncement(input: {

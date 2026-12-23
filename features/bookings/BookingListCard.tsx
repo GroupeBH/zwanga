@@ -47,7 +47,7 @@ export const BookingListCard = React.memo(function BookingListCard({
     <View style={styles.card}>
       <CompactTripCard
         embedded
-        label={status.label}
+        label={booking.isGuestRide ? `Invité · ${status.label}` : status.label}
         labelColor={status.color}
         departure={trip ? getPlaceName(trip.departure) : 'Départ à préciser'}
         arrival={booking.passengerDestination || (trip ? getPlaceName(trip.arrival) : 'Destination à préciser')}
@@ -71,7 +71,7 @@ export const BookingListCard = React.memo(function BookingListCard({
             <TouchableOpacity style={[styles.action, styles.primary]} accessibilityRole="button"
               onPress={() => router.push(`/booking/navigate/${booking.id}`)}>
               <Ionicons name="navigate" size={16} color={Colors.white} />
-              <Text style={[styles.actionText, styles.primaryText]}>Suivre le trajet</Text>
+              <Text style={[styles.actionText, styles.primaryText]}>{booking.isGuestRide ? 'Suivre à distance' : 'Suivre le trajet'}</Text>
             </TouchableOpacity>
           )}
           {canRate && (

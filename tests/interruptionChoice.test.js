@@ -18,6 +18,13 @@ const booking = () => ({
   },
 });
 
+test("emergency continuation belongs to the rider and not a remote payer", () => {
+  const b = booking();
+  b.tripInterruptionRequest.reason = 'emergency';
+  assert.equal(getPassengerInterruptionChoice(b, 'passenger').emergency, true);
+  assert.equal(getPassengerInterruptionChoice({ ...b, isGuestRide: true }, 'passenger', true), null);
+});
+
 test("offers a choice only to a confirmed onboard passenger", () => {
   const b = booking();
   assert.deepEqual(getPassengerInterruptionChoice(b, "passenger"), {

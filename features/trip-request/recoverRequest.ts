@@ -2,6 +2,7 @@ import type { TripRequest } from '@/types';
 import { MUTATION_RECONCILIATION_DELAYS_MS } from '@/constants/network';
 
 export interface RequestAttempt {
+  isGuestRide?: boolean;
   targetDriverId?: string | null;
   startedAt: number; departure: string; arrival: string;
   departureDateMin: string; departureDateMax: string;
@@ -18,6 +19,7 @@ export async function recoverRequest(attempt: RequestAttempt, read: () => Promis
       const requests = await read();
       if (!current()) return null;
       const matches = requests.filter(request => request.id &&
+        !!attempt.isGuestRide === !!request.isGuestRide &&
         new Date(request.createdAt).getTime() >= attempt.startedAt - 10_000 &&
         request.departure.name.trim().toLowerCase() === attempt.departure &&
         request.arrival.name.trim().toLowerCase() === attempt.arrival &&

@@ -20,6 +20,43 @@ function fixture(kind) {
   return { state, sockets, options, client, join, recovery: load('services/networkRecovery.ts') };
 }
 
+test('discovery and the request map reuse the ride socket without queuing GPS or leaking subscriptions', async t => {
+  const f = fixture('chat'), frames = [], sent = [];
+  f.state.token = 'synthetic';
+  const stop = f.client.subscribeToRideAlerts(() => {});
+  await flush();
+  const socket = f.sockets[0];
+  socket.volatile = socket;
+  socket.timeout = ms => { assert.equal(ms, 4000); return socket; };
+  socket.emitWithAck = async (...args) => { sent.push(args); return { enabled: true, driverOnline: true }; };
+  const unwatch = f.client.watchRequestMap('owned', data => frames.push(data));
+  t.after(() => { unwatch(); stop(); f.client.disconnect(); });
+  assert.equal(f.sockets.length, 1);
+  assert.equal(socket.sent.some(([name]) => name === 'watch_request_map'), false);
+  socket.emit('discovery_ready');
+  assert.equal(socket.sent.at(-1)[0], 'watch_request_map');
+  const fix = { latitude: 1, longitude: 2, accuracy: 12, recordedAt: new Date().toISOString() };
+  assert.equal((await f.client.sendDiscoveryPosition(fix)).driverOnline, true);
+  assert.deepEqual(sent, [['discovery_position', fix]]);
+  const map = { requestId: 'owned', searching: true, vehicles: [], generatedAt: fix.recordedAt };
+  socket.emit('request_map', { ...map, requestId: 'other' });
+  socket.emit('request_map', { ...map, vehicles: null });
+  socket.emit('request_map', map);
+  assert.deepEqual(frames, [map]);
+  socket.disconnect();
+  assert.equal(frames.at(-1), null);
+  assert.equal(await f.client.sendDiscoveryPosition(fix), undefined);
+  socket.connect();
+  assert.equal(socket.sent.filter(([name]) => name === 'watch_request_map').length, 1);
+  socket.emit('discovery_ready');
+  assert.equal(socket.sent.filter(([name]) => name === 'watch_request_map').length, 2);
+  assert.equal(sent.length, 1);
+  unwatch();
+  assert.equal(socket.sent.at(-1)[0], 'leave_request_map');
+  socket.emit('request_map', map);
+  assert.equal(frames.length, 2);
+});
+
 test('chat connection observers open no socket, track failures and do not retain an unused connection', async () => {
   const f = fixture('chat'), states = [];
   const stop = f.client.subscribeToConnectionState(value => states.push(value));

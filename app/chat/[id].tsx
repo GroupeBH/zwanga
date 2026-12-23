@@ -63,7 +63,7 @@ export default function ChatScreen() {
   );
   const [sendMessageMutation, { isLoading: sending }] = useSendConversationMessageMutation();
   const [markConversationAsRead] = useMarkConversationAsReadMutation();
-  const [editMessageMutation] = useEditConversationMessageMutation();
+  const [editMessageMutation, { isLoading: editing }] = useEditConversationMessageMutation();
   const [deleteMessageMutation] = useDeleteConversationMessageMutation();
 
   const messages = useMemo(() => {
@@ -122,10 +122,10 @@ export default function ChatScreen() {
   useChatRealtime({ enabled: chatActive, conversationId, bookingId: conversation?.bookingId,
     userId: user?.id, dispatch, isCurrent });
 
-  const { handleSend } = useChatSendMessage({
+  const { handleSend, sendError, clearSendError } = useChatSendMessage({
     message,
     conversationId,
-    sending,
+    sending: sending || editing,
     setMessage,
     editingMessageId,
     editMessageMutation,
@@ -144,6 +144,9 @@ export default function ChatScreen() {
     conversation?.title ||
     (counterpart ? `${counterpart.firstName ?? ''} ${counterpart.lastName ?? ''}`.trim() : initialTitle) ||
     'Conversation';
+  const initials = headerTitle.trim().split(/\s+/).slice(0, 2).map(part => part.charAt(0)).join('').toUpperCase();
+  const busy = sending || editing;
+  const canSend = Boolean(message.trim()) && !busy && chatActive;
 
   const { handleEditMessage, handleDeleteMessage } = useChatMessageActions({
     user,
@@ -157,39 +160,40 @@ export default function ChatScreen() {
   });
 
   const onMessageActions = useCallback((msg: Message) => {
-    if (!isCurrent() || msg.senderId !== user?.id) return;
+    if (!isCurrent() || busy || msg.senderId !== user?.id) return;
     showDialog({ title: 'Message', actions: [
       { label: 'Annuler', variant: 'ghost' },
       { label: 'Modifier', onPress: () => handleEditMessage(msg) },
       { label: 'Supprimer', variant: 'destructive', onPress: () => handleDeleteMessage(msg) },
     ] });
-  }, [isCurrent, user?.id, showDialog, handleEditMessage, handleDeleteMessage]);
+  }, [isCurrent, busy, user?.id, showDialog, handleEditMessage, handleDeleteMessage]);
 
   return (
-    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
       <View style={styles.header}>
         <View style={styles.headerContent}>
-          <TouchableOpacity onPress={goBack} disabled={leaving} accessibilityLabel="Retour aux conversations" style={styles.backButton}>
+          <TouchableOpacity onPress={goBack} disabled={leaving} accessibilityRole="button" accessibilityLabel="Retour aux conversations" style={styles.backButton}>
             <Ionicons name="arrow-back" size={24} color={Colors.gray[900]} />
           </TouchableOpacity>
-
           <View style={styles.userInfo}>
-            <View style={styles.avatar} />
+            <View style={styles.avatar} accessible={false}>
+              <Text style={styles.avatarText} maxFontSizeMultiplier={1.5}>{initials}</Text>
+            </View>
             <View style={styles.userDetails}>
-              <Text style={styles.userName}>{headerTitle}</Text>
-              <View style={styles.userStatus}>
-                <View style={styles.onlineDot} />
-                <Text style={styles.userStatusText}>{conversationLoading ? 'Chargement…' : 'En ligne'}</Text>
-              </View>
+              <Text style={styles.userName} numberOfLines={2} accessibilityLabel={headerTitle}>{headerTitle}</Text>
+              <Text style={styles.userStatusText}>{conversationLoading ? 'Chargement…' : 'Messagerie Zwanga'}</Text>
             </View>
           </View>
 
           <TouchableOpacity
             style={styles.headerButton}
-            disabled={!counterpart?.phone}
+            accessibilityRole="button"
+            accessibilityLabel="Contacter sur WhatsApp"
+            disabled={!counterpart?.phone || !chatActive}
             onPress={async () => {
-              if (counterpart?.phone) {
+              if (isCurrent() && counterpart?.phone) {
                 await openWhatsApp(counterpart.phone, (errorMsg) => {
+                  if (!isCurrent()) return;
                   showDialog({
                     variant: 'danger',
                     title: 'Erreur',
@@ -206,9 +210,6 @@ export default function ChatScreen() {
             />
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.headerButton}>
-            <Ionicons name="ellipsis-vertical" size={20} color={Colors.gray[600]} />
-          </TouchableOpacity>
         </View>
       </View>
 
@@ -226,44 +227,54 @@ export default function ChatScreen() {
           olderError={messagesError && Boolean(messagesData?.pages.length)} onLoadOlder={loadOlder} error={messagesError}
         />}
 
-        <View style={[styles.inputContainer, { paddingBottom: Math.max(insets.bottom, 8) + 8 }]}>
-          <View style={styles.inputRow}>
-            <TouchableOpacity style={styles.inputButton}>
-              <Ionicons name="add" size={24} color={Colors.gray[600]} />
+        <View style={[styles.inputContainer, { paddingBottom: Math.max(insets.bottom, 8) }]}>
+          {editingMessageId && <View style={styles.editBanner}>
+            <Ionicons name="pencil-outline" size={18} color={Colors.gray[700]} />
+            <Text style={styles.editLabel}>Modifier le message</Text>
+            <TouchableOpacity style={styles.cancelEditButton} accessibilityRole="button"
+              accessibilityLabel="Annuler la modification" disabled={busy || !chatActive}
+              onPress={() => { if (isCurrent() && !busy) { setEditingMessageId(null); setMessage(''); clearSendError(); } }}>
+              <Ionicons name="close" size={22} color={Colors.gray[700]} />
             </TouchableOpacity>
-
+          </View>}
+          {sendError && <Text style={styles.sendError} accessibilityRole="alert" accessibilityLiveRegion="polite">{sendError}</Text>}
+          <View style={styles.inputRow}>
             <View style={styles.inputWrapper}>
               <TextInput
-                editable={chatActive}
+                editable={chatActive && !editing}
+                accessibilityLabel={editingMessageId ? 'Modifier le message' : 'Votre message'}
                 style={styles.input}
-                placeholder="Message..."
-                placeholderTextColor={Colors.gray[500]}
+                placeholder="Votre message…"
+                placeholderTextColor={Colors.gray[600]}
                 value={message}
                 onChangeText={setMessage}
                 multiline
+                scrollEnabled
+                textAlignVertical="top"
                 maxLength={500}
               />
-              <TouchableOpacity style={styles.emojiButton}>
-                <Ionicons name="happy-outline" size={24} color={Colors.gray[600]} />
-              </TouchableOpacity>
             </View>
 
             <TouchableOpacity
-              style={[styles.sendButton, message.trim() && styles.sendButtonActive]}
+              style={[styles.sendButton, (canSend || busy) && styles.sendButtonActive]}
               onPress={handleSend}
-              disabled={!message.trim() || sending || !chatActive}
+              disabled={!canSend}
+              accessibilityRole="button"
+              accessibilityLabel={editingMessageId ? 'Enregistrer la modification' : 'Envoyer le message'}
+              accessibilityState={{ disabled: !canSend, busy }}
             >
-              {sending ? (
+              {busy ? (
                 <ActivityIndicator size="small" color={Colors.white} />
               ) : (
               <Ionicons
-                name="send"
+                name={editingMessageId ? 'checkmark' : 'arrow-up'}
                 size={20}
-                color={message.trim() ? Colors.white : Colors.gray[600]}
+                color={canSend ? Colors.white : Colors.gray[600]}
               />
               )}
             </TouchableOpacity>
           </View>
+          {message.length >= 400 && <Text style={styles.characterCount}>{message.length}/500</Text>}
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>

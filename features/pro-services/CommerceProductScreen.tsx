@@ -5,6 +5,8 @@ import * as Crypto from 'expo-crypto';
 import { router, type Href } from 'expo-router';
 import { ServiceLayout, ServiceButton, s } from './ServiceLayout';
 import { commerceMoney } from './commerceModel';
+import { canChooseProduct, matchesCommerceQuote } from './commerceValidation';
+import { discardDocumentPhoto, prepareDocumentPhoto } from './documentPhoto';
 import { proError } from './model';
 import { useCommerceProductQuery, useCommerceQuoteQuery, useCommerceApplyMutation, useCommerceUploadMutation } from '@/store/api/commerceApi';
 import { useGetVehiclesQuery } from '@/store/api/vehicleApi';
@@ -19,39 +21,48 @@ export function CommerceProductScreen({ id }: { id: string }) {
   const user = useAppSelector(selectUser), enabled = useDisplayReadsEnabled(useScreenIsActive());
   const scope = useWalletScreenScope(user?.id, enabled);
   const product = useCommerceProductQuery(id, displayReadOptions(enabled));
-  const p = product.currentData;
+  const p = product.currentData && canChooseProduct(product.currentData, id) ? product.currentData : undefined;
+  const productUnavailable = product.isError || (product.currentData !== undefined && !p);
   const [mode, setMode] = useState<'cash' | 'credit'>('cash'), [planId, setPlan] = useState('');
-  const selectedPlan = planId || p?.prices.plans[0]?.id;
+  const selectedPlan = p?.prices.plans.find(plan => plan.id === planId)?.id ?? p?.prices.plans[0]?.id;
   const quote = useCommerceQuoteQuery({ id, mode, planId: mode === 'credit' ? selectedPlan : undefined }, displayReadOptions(enabled && !!p && (mode === 'cash' || !!selectedPlan)));
-  const q = quote.currentData;
-  const [notes, setNotes] = useState(''), [message, setMessage] = useState(''), [confirm, setConfirm] = useState(false), [submitted, setSubmitted] = useState(false);
+  const q = p && quote.currentData && matchesCommerceQuote(quote.currentData, p, mode, selectedPlan) ? quote.currentData : undefined;
+  const invalidQuote = quote.currentData !== undefined && !q && !quote.isFetching;
+  const [reviewedHash, setReviewedHash] = useState('');
+  const confirm = !!q && reviewedHash === q.quoteHash;
+  const [notes, setNotes] = useState(''), [message, setMessage] = useState(''), [submitted, setSubmitted] = useState(false);
   const [attachments, setAttachments] = useState<Record<string, string>>({}), [vehicleId, setVehicle] = useState(''), [caseId, setCase] = useState('');
   const [caseCursor, setCaseCursor] = useState<string>();
   const vehicles = useGetVehiclesQuery(undefined, displayReadOptions(enabled && p?.kind === 'document'));
   const cases = useGetMyProCasesQuery(caseCursor, displayReadOptions(enabled && p?.kind === 'document'));
   const [apply, applyState] = useCommerceApplyMutation(), [upload, uploadState] = useCommerceUploadMutation();
   const lock = useRef(false), operation = useRef<{ payload: string; id: string } | null>(null);
-  const choose = (newMode: 'cash' | 'credit', newPlan = planId) => { setMode(newMode); setPlan(newPlan); setConfirm(false); setMessage(''); };
+  const choose = (newMode: 'cash' | 'credit', newPlan = planId) => { setMode(newMode); setPlan(newPlan); setReviewedHash(''); setMessage(''); };
   const attach = async (code: string) => {
     const current = scope(); if (!current() || lock.current) return;
     lock.current = true;
+    let prepared: string | null = null;
     try {
-      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', quality: 0.8, allowsMultipleSelection: false });
+      const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', quality: 1, base64: false, exif: false, allowsEditing: false, allowsMultipleSelection: false });
       if (result.canceled || !current()) return;
-      const asset = result.assets[0];
-      if (asset.fileSize && asset.fileSize > 5 * 1024 * 1024) { setMessage('Choisissez une image de moins de 5 Mo.'); return; }
+      prepared = await prepareDocumentPhoto(result.assets[0].uri, 5 * 1024 * 1024);
+      if (!current()) return;
+      if (!prepared) { setMessage('Choisissez une image de moins de 5 Mo.'); return; }
       const form = new FormData();
-      form.append('file', { uri: asset.uri, name: asset.fileName || 'justificatif.jpg', type: asset.mimeType || 'image/jpeg' } as unknown as Blob);
+      form.append('file', { uri: prepared, name: 'justificatif.jpg', type: 'image/jpeg' } as unknown as Blob);
       const saved = await upload(form).unwrap();
       if (current()) setAttachments(items => ({ ...items, [code]: saved.id }));
     } catch (e) { if (current()) setMessage(proError(e)); }
-    finally { lock.current = false; }
+    finally {
+      if (prepared) await discardDocumentPhoto(prepared);
+      lock.current = false;
+    }
   };
-  const ready = enabled && !!q && !quote.isFetching && !quote.isError && !product.isError &&
-    !!p && p.details.requiredEvidence.every(code => attachments[code]) && (p.kind !== 'document' || (!!vehicleId && !!caseId));
+  const ready = enabled && !!q && !quote.isFetching && !quote.isError && !productUnavailable && !product.isFetching &&
+    !!p && p.details.requiredEvidence.every(code => typeof attachments[code] === 'string' && !!attachments[code]) && (p.kind !== 'document' || (!!vehicleId && !!caseId));
   const submit = async () => {
     const current = scope(); if (!current() || !ready || !q || !p || lock.current) return;
-    if (!confirm) { setConfirm(true); return; }
+    if (!confirm) { setReviewedHash(q.quoteHash); return; }
     lock.current = true; setMessage('');
     const body = { productId: id, mode: q.mode, planId: q.planId ?? undefined, quoteHash: q.quoteHash, depositMinor: q.depositMinor,
       installments: q.installments, period: q.period, notes: notes.trim(), evidence: p.details.requiredEvidence.map(code => ({ code, attachmentId: attachments[code] })),
@@ -61,14 +72,14 @@ export function CommerceProductScreen({ id }: { id: string }) {
     try {
       await apply({ ...body, mutationId: operation.current.id }).unwrap();
       if (current()) { setSubmitted(true); setMessage('Votre dossier est envoyé. Aucun débit maintenant : vous lirez le contrat avant de payer.'); }
-    } catch (e) { if (current()) { setMessage(proError(e)); setConfirm(false); void quote.refetch(); } }
+    } catch (e) { if (current()) { setMessage(proError(e)); setReviewedHash(''); void quote.refetch(); } }
     finally { lock.current = false; }
   };
   return <ServiceLayout title={confirm ? 'Votre choix' : 'Détail du produit'} compact footer={submitted ?
     <ServiceButton title="Suivre mes achats" onPress={() => router.replace('/services/purchases' as Href)} /> :
     <ServiceButton title={confirm ? 'Envoyer mon dossier' : 'Vérifier mon choix'} disabled={!ready || uploadState.isLoading} busy={applyState.isLoading} onPress={submit} />}>
     {product.isLoading && <ActivityIndicator />}
-    {product.isError && <View style={s.notice}><Text style={s.error}>Produit indisponible. Aucun paiement n’a été lancé.</Text><ServiceButton title="Réessayer" secondary disabled={!enabled} onPress={() => void product.refetch()} /></View>}
+    {productUnavailable && <View style={s.notice}><Text style={s.error}>Produit indisponible. Aucun paiement n’a été lancé.</Text><ServiceButton title="Réessayer" secondary disabled={!enabled} onPress={() => void product.refetch()} /></View>}
     {p && <>
       {!!p.details.imageUrl && !confirm && <Image source={{ uri: p.details.imageUrl }} style={{ width: '100%', height: 170 }} resizeMode="contain" accessibilityLabel={p.name} />}
       <Text style={s.title}>{p.name}</Text>
@@ -86,8 +97,10 @@ export function CommerceProductScreen({ id }: { id: string }) {
         <Text style={s.label}>{selectedPlan === plan.id ? '●' : '○'} {plan.count} {plan.period === 'week' ? 'semaines' : 'mois'}</Text>
       </TouchableOpacity>)}
       {quote.isFetching && <ActivityIndicator accessibilityLabel="Calcul du prix" />}
-      {quote.isError && <><Text style={s.error}>{proError(quote.error)}</Text><ServiceButton title="Actualiser le prix" secondary disabled={!enabled} onPress={() => void quote.refetch()} /></>}
-      {q && !quote.isFetching && <View style={s.section}>
+      {(quote.isError || invalidQuote) && <><Text style={s.error}>{quote.isError ? proError(quote.error) : 'Devis indisponible. Actualisez le prix.'}</Text>
+        <ServiceButton title="Actualiser le prix" secondary disabled={!enabled || quote.isFetching || product.isFetching}
+          onPress={() => { setReviewedHash(''); void product.refetch(); void quote.refetch(); }} /></>}
+      {q && !quote.isFetching && !quote.isError && <View style={s.section}>
         <Text style={s.label}>Avant la remise : {commerceMoney(q.beforeDeliveryMinor)}</Text>
         {q.mode === 'credit' && <><Text style={s.text}>{q.depositMinor === '0' ? 'Première échéance payée en avance.' : `Acompte de ${commerceMoney(q.depositMinor)}, inclus dans le total.`}</Text>
           <Text style={s.text}>{q.installments} échéances de {commerceMoney(q.installmentAmountsMinor[0])}{q.period === 'week' ? ' par semaine' : ' par mois'}{q.installmentAmountsMinor.at(-1) !== q.installmentAmountsMinor[0] ? ` ; dernière : ${commerceMoney(q.installmentAmountsMinor.at(-1)!)}` : ''}.</Text>
@@ -100,8 +113,8 @@ export function CommerceProductScreen({ id }: { id: string }) {
       </View>}
       {!confirm && !submitted && <>
         {p.kind === 'document' && <View style={s.section}><Text style={s.label}>Véhicule et dossier documentaire</Text>
-          {vehicles.currentData?.filter(v => v.isActive).map(v => <TouchableOpacity key={v.id} style={s.option} onPress={() => setVehicle(v.id)}><Text style={s.text}>{v.id === vehicleId ? '●' : '○'} {v.brand} {v.model} · {v.licensePlate}</Text></TouchableOpacity>)}
-          {cases.currentData?.items.filter(c => c.serviceCode === 'documents').map(c => <TouchableOpacity key={c.id} style={s.option} onPress={() => setCase(c.id)}><Text style={s.text}>{c.id === caseId ? '●' : '○'} Dossier du {new Date(c.createdAt).toLocaleDateString('fr-FR')}</Text></TouchableOpacity>)}
+          {Array.isArray(vehicles.currentData) && vehicles.currentData.filter(v => v?.isActive).map(v => <TouchableOpacity key={v.id} style={s.option} onPress={() => setVehicle(v.id)}><Text style={s.text}>{v.id === vehicleId ? '●' : '○'} {v.brand} {v.model} · {v.licensePlate}</Text></TouchableOpacity>)}
+          {Array.isArray(cases.currentData?.items) && cases.currentData.items.filter(c => c?.serviceCode === 'documents').map(c => <TouchableOpacity key={c.id} style={s.option} onPress={() => setCase(c.id)}><Text style={s.text}>{c.id === caseId ? '●' : '○'} Dossier du {new Date(c.createdAt).toLocaleDateString('fr-FR')}</Text></TouchableOpacity>)}
           {!!cases.currentData?.nextCursor && <ServiceButton title="Autres dossiers" secondary onPress={() => setCaseCursor(cases.currentData?.nextCursor ?? undefined)} />}
           <ServiceButton title="Préparer mon dossier documentaire" secondary onPress={() => router.push('/services/new?service=documents')} />
         </View>}

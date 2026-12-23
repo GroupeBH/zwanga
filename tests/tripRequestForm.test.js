@@ -211,6 +211,7 @@ function submissionHarness({ create, list = () => Promise.resolve([]), verified 
   const identityChecks = [];
   const identity = { isIdentityVerified: verified, checkIdentity: (...args) => identityChecks.push(args), refreshKycStatus() {} };
   const { useRequestSubmission } = loader({
+    '@/hooks/useGuestRideAvailability': { useGuestRideAvailability: eligible => eligible },
     ...(addressResolver ? { '@/services/sharedRouteAddresses': { resolveSharedRouteAddresses: addressResolver } } : {}),
     react: hooks.react,
     'expo-router': { useRouter: () => ({ replace: (route) => routes.push(route) }) },
@@ -219,11 +220,6 @@ function submissionHarness({ create, list = () => Promise.resolve([]), verified 
     '@/services/analytics': { trackEvent: async () => {} },
     '@/services/tripLocationPermission': { offerTripLocationPermission: (...args) => permissionOffers.push(args) },
     '@/constants/network': { MUTATION_RECONCILIATION_DELAYS_MS: [0, 0] },
-    '@/utils/errorHelpers': {
-      isAmbiguousTransportError: (error) => error.status === 'TIMEOUT_ERROR', getApiErrorMessage: (_error, fallback) => fallback,
-      isPassengerKycRequiredError: (error) => error.data?.code === 'PASSENGER_KYC_REQUIRED',
-      isExtraSeatsIdentityError: (error) => error.data?.reason === 'extra_seats',
-    },
     '@/utils/requestNavigation': { getTripRequestDetailHref: (id) => '/request/' + id },
     '@/store/api/driverDispatchApi': { useDriverDispatchStatusQuery: () => ({ data: { enabled: dispatchEnabled } }) },
     '@/store/api/tripRequestApi': {
@@ -244,6 +240,77 @@ function submissionHarness({ create, list = () => Promise.resolve([]), verified 
   };
   return { hooks, dialogs, routes, permissionOffers, props, identity, identityChecks, render: () => hooks.render(() => useRequestSubmission(props)) };
 }
+
+test('guest ride submits once, keeps the chosen pickup and payment, and never asks for organizer GPS', async t => {
+  const sent = [];
+  const app = submissionHarness({ create: async body => { sent.push(body); return { id: 'guest' }; } });
+  t.after(() => app.hooks.unmount());
+  const guest = { name: '  Béa  Test ', phone: '081 000 0000', consent: false };
+  app.render().traveller.change(guest);
+  await app.render().handleCreateRequest();
+  assert.equal(sent.length, 0);
+  assert.match(app.dialogs.at(-1).message, /partage/);
+  app.render().traveller.change({ ...guest, consent: true });
+  const form = app.render();
+  await Promise.all([form.handleCreateRequest(), form.handleCreateRequest()]);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0].guestPassenger, { name: 'Béa Test', phone: '+243810000000', consent: true });
+  assert.equal(sent[0].departureLocation, 'Gombe');
+  assert.equal(sent[0].paymentMode, app.props.requestPaymentMode);
+  assert.ok(!JSON.stringify(sent[0].description || '').includes('Béa'));
+  assert.deepEqual(app.routes, ['/request/guest']);
+  assert.deepEqual(app.permissionOffers, []);
+});
+
+test('a guest refusal keeps the chosen traveller without creating a personal ride or retrying', async t => {
+  for (const [status, code, message] of [
+    [503, 'GUEST_RIDES_UNAVAILABLE', /trajets pour un invité sont indisponibles/],
+    [400, 'GUEST_TEST_RECIPIENT_REQUIRED', /numéro invité prévu/],
+  ]) {
+    const sent = [];
+    const app = submissionHarness({ create: async body => {
+      sent.push(body);
+      throw { status, data: { code } };
+    } });
+    t.after(() => app.hooks.unmount());
+    const guest = { name: 'Test', phone: '0810000000', consent: true };
+    app.render().traveller.change(guest);
+    await app.render().handleCreateRequest();
+    assert.match(app.render().submissionError, message);
+    assert.deepEqual(app.render().traveller.draft, guest);
+    assert.equal(sent.length, 1);
+    assert.ok(sent[0].guestPassenger);
+    assert.deepEqual(app.routes, []);
+  }
+});
+
+test('switching back to self removes all guest data from the command', async t => {
+  let sent;
+  const app = submissionHarness({ create: async body => { sent = body; return { id: 'self' }; } });
+  t.after(() => app.hooks.unmount());
+  app.render().traveller.change({ name: 'Test', phone: 'invalid', consent: true });
+  await app.render().handleCreateRequest();
+  assert.equal(sent, undefined);
+  app.render().traveller.change(null);
+  await app.render().handleCreateRequest();
+  assert.equal('guestPassenger' in sent, false);
+  assert.equal(app.permissionOffers.length, 1);
+});
+
+test('guest ride timeout never opens an identical self order or sends a second POST', async t => {
+  let body, count = 0;
+  const app = submissionHarness({
+    create: async data => { body = data; count++; throw { status: 'TIMEOUT_ERROR' }; },
+    list: async () => [{ ...body, guestPassenger: undefined, id: 'self', numberOfSeats: 1,
+      createdAt: new Date().toISOString(), departure: { name: 'Gombe' }, arrival: { name: 'Limete' } }],
+  });
+  t.after(() => app.hooks.unmount());
+  app.render().traveller.change({ name: 'Test', phone: '0810000000', consent: true });
+  await app.render().handleCreateRequest();
+  await app.render().handleCreateRequest();
+  assert.deepEqual(app.routes, []);
+  assert.equal(count, 1);
+});
 
 test('an unavailable chosen driver never broadcasts until the passenger explicitly agrees', async () => {
   const sent = [];

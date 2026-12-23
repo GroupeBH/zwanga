@@ -62,6 +62,7 @@ export function SupportTicketModal({
               <TextInput
                 style={styles.textInput}
                 accessibilityLabel="Sujet de la demande"
+                maxLength={120}
                 value={ticketSubject}
                 onChangeText={setTicketSubject}
                 placeholder="Ex : mon paiement n'apparaît pas"
@@ -103,6 +104,7 @@ export function SupportTicketModal({
               <TextInput
                 style={[styles.textInput, styles.textArea]}
                 accessibilityLabel="Message de la demande"
+                maxLength={4000}
                 value={ticketMessage}
                 onChangeText={setTicketMessage}
                 placeholder="Décrivez ce qui se passe, quand cela arrive et ce que vous avez déjà essayé."

@@ -11,7 +11,7 @@ function setup(t) {
     'react-native': { Platform: { OS: 'android' } },
     'react-native-maps': { PROVIDER_GOOGLE: 'google' },
     '@/store/api/googleMapsApi': { TravelMode: { DRIVING: 'driving' } },
-    '@/utils/routeHelpers': { calculateDistance: () => 2 },
+    '@/utils/routeHelpers': loader()('utils/routes/routeGeometry.ts'),
   });
   const { useDriverNavigationRoute } = load('hooks/driver-navigation/useDriverNavigationRoute.ts');
   const { useNavigationRequestGuard } = load('hooks/navigation/useNavigationRequestGuard.ts');
@@ -47,6 +47,24 @@ test('changed driver destination clears previous steps/ETA before the failed net
   assert.equal(f.state.duration, null); assert.deepEqual(f.state.steps, []);
   f.requests[1].reject({ status: 500 }); await pending;
   assert.equal(f.state.duration, null); assert.equal(f.props.currentStepIndexRef.current, 0);
+});
+
+test('shared stops preserve road bends even when endpoints are close, and never invent a fallback line', async t => {
+  const f = setup(t);
+  f.props.sharedStop = true;
+  const close = { ...origin, latitude: origin.latitude + .0002 };
+  f.props.activeNavigationDestination = { kind: 'pickup', id: 'a', coordinate: close };
+  f.props.activeRouteDestination = close;
+  const road = [origin, { ...origin, longitude: 15.21 }, { ...close, longitude: 15.21 }, close];
+  f.props.decodePolyline = () => road;
+  const pending = f.render().fetchRoute();
+  f.requests[0].resolve(f.response); await pending;
+  assert.deepEqual(f.state.coordinates, road);
+  f.props.routeSignature = 'next-stop';
+  const next = f.render().fetchRoute();
+  f.requests[1].resolve({ routes: [] }); await next;
+  assert.deepEqual(f.state.coordinates, []);
+  assert.equal(f.state.duration, null);
 });
 
 test('same-scope driver rerouting failure preserves a valid route, but old callbacks cannot redraw a new scope', async t => {

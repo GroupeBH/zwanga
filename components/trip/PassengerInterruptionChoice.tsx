@@ -15,13 +15,19 @@ import {
 } from "@/store/api/tripApi";
 import { isMatchingInterruptionQuote } from "@/features/trip/interruptionChoice";
 import { getApiErrorMessage } from "@/utils/errorHelpers";
+import { useRouter } from "expo-router";
 
 type Props = {
   tripId: string;
   bookingId: string;
   requestId: string;
+  emergency?: boolean;
   onResolved: () => void;
 };
+function interruptionCode(failure: unknown) {
+  return (failure as { data?: { code?: string } } | null)?.data?.code;
+}
+
 const numbers = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
 const money = (amount: number) => `${numbers.format(amount)} FC`;
 
@@ -30,10 +36,13 @@ export function PassengerInterruptionChoice({
   tripId,
   bookingId,
   requestId,
+  emergency,
   onResolved,
 }: Props) {
+  const router = useRouter();
   const {
     currentData: quote,
+    error: quoteError,
     isFetching,
     isError,
     refetch,
@@ -44,11 +53,16 @@ export function PassengerInterruptionChoice({
   const [decide, { isLoading }] = useDecideDriverInterruptionMutation();
   const [error, setError] = useState("");
   const inFlight = useRef(false);
+  const [rejected, setRejected] = useState<{ id: string; code: string } | null>(null);
+  const stale = rejected && rejected.id === quote?.id ? rejected : null;
+  const missingEvidence = (isError && interruptionCode(quoteError) === "INTERRUPTION_DRIVER_LOCATION_UNAVAILABLE") ||
+    stale?.code === "INTERRUPTION_DRIVER_LOCATION_UNAVAILABLE";
   const hasQuote =
     isMatchingInterruptionQuote(quote, bookingId, requestId) &&
     !isFetching &&
+    !stale &&
     !isError;
-  const choose = async (decision: "wait" | "stop") => {
+  const choose = async (decision: "wait" | "stop", rescue = false) => {
     if (inFlight.current || (decision === "stop" && !hasQuote)) return;
     inFlight.current = true;
     setError("");
@@ -61,7 +75,13 @@ export function PassengerInterruptionChoice({
         ...(decision === "stop" ? { quoteId: quote!.id } : {}),
       }).unwrap();
       onResolved();
+      if (rescue) router.push({ pathname: "/ride-rescue", params: { id: bookingId } });
     } catch (failure) {
+      const code = interruptionCode(failure);
+      if (decision === "stop" && quote && (code === "INTERRUPTION_DRIVER_LOCATION_UNAVAILABLE" || code === "INTERRUPTION_QUOTE_CHANGED")) {
+        setRejected({ id: quote.id, code });
+        return;
+      }
       setError(
         getApiErrorMessage(
           failure,
@@ -86,8 +106,8 @@ export function PassengerInterruptionChoice({
           </View>
         </View>
         <Text style={styles.description}>
-          Vous pouvez garder votre place et attendre le redémarrage, ou terminer
-          votre trajet ici.
+          {emergency ? "Pour changer de véhicule, confirmez la descente. Vous validerez ensuite le nouveau prix." :
+            "Attendez la reprise ou terminez votre trajet ici."}
         </Text>
         <View style={styles.fare}>
           <Text style={styles.label}>Si vous vous arrêtez ici</Text>
@@ -117,6 +137,11 @@ export function PassengerInterruptionChoice({
                 </Text>
               )}
             </>
+          ) : missingEvidence ? (
+            <Text accessibilityLiveRegion="polite" style={styles.description}>
+              La position du conducteur au moment de la pause n’a pas pu être vérifiée.
+              Vous pouvez attendre la reprise ou contacter le support pour cet arrêt.
+            </Text>
           ) : isFetching ? (
             <View style={styles.loading}>
               <ActivityIndicator color={Colors.primary} />
@@ -125,12 +150,12 @@ export function PassengerInterruptionChoice({
           ) : (
             <>
               <Text style={styles.description}>
-                Le montant est indisponible pour le moment. Vous pouvez toujours
-                choisir d’attendre.
+                {stale ? "Ce devis a changé. Vérifiez le nouveau prix avant de confirmer." :
+                  "Le montant est indisponible pour le moment. Vous pouvez toujours choisir d’attendre."}
               </Text>
               <TouchableOpacity
                 accessibilityRole="button"
-                onPress={refetch}
+                onPress={() => { setError(""); void refetch(); }}
                 style={styles.retry}
               >
                 <Text style={styles.retryText}>Réessayer le calcul</Text>
@@ -172,9 +197,12 @@ export function PassengerInterruptionChoice({
               : "M’arrêter ici et payer"}
           </Text>
         </TouchableOpacity>
-        <Text style={styles.footnote}>
-          Attendre ne déclenche aucun paiement.
-        </Text>
+        {emergency && <TouchableOpacity accessibilityRole="button"
+          disabled={isLoading || !hasQuote} onPress={() => void choose("stop", true)}
+          style={[styles.stop, (isLoading || !hasQuote) && styles.disabled]}>
+          <Ionicons name="car-outline" size={22} color={Colors.primary} />
+          <Text style={styles.stopText}>Descendre et voir le tarif de secours</Text>
+        </TouchableOpacity>}
       </View>
     </>
   );

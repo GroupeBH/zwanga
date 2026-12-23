@@ -21,6 +21,7 @@ function fixture() {
       data: { enabled: true, automatic: true, available: state.available }, isError: state.error, isFetching: state.fetching,
       refetch: () => calls.push('retry'),
     }; } },
+    '@/components/home/DriverAvailabilitySwitch': { DriverAvailabilitySwitch: 'DriverSwitch' },
     '@/components/profile/NearbyDriverLocationPermission': { NearbyDriverLocationPermission: 'Location' },
     '@/components/profile/DriverFullScreenPreference': { DriverFullScreenPreference: 'Fullscreen' },
     '@/services/driverAlertChannel': { openDriverAlertSettings: async () => { calls.push('settings'); if (state.failSettings) throw Error('fixture'); } },

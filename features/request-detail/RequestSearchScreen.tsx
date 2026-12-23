@@ -21,6 +21,7 @@ import { formatCdfPrice } from './requestDetailModel';
 import { useRouteLocationLabels } from '@/hooks/useRouteLocationLabels';
 import { useRequestResponseWindow } from '@/hooks/request-detail/useRequestResponseWindow';
 import { MAX_INDIVIDUAL_SEARCH_MARKERS } from './requestVehicleClusters';
+import { useLiveRequestMap } from '@/hooks/request-detail/useLiveRequestMap';
 
 type Model = ReturnType<typeof useRequestDetailController>;
 function ResponseWindow({ model }: { model: Model }) {
@@ -34,20 +35,27 @@ export function RequestSearchScreen({ model, presentation, onLayout }: {
   const request = model.tripRequest!;
   const budget = requestTotalPrice(request.maxPricePerSeat, request.numberOfSeats);
   const priceOffers = pendingPriceOffers(request);
-  const waitingDriver = priceOffers.some(offer => offer.negotiationStage === 'passenger_counter');
+  const waitingDriver = priceOffers.length > 0 && priceOffers.every(offer => offer.negotiationStage === 'passenger_counter');
   const router = useRouter();
   const active = model.isScreenActive && !model.showEditForm && !model.editLocationPickerType;
-  const offerIds = priceOffers.map(offer => offer.id).sort().join(',');
+  const offerIds = priceOffers.map(offer => `${offer.id}:${offer.negotiationStage}`).sort().join(',');
   const contentScroll = useRef<ScrollView>(null);
   useEffect(() => {
     if (active && offerIds) contentScroll.current?.scrollTo({ y: 0, animated: true });
   }, [active, offerIds]);
   const readsEnabled = useDisplayReadsEnabled(active);
-  const { currentData, isError, isFetching, refetch, fulfilledTimeStamp } = useGetRequestSearchMapQuery(request.id, displayReadOptions(readsEnabled, 30_000));
-  const cached = useDisplayReadData(request.id, currentData ? { snapshot: currentData, receivedAt: fulfilledTimeStamp } : undefined);
+  const stream = useLiveRequestMap(request.id, readsEnabled && !model.error && Date.parse(request.departureDateMax) > Date.now());
+  const { currentData, isError, isFetching, refetch, fulfilledTimeStamp } = useGetRequestSearchMapQuery(request.id,
+    displayReadOptions(readsEnabled, stream ? 0 : 30_000));
+  // An old HTTP response must not bring back a driver removed by a newer live frame.
+  const lastFrame = useDisplayReadData(request.id, stream ?? undefined);
+  const preferFrame = lastFrame && (!currentData ||
+    Date.parse(lastFrame.snapshot.generatedAt) >= Date.parse(currentData.generatedAt));
+  const cached = useDisplayReadData(request.id, preferFrame ? lastFrame :
+    currentData ? { snapshot: currentData, receivedAt: fulfilledTimeStamp } : undefined);
   const snapshot = cached?.snapshot;
   const retry = useDisplayRefetch(readsEnabled, request.id, refetch);
-  const { lastKnownLocation } = useUserLocation({ autoRequest: active, trackingProfile: 'nearby' });
+  const { lastKnownLocation } = useUserLocation({ autoRequest: active && !request.isGuestRide, trackingProfile: 'nearby' });
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (!active) return;
@@ -58,13 +66,15 @@ export function RequestSearchScreen({ model, presentation, onLayout }: {
   const receivedAt = cached?.receivedAt;
   const [expandedRequest, setExpandedRequest] = useState<string | null>(null);
   const expanded = expandedRequest === request.id;
-  const phase = requestSearchPhase(request, snapshot, now, receivedAt);
-  const vehicles = useMemo(() => phase === 'searching' ? searchVehicles(snapshot, request.id, now, receivedAt) : [], [phase, snapshot, request.id, now, receivedAt]);
+  const mapNow = Math.max(now, receivedAt ?? 0);
+  const phase = requestSearchPhase(request, snapshot, mapNow, receivedAt);
+  const readFailed = (!stream && isError) || !!model.error || !readsEnabled || !!snapshot && !Array.isArray(snapshot.vehicles);
+  const vehicles = useMemo(() => !readFailed && phase === 'searching' ? searchVehicles(snapshot, request.id, mapNow, receivedAt) : [],
+    [phase, snapshot, request.id, mapNow, receivedAt, readFailed]);
   const position = useMemo(() => searchPassengerPosition(lastKnownLocation, now), [lastKnownLocation, now]);
   const total = vehicles.length;
   const labels = useRouteLocationLabels(request);
   const departure = presentation.requestRouteMapData?.departureCoordinate ?? null;
-  const readFailed = isError || !!model.error || !readsEnabled || !!snapshot && !Array.isArray(snapshot.vehicles);
   const canChoose = active && readsEnabled && !readFailed && phase === 'searching' && !request.targetDriverPriorityUntil &&
     !request.selectedDriverId && !request.tripId && !model.isCancelling && !model.isUpdating;
   const selectVehicle = useCallback((vehicleId: string) => {
@@ -78,10 +88,11 @@ export function RequestSearchScreen({ model, presentation, onLayout }: {
       <View style={s.badge}><View style={s.dot} /><Text style={s.badgeText}>{waitingDriver ? 'Prix envoyé' : priceOffers.length ? 'Nouveau prix' : phase === 'past-departure' ? 'Horaire à modifier' : 'En attente'}</Text></View>
     </View>
     <RequestSearchMap requestId={request.id} active={active} searching={phase === 'searching' && !readFailed}
-      departure={departure} position={position} vehicles={vehicles} onSelectVehicle={selectVehicle} />
+      departure={departure} position={request.isGuestRide ? null : position} vehicles={vehicles} onSelectVehicle={selectVehicle} />
     <View style={[s.panel, (expanded || priceOffers.length > 0) && s.expandedPanel]} testID="request-search-panel">
       <ScrollView ref={contentScroll} contentContainerStyle={s.content} showsVerticalScrollIndicator={false} automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled">
         <PassengerPriceOffers key={`offers:${request.id}`} request={request} enabled={readsEnabled && !model.isCancelling && !model.isUpdating} refresh={model.refetch} />
+        {request.isGuestRide && <Text style={s.title}>Pour {request.guestPassenger?.name || 'un invité'}</Text>}
         <View style={s.statusRow}>
           <View style={s.status}>
             <Text accessibilityRole="header" style={s.title}>{waitingDriver ? 'En attente de sa réponse' : priceOffers.length ? 'Choisissez le prix qui vous convient' : phase === 'past-departure' ? 'L’heure de départ est dépassée' :
@@ -90,7 +101,7 @@ export function RequestSearchScreen({ model, presentation, onLayout }: {
             <Text style={s.hint}>{phase === 'past-departure' ? 'Modifiez l’heure de départ pour reprendre.' :
               phase === 'inactive' ? 'Actualisez pour voir la réponse.' : readFailed ? 'Positions indisponibles · commande conservée' :
                 isFetching && !snapshot ? 'Chargement des positions…' : total > 0
-                  ? `${total} véhicule${total > 1 ? 's' : ''} · positions connues · 5 km`
+                  ? `${total} véhicule${total > 1 ? 's' : ''} en ligne · 5 km`
                   : 'En attente d’un conducteur'}</Text>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel={expanded ? 'Réduire les détails de la recherche' : 'Voir les détails de la recherche'}
@@ -108,9 +119,8 @@ export function RequestSearchScreen({ model, presentation, onLayout }: {
               readFailed ? 'Votre commande reste enregistrée. Réessayez pour afficher les positions.' :
                 total ? `${total} véhicule${total > 1 ? 's' : ''} sur la carte${snapshot?.truncated ? ' (les plus proches)' : ''}. Une position ne garantit pas la disponibilité.` :
                   'Aucune position transmise pour le moment. Votre commande reste en attente d’une réponse.'}</Text>
-          <Text style={s.hint}>Dernières positions connues · 5 km autour du départ. Touchez un véhicule pour voir son conducteur et lui envoyer votre commande.</Text>
+          <Text style={s.hint}>Conducteurs en ligne à 5 km autour du départ. Touchez un véhicule pour voir son conducteur et lui envoyer votre commande.</Text>
           {total > MAX_INDIVIDUAL_SEARCH_MARKERS && <Text style={s.hint}>Touchez un groupe de véhicules pour agrandir la carte.</Text>}
-          {vehicles.some(vehicle => vehicle.ageMs >= 10 * 60_000) && <Text style={s.hint}>Les véhicules plus pâles ont une position ancienne.</Text>}
         </View>}
         <ResponseWindow model={model} />
         {canChoose && total > 0 && <Text style={s.hint}>Touchez un véhicule pour choisir ce conducteur.</Text>}

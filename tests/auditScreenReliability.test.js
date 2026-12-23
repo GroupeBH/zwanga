@@ -122,3 +122,16 @@ test('profile feedback: Android back closes an error without leaving the screen'
   assert.equal(f.modal().props.visible, true); f.modal().props.onRequestClose();
   assert.equal(f.modal().props.visible, false); f.modal().props.onDismiss(); assert.deepEqual(f.routes, []);
 });
+
+test('a contact number stays read-only and editing other fields does not submit it', async t => {
+  const f = profile(t, { phone: '+243000000000' });
+  const form = nodes(f.render());
+  const phone = form.find(n => n.props.accessibilityLabel === 'Numéro de téléphone');
+  assert.equal(phone.props.editable, false);
+  assert.equal(phone.props.value, f.summary.user.phone);
+  const work = f.save()();
+  assert.equal(f.calls[0].has('phone'), false);
+  f.update.resolve(f.summary.user); await work;
+  form.find(n => n.props.accessibilityRole === 'link' && /changer de numéro/.test(text(n))).props.onPress();
+  assert.deepEqual(f.routes, ['/support']);
+});

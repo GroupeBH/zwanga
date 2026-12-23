@@ -12,6 +12,7 @@ const native = { View: 'View', Text: 'Text', TouchableOpacity: 'Button', ScrollV
 const mocks = { 'react-native': native, '@expo/vector-icons': { Ionicons: 'Icon' },
   '@/components/location/LocationAccessBanner': { LocationAccessBanner: 'LocationAccess' },
   '@/features/request-detail/WithdrawRequestDriverButton': { TripDriverWithdrawal: 'DriverWithdrawal' },
+  '@/store/api/driverRideActionsApi': { useDriverRideActions: () => undefined },
   '@/features/destination-change/DriverDestinationChangeRequests': { DriverDestinationChangeRequests: 'DestinationChanges' }, '@/features/ride-waiting/DriverRideWaiting': { DriverRideWaiting: 'RideWaiting' },
   '../screen-styles/app/trip/navigate/detail/index': { styles: { floatingButtons: { bottom: 180, gap: 8 } } },
   './navigationPresentation': { formatSeatCount: count => `${count} places`, formatPendingBookingPayment: () => 'Cash' },
@@ -47,7 +48,7 @@ test('pending booking takes priority over scrolling details without removing con
   assert.equal(all(tree).filter(n => n.type === 'Passengers').length, 1);
   assert.equal(all(tree).find(n => n.type === 'Passengers').props.onContact, assistance.openContact);
   assert.equal(all(tree).filter(n => n.type === 'Recovery').length, 1);
-  assert.equal(all(tree).filter(n => n.type === 'Assistance').length, 1);
+  assert.equal(all(tree).filter(n => n.type === 'Assistance').length, 0, 'contacts stay in the fixed dock');
   const frame = flat(tree.props.style);
   const layout = loader()('features/driver-navigation/driverNavigationLayout.ts').getDriverNavigationLayout(640, 24, 24);
   assert.ok(frame.bottom >= layout.controlsBottom + layout.controlsHeight, 'reserve a separate row for map commands');
@@ -103,7 +104,7 @@ test('pending booking buttons stay outside scrollable copy with flexible labels 
 test('map controls use one row for pending booking and preserve their actions and popup touch bounds', () => {
   const hooks = hookHarness(); const calls = [];
   const { DriverNavigationControls } = loader({ ...mocks, react: { ...React, ...hooks.react },
-    './navigationBooking': { normalizeDriverLocationObject: x => x },
+    './navigationBooking': { normalizeDriverLocationObject: x => x, isPassengerOnBoard: () => false },
     './DriverDropoffReceiptsSheet': { DriverDropoffReceiptsSheet: 'ReceiptsSheet' },
     '@/features/navigation/RideModal': { RideModal: 'Modal' },
   })('features/driver-navigation/DriverNavigationControls.tsx');
@@ -114,9 +115,8 @@ test('map controls use one row for pending booking and preserve their actions an
   let tree = render();
   assert.equal(flat(tree.props.style).flexDirection, 'row');
   const buttons = all(tree).filter(n => n.type === 'Button');
-  assert.equal(buttons.length, 2);
-  buttons[1].props.onPress(); tree = render();
-  all(tree).find(n => n.props.accessibilityLabel === 'Arrêter le trajet').props.onPress();
+  assert.deepEqual(buttons.map(n => n.props.accessibilityLabel), ['Mettre le trajet en pause', 'Contacter un passager', 'Les arrêts', 'Options de navigation']);
+  buttons[0].props.onPress();
   assert.deepEqual(calls, ['pause']);
   render();
   all(render()).find(n => n.props.accessibilityLabel === 'Options de navigation').props.onPress(); tree = render();
@@ -125,6 +125,9 @@ test('map controls use one row for pending booking and preserve their actions an
   assert.ok(popupStyle.bottom >= 48);
   assert.ok(frame.minHeight >= popupStyle.maxHeight + popupStyle.bottom);
   assert.ok(frame.width >= popupStyle.width + popupStyle.right);
+  foundation.passengers.activePassengerInterruptionBooking = { id: 'urgent' };
+  render();
+  assert.equal(all(render()).some(n => n.props.testID === 'driver-options-menu'), false, 'urgent drop-off clears an open menu');
   foundation.passengers.activePendingBooking = null;
   assert.equal(flat(render().props.style).flexDirection, 'row', 'controls stay in place after processing the queue');
   hooks.unmount();

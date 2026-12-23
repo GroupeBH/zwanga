@@ -8,6 +8,7 @@ export interface TripRequestPassengerContact {
 }
 
 export type CreateTripRequestPayload = {
+  guestPassenger?: import('@/features/trip-request/guestPassenger').GuestPayload;
   destinationRecoveryId?: string;
   pickupObservedAt?: string;
   targetDriverId?: string;

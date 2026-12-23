@@ -16,8 +16,8 @@ function pickerApp(t, extra = {}) {
   const calls = { search: [], details: [], geocode: [], reverse: [], selected: [], closed: 0, permissions: 0, positions: 0 };
   const io = {
     search: async () => [suggestion], details: async () => suggestion,
-    permission: async () => ({ status: 'granted', granted: true }), cached: async () => ({ coords: point }),
-    position: async () => ({ coords: point }),
+    permission: async () => ({ status: 'granted', granted: true }), cached: async () => ({ coords: { ...point, accuracy: 20 }, timestamp: Date.now() }),
+    position: async () => ({ coords: { ...point, accuracy: 20 }, timestamp: Date.now() }),
   };
   const mutation = name => args => {
     const task = deferred();
@@ -31,7 +31,7 @@ function pickerApp(t, extra = {}) {
     'react-native': { AppState: appState, Platform: { OS: 'android' }, Keyboard: { dismiss() {} } },
     '@/store': { store: {} },
     'expo-location': {
-      Accuracy: { Balanced: 3 }, requestForegroundPermissionsAsync: () => { calls.permissions++; return io.permission(); },
+      Accuracy: { Balanced: 3, High: 4 }, requestForegroundPermissionsAsync: () => { calls.permissions++; return io.permission(); },
       getForegroundPermissionsAsync: async () => ({ granted: false, canAskAgain: true }),
       hasServicesEnabledAsync: async () => true,
       getLastKnownPositionAsync: () => io.cached(), watchPositionAsync: async (_options, callback, error) => {
@@ -249,7 +249,7 @@ test('Ma position survives a long native permission interruption and commits its
   const app = pickerApp(t, { active: true });
   const permission = deferred(), gpsPoint = { latitude: -4.4, longitude: 15.4 };
   app.io.permission = () => permission.promise;
-  app.io.cached = async () => ({ coords: gpsPoint });
+  app.io.cached = async () => ({ coords: { ...gpsPoint, accuracy: 20 }, timestamp: Date.now() });
   const locating = app.render().locate();
   await flush();
   assert.equal(app.calls.permissions, 1);

@@ -4,6 +4,20 @@ import type { Location } from './trips';
 export type TripRequestStatus = 'pending' | 'offers_received' | 'driver_selected' | 'cancelled' | 'expired';
 
 export interface TripRequest {
+  /** Home only. Null means edited but no current invitation for this driver. */
+  renewedInvitation?: { id: string; expiresAt: string } | null;
+  /** Private to the driver viewing this request. Revalidated on every acceptance. */
+  isGuestRide?: boolean;
+  guestPassenger?: import('@/features/trip-request/guestPassenger').GuestContact;
+  driverScheduleConflict?: {
+    kind: 'trip' | 'request';
+    id: string;
+    driverId: string;
+    departure: string;
+    arrival: string;
+    departureDate: string;
+    status: string;
+  };
   responseWindow?: { phase: 'driver' | 'passenger' | 'accepting'; expiresAt: string; serverNow: string };
   targetDriverId?: string | null;
   targetDriverName?: string | null;

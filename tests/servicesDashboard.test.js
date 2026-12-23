@@ -19,6 +19,15 @@ test('passengers retain documents, credit and fleet access without driver-onboar
   assert.equal(tree.some(n => n.props?.testID === 'services-onboarding'), false);
   assert.ok(tree.find(n => n.props?.testID === 'pro-service-documents'));
 });
+
+test('a document request without credit gets a prominent tracking action, never the onboarding form', () => {
+  let opened = 0;
+  const tree = nodes(ServicesDashboard({ ...basic, documentStatus: 'En étude', onDocuments: () => opened++ }));
+  assert.ok(tree.find(n => n.props?.testID === 'services-document-tracking'));
+  assert.equal(tree.some(n => n.props?.testID === 'services-onboarding'), false);
+  tree.find(n => n.type === 'Button' && nodes(n).includes('Suivre ma demande')).props.onPress();
+  assert.equal(opened, 1);
+});
 test('active credit displays actual pending installment and pay navigates, never debits', () => {
   const calls = [];
   const credit = { id: 'test-credit', label: 'Téléphone test', status: 'active', principalMinor: '100000', paidMinor: '25000',

@@ -30,6 +30,8 @@ export function RequestConfirmedScreen({ model, presentation, onLayout }: Props)
   const labels = useRouteLocationLabels(request);
   const [changingDriver, setChangingDriver] = useState(false);
   const busy = changingDriver || model.isCancelling || model.isUpdating;
+  const followGuest = request.isGuestRide && model.passengerBooking?.isGuestRide &&
+    model.passengerBooking.status === 'accepted' && model.passengerBooking.tripId === request.tripId && stage !== 'dropoff';
   const changeRequest = !request.tripId || model.passengerBooking ? request : undefined;
   const showChange = canChangeRequestDriver(changeRequest, model.userId, model.passengerBooking, model.assignedTrip);
   const day = formatRequestDay(request.departureDateMin), endDay = formatRequestDay(request.departureDateMax);
@@ -53,6 +55,7 @@ export function RequestConfirmedScreen({ model, presentation, onLayout }: Props)
       <View style={s.panel}>
         <ScrollView testID="confirmed-request-content" style={s.scroll} contentContainerStyle={s.content}
           refreshControl={<RefreshControl refreshing={model.refreshing} onRefresh={model.onRefresh} tintColor="#D54100" />}>
+          {request.isGuestRide && <Text style={s.context}>Course pour {request.guestPassenger?.name || 'un invité'} · Le conducteur confirme la prise en charge et l’arrivée.</Text>}
           <RequestConfirmedDriver key={`pickup:${request.id}`} request={request} booking={model.passengerBooking ?? undefined} active={model.isScreenActive} />
           <RidePaymentNotice booking={model.passengerBooking} active={model.isScreenActive} />
           <View style={s.route}>
@@ -81,8 +84,8 @@ export function RequestConfirmedScreen({ model, presentation, onLayout }: Props)
             disabled={!model.isScreenActive || model.isCancelling || model.isUpdating} />
           </View>}
           {request.tripId && <Pressable style={[s.primary, compactActions && s.actionColumn, busy && s.disabled]} accessibilityRole="button" disabled={busy}
-            onPress={() => model.handleViewTrip(request.tripId!)}>
-            <Ionicons name="navigate-outline" size={20} color="#FFFFFF" accessible={false} /><Text style={s.primaryText}>Voir mon trajet</Text>
+            onPress={followGuest ? model.followGuest : () => model.handleViewTrip(request.tripId!)}>
+            <Ionicons name="navigate-outline" size={20} color="#FFFFFF" accessible={false} /><Text style={s.primaryText}>{followGuest ? 'Suivre à distance' : 'Voir mon trajet'}</Text>
           </Pressable>}
         </ScrollView>
       </View>

@@ -3,19 +3,22 @@ import { Animated, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { ACTION_COLORS } from '@/constants/actionColors';
 import { useRequestPickupRipple } from '@/hooks/request-detail/useRequestPickupRipple';
+import { useEnergyPolicy } from '@/hooks/useEnergyPolicy';
 
 /** Screen-space overlay: static native map markers never need bitmap recapture for the waves. */
 export const RequestPickupBeacon = memo(function RequestPickupBeacon({ point, enabled }: {
   point: { x: number; y: number }; enabled: boolean;
 }) {
-  const progress = useRequestPickupRipple(enabled);
+  const { reduceMotion } = useEnergyPolicy(enabled);
+  const animate = enabled && !reduceMotion;
+  const progress = useRequestPickupRipple(animate);
   const waves = useMemo(() => [progress, Animated.modulo(Animated.add(progress, 0.5), 1)].map(phase => ({
     opacity: phase.interpolate({ inputRange: [0, 0.1, 1], outputRange: [0, 0.32, 0] }),
     transform: [{ scale: phase.interpolate({ inputRange: [0, 1], outputRange: [0.25, 1.8] }) }],
   })), [progress]);
   return <View pointerEvents="none" style={[s.anchor, { left: point.x, top: point.y }]}
     testID="request-pickup-beacon" accessible accessibilityLabel="Votre départ : le conducteur vient vous chercher ici">
-    {waves.map((style, index) => <Animated.View key={index} style={[s.wave, style]} testID={`request-pickup-wave-${index}`} />)}
+    {animate && waves.map((style, index) => <Animated.View key={index} style={[s.wave, style]} testID={`request-pickup-wave-${index}`} />)}
     <View style={s.label}><Text style={s.labelText}>Votre départ</Text></View>
     <View style={s.person}><Ionicons name="person" size={16} color="#FFFFFF" /></View>
   </View>;

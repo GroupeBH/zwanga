@@ -10,6 +10,14 @@ test('live passenger reservation wins over an older ongoing driver trip, includi
   const selected = selectRideTracking('me', [own], [booking()]);
   assert.equal(selected.driver, null); assert.equal(selected.passenger.id, 'booking');
 });
+test('remote organizer never prearms GPS, even with a tracking signal or simultaneous driving', () => {
+  const remote = booking({ isGuestRide: true });
+  assert.equal(selectRideTracking('me', [], [remote], remote.id).passenger, null);
+  assert.equal(selectRideTracking('me', [own], [remote], remote.id).driver, own);
+  remote.trip.status = 'upcoming';
+  remote.trip.departureTime = new Date().toISOString();
+  assert.equal(selectRideTracking('me', [], [remote]).passenger, null);
+});
 for (const progress of [{ droppedOff: true }, { droppedOffAt: '2026-09-25' }, { droppedOffConfirmedAt: '2026-09-25' }, { status: 'completed' }]) {
   test(`finished transport stops tracking independently of payment: ${JSON.stringify(progress)}`, () => {
     assert.equal(selectRideTracking('me', [], [booking({ ...progress, paymentStatus: 'pending' })], 'booking').passenger, null);

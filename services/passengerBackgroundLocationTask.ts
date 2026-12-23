@@ -11,6 +11,7 @@ import { PASSENGER_BACKGROUND_LOCATION_TASK } from './background/passengerTaskNa
 import { getRtkErrorStatus, getRtkErrorMessage, shouldBackOffAfterBackgroundResponse, isInactiveTripResponse, isTerminalPassengerTrackingResponse } from './background/passengerTrackingErrors';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
+import { readLocationNative } from './locationNativeDeadline';
 import { requestLocationPermission } from './locationPermissionWait';
 import { Platform } from 'react-native';
 import { isLocationDeliveryPending, recordLocationDelivery, wasLocationDeliveredRecently } from './locationDelivery';
@@ -18,8 +19,7 @@ import { publishNativeRideLocation } from './rideLocationStream';
 
 import { ACTIVE_RIDE_BACKGROUND_SEND_INTERVAL_MS } from '@/constants/rideProgress';
 import { hasRecoverableSession, handle401Error } from '@/services/tokenRefresh';
-import { store } from '@/store';
-import { bookingApi } from '@/store/api/bookingApi';
+import { passengerRequests } from './background/rideRequests';
 
 import { normalizeTripMapCoordinate } from '@/utils/tripCoordinates';
 import { hasPassengerFinishedRide } from '@/features/activity/tripParticipation';
@@ -183,6 +183,7 @@ async function putPassengerLocation(
     };
 
     const send = async () => {
+      const { store, bookingApi } = passengerRequests();
       const request = store.dispatch(
         bookingApi.endpoints.updatePassengerLocation.initiate(payload),
       );
@@ -307,9 +308,9 @@ export async function startPassengerBackgroundLocationTracking(
 
   const startRevision = reservePassengerGpsStart(bookingId);
   try {
-    if (!(await TaskManager.isAvailableAsync())) return false;
+    if (!(await readLocationNative(TaskManager.isAvailableAsync()))) return false;
 
-    const foregroundPermission = await Location.getForegroundPermissionsAsync();
+    const foregroundPermission = await readLocationNative(Location.getForegroundPermissionsAsync());
     let foregroundStatus = foregroundPermission.status;
     if (
       foregroundStatus !== Location.PermissionStatus.GRANTED &&
@@ -319,7 +320,7 @@ export async function startPassengerBackgroundLocationTracking(
     }
     if (foregroundStatus !== Location.PermissionStatus.GRANTED) return false;
 
-    const backgroundPermission = await Location.getBackgroundPermissionsAsync();
+    const backgroundPermission = await readLocationNative(Location.getBackgroundPermissionsAsync());
     let backgroundStatus = backgroundPermission.status;
     if (
       backgroundStatus !== Location.PermissionStatus.GRANTED &&
@@ -340,12 +341,12 @@ export async function startPassengerBackgroundLocationTracking(
       return false;
     }
 
-    if (!(await Location.hasServicesEnabledAsync())) {
+    if (!(await readLocationNative(Location.hasServicesEnabledAsync()))) {
       console.warn('[PassengerBackgroundLocation] Services de localisation desactives');
       return false;
     }
 
-    const previousSession = await getActiveTrackingSession(true);
+    const previousSession = await readLocationNative(getActiveTrackingSession(true));
     const nextSession: PassengerTrackingSession = {
       bookingId,
       tripId: options.tripId?.trim() || null,

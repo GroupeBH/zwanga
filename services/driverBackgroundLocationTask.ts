@@ -8,6 +8,7 @@ import { DRIVER_BACKGROUND_LOCATION_TASK } from './background/driverTaskName';
 import { getRtkErrorStatus, getRtkErrorMessage, shouldBackOffAfterBackgroundResponse, isTerminalDriverTrackingResponse } from './background/driverTrackingErrors';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
+import { readLocationNative } from './locationNativeDeadline';
 import { requestLocationPermission } from './locationPermissionWait';
 import { Platform } from 'react-native';
 import { isLocationDeliveryPending, recordLocationDelivery, wasLocationDeliveredRecently } from './locationDelivery';
@@ -16,8 +17,7 @@ import { publishNativeRideLocation } from './rideLocationStream';
 import { ACTIVE_RIDE_BACKGROUND_SEND_INTERVAL_MS } from '@/constants/rideProgress';
 import { getActiveDriverBackgroundTripSession, updateActiveDriverBackgroundTripSession, type DriverBackgroundLocationCoordinate } from '@/services/driverBackgroundLocationSession';
 import { hasRecoverableSession, handle401Error } from '@/services/tokenRefresh';
-import { store } from '@/store';
-import { tripApi } from '@/store/api/tripApi';
+import { driverRequests } from './background/rideRequests';
 
 import { normalizeTripMapCoordinate } from '@/utils/tripCoordinates';
 export { DRIVER_BACKGROUND_LOCATION_TASK } from './background/driverTaskName';
@@ -94,6 +94,7 @@ async function putDriverLocation(tripId: string, location: Location.LocationObje
     };
 
     const send = async () => {
+      const { store, tripApi } = driverRequests();
       const request = store.dispatch(
         tripApi.endpoints.updateDriverLocation.initiate(payload),
       );
@@ -203,11 +204,11 @@ export async function startDriverBackgroundLocationTracking(
 
   const generation = reserveDriverGpsStart(tripId);
   try {
-    if (!(await isDriverBackgroundLocationAvailable())) {
+    if (!(await readLocationNative(isDriverBackgroundLocationAvailable()))) {
       return false;
     }
 
-    const foregroundPermission = await Location.getForegroundPermissionsAsync();
+    const foregroundPermission = await readLocationNative(Location.getForegroundPermissionsAsync());
     let foregroundStatus = foregroundPermission.status;
     if (
       foregroundStatus !== Location.PermissionStatus.GRANTED &&
@@ -222,7 +223,7 @@ export async function startDriverBackgroundLocationTracking(
       return false;
     }
 
-    const backgroundPermission = await Location.getBackgroundPermissionsAsync();
+    const backgroundPermission = await readLocationNative(Location.getBackgroundPermissionsAsync());
     let backgroundStatus = backgroundPermission.status;
     if (
       backgroundStatus !== Location.PermissionStatus.GRANTED &&
@@ -246,7 +247,7 @@ export async function startDriverBackgroundLocationTracking(
       return false;
     }
 
-    const servicesEnabled = await Location.hasServicesEnabledAsync();
+    const servicesEnabled = await readLocationNative(Location.hasServicesEnabledAsync());
     if (!servicesEnabled) {
       console.warn('[DriverBackgroundLocation] Services de localisation desactives');
       return false;

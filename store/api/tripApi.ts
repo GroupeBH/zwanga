@@ -70,7 +70,6 @@ export const {
   useUpdateTripMutation,
   useReprogramTripMutation,
   useDeleteTripMutation,
-  useBookTripMutation,
   useSearchTripsByCoordinatesMutation,
   useStartTripMutation,
   usePauseTripMutation,

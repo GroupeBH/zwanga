@@ -11,8 +11,10 @@ import { isPendingTripInterruption } from '@/utils/tripInterruption';
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { PassengerInterruptionFarePreview } from '@/features/passenger-navigation/PassengerInterruptionFarePreview';
 import { passengerRideStage } from '@/features/passenger-navigation/passengerRideProgress';
+import { usePassengerInterruptionCancellation, type PassengerInterruptionCancellationOptions } from './usePassengerInterruptionCancellation';
 
 interface Params {
+  cancellation?: PassengerInterruptionCancellationOptions;
   isScreenActive: boolean;
   booking: Booking | undefined;
   trip: Trip | undefined;
@@ -29,6 +31,7 @@ interface Params {
 }
 
 export function usePassengerNavigationInterruption({
+  cancellation,
   isScreenActive,
   booking,
   trip,
@@ -43,6 +46,8 @@ export function usePassengerNavigationInterruption({
   commitDriverInterruptionResponse,
   rejectDriverTripInterruption,
 }: Params) {
+  const withdrawal = usePassengerInterruptionCancellation({ booking, trip, cancellation,
+    isScreenActive, refetchBooking, refetchTrip, showDialog });
   const sendingInterruptionRef = useRef(false);
   const sendingResponseRef = useRef(false);
   const respondedRequestRef = useRef<string | null>(null);
@@ -56,7 +61,7 @@ export function usePassengerNavigationInterruption({
   currentLifecycle.current = lifecycle;
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const isCurrent = useCallback(() => mounted.current && isScreenActive && currentLifecycle.current === lifecycle, [isScreenActive, lifecycle]);
-  const pendingPassengerInterruptionRequest = isPendingTripInterruption(
+  const pendingPassengerInterruptionRequest = !withdrawal.passengerInterruptionCancelled && isPendingTripInterruption(
     booking?.interruptionRequest?.status,
   )
     ? booking?.interruptionRequest ?? null
@@ -145,24 +150,21 @@ export function usePassengerNavigationInterruption({
 
   const openPassengerInterruptionDialog = useCallback(() => {
     if (!booking || !canRequestPassengerInterruption || isRequestingPassengerInterruption || sendingInterruptionRef.current) return;
-
+    let reason: TripInterruptionReason = 'other';
     showDialog({
       variant: 'warning',
       icon: 'walk-outline',
-      title: 'Descendre avant destination',
-      content: createElement(PassengerInterruptionFarePreview, { booking, coordinates: passengerLocation }),
+      title: 'Descendre plus tôt ?',
+      autoDismiss: false,
+      content: createElement(PassengerInterruptionFarePreview, { booking, coordinates: passengerLocation,
+        onReasonChange: (value: 'emergency' | 'other') => { reason = value; } }),
       actions: [
-        { label: 'Annuler', variant: 'ghost' },
         {
-          label: 'Urgence',
+          label: 'Demander l’arrêt',
           variant: 'danger',
-          onPress: () => sendPassengerInterruptionRequest('emergency'),
+          onPress: () => sendPassengerInterruptionRequest(reason),
         },
-        {
-          label: 'Autre raison',
-          variant: 'secondary',
-          onPress: () => sendPassengerInterruptionRequest('other'),
-        },
+        { label: 'Rester à bord', variant: 'ghost' },
       ],
     });
   }, [
@@ -258,6 +260,7 @@ export function usePassengerNavigationInterruption({
   ]);
 
   return {
+    ...withdrawal,
     pendingPassengerInterruptionRequest,
     canRequestPassengerInterruption,
     openPassengerInterruptionDialog,

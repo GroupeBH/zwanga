@@ -39,6 +39,15 @@ test('categories have icons, preserve admin names and reset pagination when chan
   assert.deepEqual(h.reads.at(-1).arg, { categoryId: 'custom', after: undefined });
   assert.equal(nodes(h.find('catalogue-category-custom')).find(n => n.type === 'Icon').props.name, 'bag-handle-outline');
 });
+
+test('list keeps usable cards but rejects invalid prices and malformed pages with a retry', () => {
+  const h = fixture();
+  h.products.currentData.items = [product, null, { ...product, prices: { ...product.prices, cashSavingMinor: 'invalid' } }];
+  assert.ok(h.find('catalogue-error'));
+  assert.deepEqual(h.render().filter(n => n.props?.product).map(n => n.props.product), [product]);
+  h.products.currentData = {};
+  assert.ok(h.find('catalogue-error'));
+});
 test('responsive categories wrap without fixed width or text truncation at large fonts', () => {
   const h = fixture();
   assert.equal(h.find('catalogue-category-all').props.style[1].flexBasis, '30%');

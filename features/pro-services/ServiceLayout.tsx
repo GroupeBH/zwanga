@@ -99,12 +99,15 @@ export function ServiceButton({
   disabled,
   busy,
   secondary,
+  icon,
 }: {
   title: string;
   onPress: () => void;
   disabled?: boolean;
   busy?: boolean;
   secondary?: boolean;
+  /** Optional pictogram before the title; the title stays the accessible name. */
+  icon?: React.ComponentProps<typeof Ionicons>["name"];
 }) {
   return (
     <TouchableOpacity
@@ -120,7 +123,8 @@ export function ServiceButton({
         (disabled || busy) && s.disabled,
       ]}
     >
-      {busy && <ActivityIndicator accessible={false} color={secondary ? "#172D3B" : "#FFF"} />}
+      {busy ? <ActivityIndicator accessible={false} color={secondary ? "#172D3B" : "#FFF"} />
+        : !!icon && <Ionicons name={icon} size={20} color={secondary ? "#172D3B" : "#FFF"} />}
       <Text style={[s.buttonText, secondary && s.secondaryText]}>{title}</Text>
     </TouchableOpacity>
   );

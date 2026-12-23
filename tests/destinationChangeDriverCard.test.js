@@ -62,6 +62,16 @@ test('only onboard passengers are watched, at a pace the server allows, and neve
   f.unmount();
 });
 
+test('a grouped destination remains actionable without an individual subscription', async t => {
+  const f = fixture();
+  t.after(f.unmount);
+  f.state.data = null;
+  f.props.actions = { b1: { waiting: null, destinationChange: change() } };
+  assert.match(plain(await f.settled()), /Marché Gambela/);
+  assert.equal(f.state.queries.at(-1).skip, true);
+  assert.equal(f.reports.at(-1), true);
+});
+
 test('the driver reads the new destination, the new price and the old price before answering', async () => {
   const f = fixture(); let tree = await f.settled();
   assert.match(plain(tree), /Changement de destination demandé/);
@@ -152,6 +162,7 @@ test('the driver ride panel watches requests only on a live ongoing trip, and ma
     '@/features/driver-payments/ConfirmCashReceipt': { ConfirmCashReceipt: 'CashReceipt' },
     '@/components/location/LocationAccessBanner': { LocationAccessBanner: 'LocationAccess' },
     '@/features/request-detail/WithdrawRequestDriverButton': { TripDriverWithdrawal: 'DriverWithdrawal' },
+    '@/store/api/driverRideActionsApi': { useDriverRideActions: () => undefined },
     '@/features/destination-change/DriverDestinationChangeRequests': { DriverDestinationChangeRequests: 'DestinationChanges' }, '@/features/ride-waiting/DriverRideWaiting': { DriverRideWaiting: 'RideWaiting' },
     '@/components/trip/TripShareAction': { TripShareAction: 'ShareAction' },
     './DriverDropoffReceipts': { DriverDropoffReceipts: 'DropoffReceipts' },

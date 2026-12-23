@@ -32,6 +32,9 @@ function controllerFixture() {
     },
   }]));
   const load = loader({ ...mocks, react: hooks.react,
+    '@/store/api/driverDispatchApi': { driverDispatchApi: { endpoints: {
+      driverDispatchStatus: { select: () => () => ({ data: { enabled: true, driverOnline: false } }) },
+    } } },
     '@/features/navigation/appEntryContext': { useAppEntryPending: () => Boolean(state.entryPending) },
     '@/features/navigation/homePreparationContext': { useHomePreparationAllowed: () => state.preparationAllowed !== false },
     'react-native': { Platform: { OS: 'android' }, useWindowDimensions: () => ({ width: 400, height: 800 }) },

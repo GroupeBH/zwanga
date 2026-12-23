@@ -14,7 +14,7 @@ function CanonicalTripDetail() {
   const active = useScreenIsActive();
   if (!active || typeof params.id !== 'string') return null;
   const forwarded: Record<string, string> & { id: string } = { id: params.id };
-  for (const key of ['bookingId', 'section', 'openEdit', 'track']) {
+  for (const key of ['bookingId', 'section', 'openEdit', 'track', 'replyToRequestId', 'replyAsDriverId']) {
     if (typeof params[key] === 'string') forwarded[key] = params[key];
   }
   return <Redirect href={{ pathname: '/trip/[id]', params: forwarded }} />;

@@ -18,8 +18,11 @@ export function PassengerPickupEstimateBanner({ estimate, compact = false, headl
     <View style={styles.copy}>
       <Text style={styles.label}>{label}</Text>
       {/* Only a real delay or the arrival earns the large figure: « indisponible » must not read like a result. */}
-      <Text style={[styles.value, compact && styles.compactValue, headline && (estimated ? styles.headlineValue : styles.headlineMuted), estimated && !headline && styles.estimated]}>{estimate.value}</Text>
-      {!compact && <Text style={styles.detail}>{estimate.detail}</Text>}
+      {/* Headline: the figure and its detail share a line, like the time left once onboard. */}
+      <View style={headline && styles.headlineRow}>
+        <Text style={[styles.value, compact && styles.compactValue, headline && (estimated ? styles.headlineValue : styles.headlineMuted), estimated && !headline && styles.estimated]}>{estimate.value}</Text>
+        {!compact && <Text style={[styles.detail, headline && styles.headlineDetail]}>{headline ? `· ${estimate.detail}` : estimate.detail}</Text>}
+      </View>
     </View>
   </View>;
 }
@@ -37,4 +40,6 @@ const styles = StyleSheet.create({
   headline: { padding: 0, paddingBottom: 4, backgroundColor: 'transparent' },
   headlineValue: { fontSize: 22, lineHeight: 28, color: Colors.gray[900], fontVariant: ['tabular-nums'] },
   headlineMuted: { fontSize: 16, lineHeight: 22, fontWeight: '600', color: Colors.gray[700] },
+  headlineRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 6 },
+  headlineDetail: { fontSize: 14, lineHeight: 20 },
 });

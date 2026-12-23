@@ -1,3 +1,4 @@
+import { sharingModule } from '@/utils/expoCapabilities';
 import { referralQrLink } from '@/features/referrals/referralQrModel';
 
 export type ReferralQrSvg = {
@@ -26,7 +27,7 @@ export async function shareReferralQr(svg: ReferralQrSvg, value: string, isCurre
   const link = referralQrLink(value);
   if (!link) throw new Error('Invalid invitation URL');
   const [FileSystem, Sharing, Crypto] = await Promise.all([
-    import('expo-file-system/legacy'), import('expo-sharing'), import('expo-crypto'),
+    import('expo-file-system/legacy'), sharingModule(), import('expo-crypto'),
   ]);
   if (!isCurrent()) return false;
   if (!FileSystem.cacheDirectory || !(await Sharing.isAvailableAsync())) throw new Error('Sharing unavailable');

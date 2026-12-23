@@ -1,3 +1,4 @@
+import type { Href } from 'expo-router';
 import { getTripRequestDetailHref } from '@/utils/requestNavigation';
 import { useAppIsForeground } from '@/hooks/useAppIsActive';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -45,9 +46,9 @@ export function useHomeMapNavigation({ isFocused, isScreenActive = isFocused, ro
     });
   }, [router, scheduleMapDetailNavigation]);
 
-  const openTripRequestDetail = useCallback((requestId: string) => {
+  const openTripRequestDetail = useCallback((requestId: string, destination?: Href) => {
     scheduleMapDetailNavigation(`request:${requestId}`, () => {
-      router.push(getTripRequestDetailHref(requestId));
+      router.push(destination ?? getTripRequestDetailHref(requestId));
     });
   }, [router, scheduleMapDetailNavigation]);
 

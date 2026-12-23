@@ -76,6 +76,7 @@ test('actual backend emergency payloads route to the recipient’s trip view, ne
     ['driver_trip_interruption_passenger_confirmed', 'driver'],
     ['driver_trip_interruption_passenger_rejected', 'driver'],
     ['passenger_trip_interruption_requested', 'driver'],
+    ['passenger_trip_interruption_cancelled', 'driver'],
     ['passenger_trip_interruption_confirmed', 'passenger'],
     ['passenger_trip_interruption_rejected', 'passenger'],
   ];
@@ -87,6 +88,17 @@ test('actual backend emergency payloads route to the recipient’s trip view, ne
     assert.equal(getNotificationHref({ data }), getNotificationHref(data));
   }
   assert.equal(getNotificationHref({ type: 'driver_trip_interruption_requested', requestId: 'interruption' }), null);
+});
+
+test('a guest pause opens the remote monitor for its organizer only', () => {
+  for (const type of ['driver_trip_interruption_requested', 'driver_trip_interruption_completed']) {
+    const data = { type, role: 'passenger', tripId: 'trip', bookingId: 'booking', requestId: 'pause', isGuestRide: 'true' };
+    assert.equal(getNotificationHref({ data }), '/booking/navigate/booking');
+    assert.equal(getNotificationHref({ ...data, isGuestRide: true }), '/booking/navigate/booking');
+    assert.equal(getNotificationHref({ ...data, isGuestRide: 'false' }), '/trip/trip');
+    assert.equal(getNotificationHref({ ...data, role: 'driver' }), '/trip/manage/trip');
+    assert.notEqual(getNotificationHref({ ...data, bookingId: '../other' }), '/booking/navigate/../other');
+  }
 });
 
 test('both interruption families refresh booking/payment data, including nested push payloads', () => {

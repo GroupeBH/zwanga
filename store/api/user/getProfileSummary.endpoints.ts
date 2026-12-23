@@ -76,11 +76,6 @@ deleteAccount: builder.mutation<{ message: string }, void>({
       },
       invalidatesTags: [currentUserTag, kycStatusTag, vehicleListTag, favoriteLocationsListTag],
     }),
-getUserById: builder.query<User, string>({
-      query: (id: string) => `/users/${id}`,
-      providesTags: (_result: User | undefined, _error: unknown, id: string) => [{ type: 'User', id }],
-      transformResponse: (response: ServerUser) => mapServerUser(response),
-    }),
 // Récupérer le profil public d'un utilisateur
     getPublicUserInfo: builder.query<User, string>({
       query: (id: string) => `/users/${id}/public`,

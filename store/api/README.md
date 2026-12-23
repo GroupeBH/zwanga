@@ -38,7 +38,7 @@ Endpoints d'authentification :
 Endpoints utilisateurs :
 - `getCurrentUser` - Récupérer l'utilisateur connecté
 - `updateUser` - Mettre à jour le profil
-- `getUserById` - Récupérer un utilisateur par ID
+- `getPublicUserInfo` - Récupérer le profil public d’un utilisateur
 
 ### `tripApi.ts`
 Endpoints trajets :
@@ -48,7 +48,6 @@ Endpoints trajets :
 - `createTrip` - Créer un nouveau trajet
 - `updateTrip` - Mettre à jour un trajet
 - `deleteTrip` - Supprimer/annuler un trajet
-- `bookTrip` - Réserver des places
 
 ### `bookingApi.ts`
 Endpoints réservations :

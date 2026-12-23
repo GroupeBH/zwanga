@@ -21,6 +21,7 @@ export type ServerUser = {
 export type ServerBooking = {
   id: string;
   seats?: number;
+  numberOfSeats?: number;
   status?: string;
   passenger: ServerUser | null;
 };

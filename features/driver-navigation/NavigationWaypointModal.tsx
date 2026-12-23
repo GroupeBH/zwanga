@@ -6,6 +6,7 @@ import React from 'react';
 import { RideModal as Modal } from '@/features/navigation/RideModal';
 import { Text, TouchableOpacity, View } from 'react-native';
 import type { EdgeInsets } from 'react-native-safe-area-context';
+import { RideInformationAutoDismiss } from '@/features/navigation/RideInformationAutoDismiss';
 
 interface NavigationWaypointModalProps {
   waypointModalVisible: boolean;
@@ -48,6 +49,7 @@ export function NavigationWaypointModal({
       onRequestClose={handleDismissWaypointModal}
     >
       <View style={styles.waypointModalOverlay}>
+        <RideInformationAutoDismiss noticeKey={activeWaypoint?.id} onDismiss={handleDismissWaypointModal} />
         <View style={[styles.waypointModalContent, { paddingBottom: Math.max(insets.bottom, Spacing.xl) + Spacing.lg }]}>
           {/* Indicateur de slide */}
           <View style={styles.waypointModalHandle} />

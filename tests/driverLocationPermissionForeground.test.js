@@ -23,7 +23,7 @@ function fixture(t) {
     'expo-location': { Accuracy: { High: 4 },
       getForegroundPermissionsAsync: async () => ({ status: env.foreground ? 'granted' : 'undetermined' }),
       requestForegroundPermissionsAsync: async () => { calls.push('foreground'); return { status: 'granted' }; },
-      getBackgroundPermissionsAsync: async () => ({ status: env.background ? 'granted' : 'undetermined' }),
+      getBackgroundPermissionsAsync: async () => env.pendingRead ?? ({ status: env.background ? 'granted' : 'undetermined' }),
       requestBackgroundPermissionsAsync: async () => { calls.push('background'); return { status: 'granted' }; },
       hasServicesEnabledAsync: async () => true,
     },
@@ -43,11 +43,24 @@ function fixture(t) {
 test('driver navigation does not present a location dialog after leaving during disclosure', async t => {
   const f = fixture(t); let release;
   f.env.disclosure = new Promise(resolve => { release = resolve; });
-  f.render(); await tick(); assert.deepEqual(f.calls, ['disclosure']);
+  f.render(); await tick(); assert.deepEqual(f.calls, ['subscribe', 'disclosure']);
   f.app.currentState = 'background'; f.render(); release(true); await tick();
-  assert.deepEqual(f.calls, ['disclosure']);
+  assert.deepEqual(f.calls, ['subscribe', 'disclosure', 'unsubscribe']);
   f.app.currentState = 'active'; f.env.disclosure = null; f.render(); await tick();
-  assert.deepEqual(f.calls, ['disclosure', 'disclosure', 'background', 'start', 'subscribe']);
+  assert.deepEqual(f.calls, ['subscribe', 'disclosure', 'unsubscribe', 'subscribe', 'disclosure', 'background', 'start']);
+});
+
+test('a pending background permission read cannot delay live navigation or start late', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = fixture(t);
+  let release;
+  f.env.pendingRead = new Promise(resolve => { release = resolve; });
+  f.render(); await tick();
+  assert.deepEqual(f.calls, ['subscribe']);
+  t.mock.timers.tick(8100); await tick();
+  assert.equal(f.render().backgroundTrackingUnavailable, true);
+  release({ status: 'granted' }); await tick();
+  assert.deepEqual(f.calls, ['subscribe']);
 });
 
 test('background GPS start failure is visible without disabling foreground GPS; resume can recover', async t => {
@@ -64,8 +77,8 @@ test('navigation never requests a fresh permission on an inactive screen and pre
   const f = fixture(t); f.app.currentState = 'background'; f.env.foreground = false;
   f.render(); await tick(); assert.deepEqual(f.calls, []);
   f.app.currentState = 'active'; f.env.foreground = true; f.env.background = true;
-  f.render(); await tick(); assert.deepEqual(f.calls, ['start', 'subscribe']);
+  f.render(); await tick(); assert.deepEqual(f.calls, ['subscribe', 'start']);
   f.app.currentState = 'background'; f.render();
-  assert.deepEqual(f.calls, ['start', 'subscribe', 'unsubscribe']);
+  assert.deepEqual(f.calls, ['subscribe', 'start', 'unsubscribe']);
   f.params.data.isTripOngoing = false; f.render(); assert.ok(f.calls.includes('stop'));
 });

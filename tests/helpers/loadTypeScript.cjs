@@ -1,4 +1,3 @@
-/* global __dirname */
 const fs = require('node:fs');
 const path = require('node:path');
 const { createRequire } = require('node:module');
@@ -32,7 +31,7 @@ function loader(mocks = {}, options = {}) {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true, jsx: ts.JsxEmit.ReactJSX },
       fileName: filename,
     }).outputText;
-    new Function('require', 'module', 'exports', '__DEV__', 'console', output)(requireModule, module, module.exports, false, options.console ?? { log() {}, warn() {}, error() {} });
+    new Function('require', 'module', 'exports', '__DEV__', 'console', output)(requireModule, module, module.exports, options.dev === true, options.console ?? { log() {}, warn() {}, error() {} });
     return module.exports;
   }
   return load;

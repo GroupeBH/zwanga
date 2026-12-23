@@ -1,6 +1,7 @@
 import { getLocationText, getLocationCoordinatesObject } from '../../features/trip-detail/tripDetailModel';
 import { bookingProposalError } from '@/features/trip-detail/bookingPriceProposal';
 import { bookingReferenceContext, bookingReferenceError } from '@/features/trip-detail/bookingReferences';
+import type { BookingResolvedAddresses } from '@/features/trip-detail/bookingLocationLabels';
 import { missingRequestReference, requestReferenceMessage } from '@/features/trip-request/requestReference';
 import { type MapLocationSelection } from '@/components/LocationPickerModal';
 import { useDialog } from '@/components/ui/DialogProvider';
@@ -17,7 +18,12 @@ import { isCoordinateInKinshasaBounds, normalizeTripMapCoordinate } from '@/util
 import React from 'react';
 import { useLazyTripPaymentOptionsQuery } from '@/store/api/driverFinanceApi';
 
+import { guestDetails, type GuestDraft } from '@/features/trip-request/guestPassenger';
+
 interface Params {
+  guest?: GuestDraft | null;
+  clearGuest?: () => void;
+  bookingResolvedAddresses?: BookingResolvedAddresses;
   passengerOriginReference?: string;
   passengerDestinationReference?: string;
   isBooking: boolean;
@@ -46,7 +52,7 @@ interface Params {
   setPassengerOriginManualAddress: React.Dispatch<React.SetStateAction<string>>;
   setPassengerDestinationManualAddress: React.Dispatch<React.SetStateAction<string>>;
   setShouldAutofillPassengerOrigin: React.Dispatch<React.SetStateAction<boolean>>;
-  openBookingSuccessModal: (seats: number) => void;
+  openBookingSuccessModal: (seats: number, forGuest: boolean) => void;
   refreshBookingLists: () => void;
   refetchKycStatus: ReturnType<typeof useGetKycStatusQuery>['refetch'];
   openPassengerIdentityVerification: (source?: "extra_seats" | "book" | "request") => void;
@@ -56,6 +62,8 @@ interface Params {
 }
 
 export function useTripBookingSubmission({
+  guest, clearGuest,
+  bookingResolvedAddresses,
   passengerOriginReference,
   passengerDestinationReference,
   isBooking,
@@ -98,6 +106,11 @@ export function useTripBookingSubmission({
     if (confirming.current || isBooking || !trip || isValidatingDestination) {
       return;
     }
+    const { contact, error: guestError } = guestDetails(guest ?? null);
+    if (guestError || (contact && trip.requiresPassengerKyc)) {
+      setBookingModalError(guestError || 'Ce trajet exige un passager avec un compte vérifié.');
+      return;
+    }
     confirming.current = true;
     const permissionSession = getTokenSessionVersion();
     try {
@@ -122,8 +135,8 @@ export function useTripBookingSubmission({
 
     const proposalError = bookingProposalError(bookingProposedPrice, trip.price, seatsValue);
     if (proposalError) { setBookingModalError(proposalError); setBookingStep(1); return; }
-    const originContext = bookingReferenceContext(trip, 'origin', passengerOrigin, passengerOriginManualAddress);
-    const destinationContext = bookingReferenceContext(trip, 'destination', passengerDestination, passengerDestinationManualAddress);
+    const originContext = bookingReferenceContext(trip, 'origin', passengerOrigin, passengerOriginManualAddress, bookingResolvedAddresses?.origin);
+    const destinationContext = bookingReferenceContext(trip, 'destination', passengerDestination, passengerDestinationManualAddress, bookingResolvedAddresses?.destination);
     const originReference = (passengerOriginReference ?? originContext.inheritedReference).trim();
     const destinationReference = (passengerDestinationReference ?? destinationContext.inheritedReference).trim();
     const referenceError = bookingReferenceError(originContext, originReference, destinationContext, destinationReference);
@@ -231,11 +244,10 @@ export function useTripBookingSubmission({
       return;
     }
 
-    const passengerOriginText = getLocationText(resolvedPassengerOrigin, manualPassengerOrigin);
-    const passengerDestinationText = getLocationText(
-      resolvedPassengerDestination,
-      manualPassengerDestination,
-    );
+    const passengerOriginText = resolvedPassengerOrigin && !manualPassengerOrigin
+      ? originContext.address : getLocationText(resolvedPassengerOrigin, manualPassengerOrigin);
+    const passengerDestinationText = resolvedPassengerDestination && !manualPassengerDestination
+      ? destinationContext.address : getLocationText(resolvedPassengerDestination, manualPassengerDestination);
     const hasTripArrivalCoordinates = Boolean(tripArrivalCoordinate);
     const isDefaultTripArrivalDestination = Boolean(
       resolvedPassengerDestination &&
@@ -285,6 +297,7 @@ export function useTripBookingSubmission({
 
     try {
       const booking = await createBooking({
+        ...(contact && { guestPassenger: contact }),
         tripId: trip.id,
         numberOfSeats: seatsValue,
         ...(bookingProposedPrice.trim() ? { proposedPricePerSeat: Number(bookingProposedPrice) } : {}),
@@ -317,9 +330,10 @@ export function useTripBookingSubmission({
       setPassengerDestinationManualAddress('');
       setShouldAutofillPassengerOrigin(false);
       setBookingStep(1);
-      openBookingSuccessModal(seatsValue);
+      clearGuest?.();
+      openBookingSuccessModal(seatsValue, booking.isGuestRide === true);
       refreshBookingLists();
-      offerTripLocationPermission('booking', booking.id, permissionSession);
+      if (!contact && !booking.isGuestRide) offerTripLocationPermission('booking', booking.id, permissionSession);
     } catch (error: any) {
       if (isPassengerKycRequiredError(error)) {
         void refetchKycStatus();

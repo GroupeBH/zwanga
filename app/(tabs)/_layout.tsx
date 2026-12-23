@@ -1,4 +1,5 @@
 import { OngoingTripBanner } from '@/components/OngoingTripBanner';
+import { GuestRideEntry } from '@/features/guest-rides/GuestRideEntry';
 import { getTabBarMetrics } from '@/constants/navigation';
 import { BorderRadius, Colors, FontSizes, FontWeights, Spacing } from '@/constants/styles';
 import { selectUsesEarningsTab } from '@/features/navigation/accountTabPolicy';
@@ -53,6 +54,7 @@ export default function TabLayout() {
 
   return (
     <>
+      <GuestRideEntry activeOnly />
       <Tabs
         initialRouteName="index"
         backBehavior="initialRoute"

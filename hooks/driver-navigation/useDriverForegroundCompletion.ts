@@ -1,4 +1,5 @@
 import type { NavigationCoordinate } from '@/utils/navigation/routeProgress';
+import type { DriverStopRoute } from '@/features/driver-navigation/driverStopPlan';
 import { normalizeDriverLocationObject } from '../../features/driver-navigation/navigationBooking';
 import { RouteCoordinate } from '../../features/driver-navigation/navigationModel';
 import type { DisplayRefetch } from '@/hooks/useDisplayReads';
@@ -23,6 +24,7 @@ import type { MapCoordinate } from '@/utils/tripCoordinates';
 import { isTripCompletionLocation, isTripCompletionTimestamp, TRIP_COMPLETION_FIX_MAX_AGE_MS } from '@/utils/navigation/tripCompletionObservation';
 
 interface Params {
+  stopRoute?: DriverStopRoute;
   isScreenActive: boolean;
   tripId: string;
   trip: Trip | undefined;
@@ -234,6 +236,13 @@ export function useDriverForegroundCompletion(params: Params) {
       const destinationReferenceRoute = getTripDestinationReferenceRoute();
 
       for (const candidate of orderedCandidates) {
+        const road = latest.current.stopRoute;
+        if (road !== undefined && (road?.project(candidate.coordinate)?.distanceToEndMeters ?? Infinity) >
+          DRIVER_TRIP_END_PARALLEL_COMPLETE_DISTANCE_METERS) {
+          previousDriverCoordinate = null;
+          nearDestinationSinceMs = null;
+          continue;
+        }
         const passage = evaluateDestinationPassage({
           destinationCoordinate: tripArrivalCoordinate,
           driverCoordinate: candidate.coordinate,

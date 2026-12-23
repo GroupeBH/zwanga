@@ -13,15 +13,18 @@ import { NegotiationPriceInput } from './NegotiationPriceInput';
 import { alternativesMessage, negotiationActions } from './priceNegotiation';
 import { useGetPriceAlternativesQuery } from '@/store/api/priceNegotiationApi';
 import { pendingPriceOffers } from './counterOfferPolicy';
-import { requestPriceLabel } from '@/features/trip-request/requestPriceDisplay';
+import { negotiationStyles as negotiate } from '@/features/trip-request/negotiationStyles';
+import { requestPriceLabel, requestTotalPrice } from '@/features/trip-request/requestPriceDisplay';
 
 export function PassengerPriceOffers({ request, enabled, refresh }: { request: TripRequest; enabled: boolean; refresh: () => unknown }) {
-  return <>{pendingPriceOffers(request).map(offer => <PassengerPriceOffer key={offer.id} request={request} offer={offer} enabled={enabled} refresh={refresh} />)}</>;
+  return <>{pendingPriceOffers(request).map(offer => <PassengerPriceOffer key={`${offer.id}:${offer.negotiationStage}`} request={request} offer={offer} enabled={enabled} refresh={refresh} />)}</>;
 }
 function PassengerPriceOffer({ request, offer, enabled, refresh }: { request: TripRequest; offer: DriverOffer; enabled: boolean; refresh: () => unknown }) {
   const router = useRouter();
   const identity = useIdentityCheck();
   const [negotiating, setNegotiating] = useState(false), [changing, setChanging] = useState(false);
+  const [editingPrice, setEditingPrice] = useState(false);
+  const budget = requestTotalPrice(request.maxPricePerSeat, request.numberOfSeats);
   const actions = negotiationActions(offer, 'passenger');
   const alternatives = useGetPriceAlternativesQuery({ requestId: request.id, offerId: offer.id }, { skip: !enabled || !changing, refetchOnMountOrArgChange: true });
   const [accept, accepting] = useAcceptDriverOfferMutation(), [decline, declining] = useDeclineCounterOfferMutation();
@@ -30,7 +33,7 @@ function PassengerPriceOffer({ request, offer, enabled, refresh }: { request: Tr
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const offers = pendingPriceOffers(request);
   const decide = async (offerId: string, yes: boolean) => {
-    if (!enabled || negotiating || busy.current || (yes && !actions.accept) || !offers.some(offer => offer.id === offerId)) return;
+    if (!enabled || negotiating || editingPrice || busy.current || (yes && !actions.accept) || !offers.some(offer => offer.id === offerId)) return;
     if (yes && offer.requiresPassengerKyc && !identity.checkIdentity('driver_requirement')) return;
     const version = getTokenSessionVersion(); busy.current = true; setError('');
     try {
@@ -43,6 +46,7 @@ function PassengerPriceOffer({ request, offer, enabled, refresh }: { request: Tr
     } catch (cause) {
       if (mounted.current && version === getTokenSessionVersion()) {
         if (isPassengerKycRequiredError(cause)) identity.checkIdentity('driver_requirement', { force: true });
+        setChanging(false);
         setError(getApiErrorMessage(cause, 'Réponse non confirmée. Actualisez avant de réessayer.')); refresh();
       }
     } finally { busy.current = false; }
@@ -52,16 +56,18 @@ function PassengerPriceOffer({ request, offer, enabled, refresh }: { request: Tr
     <Text style={s.title}>{offer.negotiationStage === 'passenger_counter' ? 'Votre prix envoyé au conducteur' : `${offer.driverName || 'Un conducteur'} propose ${offer.negotiationStage === 'driver_final' ? 'son prix ferme' : offer.requiresPassengerKyc ? 'ce trajet avec une identité vérifiée' : 'un prix'}`}</Text>
     <Text style={s.price}>{requestPriceLabel(offer.pricePerSeat, request.numberOfSeats)} pour le trajet</Text>
     <Text style={s.hint}>Pour {request.numberOfSeats} passager(s), avant une éventuelle aide Zwanga.</Text>
+    {budget !== null && <Text style={negotiate.budget}>Votre budget initial · {requestPriceLabel(request.maxPricePerSeat, request.numberOfSeats)}</Text>}
     {!!offer.vehicleInfo && <Text style={s.hint}>{offer.vehicleInfo}</Text>}
     {offer.requiresPassengerKyc && <DriverIdentityNotice disabled={disabled} />}
     {offer.negotiationStage === 'passenger_counter' && <Text style={s.hint}>En attente : le conducteur peut accepter ou proposer son prix ferme.</Text>}
-    <NegotiationPriceInput request={request} offer={offer} actor="passenger" disabled={disabled} refresh={refresh} onBusyChange={setNegotiating} />
-    <View style={s.actions}>
+    {!changing && <NegotiationPriceInput request={request} offer={offer} actor="passenger" disabled={disabled}
+      refresh={refresh} onBusyChange={setNegotiating} onEditingChange={setEditingPrice} />}
+    {!editingPrice && !changing && <View style={s.actions}>
       <Pressable accessibilityRole="button" disabled={disabled} style={[s.button, s.secondary, disabled && s.disabled]} onPress={() => setChanging(true)}><Text style={s.secondaryText}>Chercher un autre conducteur</Text></Pressable>
       {actions.accept && <Pressable accessibilityRole="button" disabled={disabled} style={[s.button, s.primary, disabled && s.disabled]} onPress={() => { void decide(offer.id, true); }}>
         {accepting.isLoading ? <ActivityIndicator color="#FFFFFF" /> : <Text style={s.primaryText}>Accepter ce prix</Text>}
       </Pressable>}
-    </View>
+    </View>}
     {changing && <View style={s.section}>
       <Text accessibilityLiveRegion="polite" style={s.hint}>{alternatives.isFetching ? 'Recherche des autres conducteurs…' : alternativesMessage(alternatives.isError ? undefined : alternatives.currentData, request.id, offer.id)}</Text>
       <Text style={s.hint}>Ce prix sera refusé. Votre commande restera ouverte.</Text>
@@ -76,7 +82,7 @@ function PassengerPriceOffer({ request, offer, enabled, refresh }: { request: Tr
 }
 const s = StyleSheet.create({ section: { gap: 8, paddingVertical: 12 }, title: { color: '#202734', fontSize: 16, fontWeight: '700' },
   price: { color: '#202734', fontSize: 22, fontWeight: '800' }, hint: { color: '#536071', fontSize: 13, lineHeight: 19 },
-  actions: { flexDirection: 'row', gap: 8 }, button: { flex: 1, padding: 12, minHeight: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, button: { flexGrow: 1, padding: 12, minHeight: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   primary: { backgroundColor: '#CE4613' }, secondary: { backgroundColor: '#F2F4F6' }, primaryText: { color: '#FFFFFF', fontWeight: '700' },
-  secondaryText: { color: '#BA3E0F', fontWeight: '600' }, link: { minHeight: 44, justifyContent: 'center' }, disabled: { opacity: 0.5 },
+  secondaryText: { textAlign: 'center', color: '#BA3E0F', fontWeight: '600' }, link: { minHeight: 44, justifyContent: 'center' }, disabled: { opacity: 0.5 },
   error: { color: '#B42318', fontSize: 13, lineHeight: 19 } });

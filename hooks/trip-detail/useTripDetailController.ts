@@ -6,7 +6,6 @@ import { useTripDetailBookingState } from './useTripDetailBookingState';
 import { useTripDetailAccess } from './useTripDetailAccess';
 import { useTripBookingPricing } from './useTripBookingPricing';
 import { useTripBookingLocationForm } from './useTripBookingLocationForm';
-import { useTripBookingReferences } from './useTripBookingReferences';
 import { useTripBookingWizard } from './useTripBookingWizard';
 import { useTripDetailPresentation } from './useTripDetailPresentation';
 import { useTripDetailMapPresentation } from './useTripDetailMapPresentation';
@@ -108,13 +107,8 @@ export function useTripDetailController() {
     user: data.user,
     bookingForTrip: activity.bookingForTrip,
   });
-  const bookingReferences = useTripBookingReferences({ trip: data.trip,
-    passengerOrigin: bookingState.passengerOrigin,
-    passengerOriginManualAddress: bookingState.passengerOriginManualAddress,
-    passengerDestination: bookingState.passengerDestination,
-    passengerDestinationManualAddress: bookingState.passengerDestinationManualAddress });
   const bookingLocation = useTripBookingLocationForm({
-    resetBookingReferences: bookingReferences.reset,
+    bookingModalError: bookingState.bookingModalError,
     bookingModalVisible: bookingState.bookingModalVisible,
     lastKnownLocation: data.lastKnownLocation,
     trip: data.trip,
@@ -134,8 +128,9 @@ export function useTripDetailController() {
     setShouldAutofillPassengerOrigin: bookingState.setShouldAutofillPassengerOrigin,
     setBookingStep: bookingState.setBookingStep,
     setBookingModalVisible: bookingState.setBookingModalVisible,
-    requestDriverLocationPermission: data.requestDriverLocationPermission,
+    viewerId: data.user?.id,
   });
+  const bookingReferences = bookingLocation.bookingReferences;
 
   const safety = useTripDetailSafetyActions({
     sosModalTimerRef: bookingState.sosModalTimerRef,
@@ -208,6 +203,8 @@ export function useTripDetailController() {
   });
 
   const bookingSubmission = useTripBookingSubmission({
+    guest: bookingLocation.guest, clearGuest: bookingLocation.clearGuest,
+    bookingResolvedAddresses: bookingLocation.bookingResolvedAddresses,
     passengerOriginReference: bookingReferences.origin.value,
     passengerDestinationReference: bookingReferences.destination.value,
     bookingProposedPrice: bookingState.bookingProposedPrice,

@@ -6,13 +6,16 @@ let revision = 0;
 let stop: (() => void) | null = null;
 const listeners = new Set<() => void>();
 function nativeBridge() {
-  try { return Platform.OS === 'ios' ? NativeModules?.ZwangaEnergy : null; }
+  try { return Platform?.OS === 'ios' ? NativeModules?.ZwangaEnergy : null; }
   catch { return null; /* An unavailable optional native module must not break navigation. */ }
 }
 export const getDeviceEnergy = () => state;
-function publish(value: unknown) {
-  const next = parseEnergyState(value);
-  if (!next || (next.thermal === state.thermal && next.lowPower === state.lowPower)) return;
+function publish(next: EnergyState | null) {
+  // Preserve known restrictions. Only optional display/discovery work is reduced
+  // when iOS cannot report temperature. Never invent a low-power or thermal event.
+  next ??= { ...state, monitorUnavailable: true };
+  if (next.thermal === state.thermal && next.lowPower === state.lowPower &&
+      next.monitorUnavailable === state.monitorUnavailable) return;
   state = next;
   listeners.forEach(listener => listener());
 }
@@ -21,6 +24,7 @@ function publish(value: unknown) {
 export function subscribeDeviceEnergy(listener: () => void) {
   listeners.add(listener);
   const bridge = stop ? null : nativeBridge();
+  if (!stop && !bridge && Platform?.OS === 'ios') publish(null);
   if (bridge) {
     let alive = true;
     let readInFlight = false;
@@ -40,22 +44,23 @@ export function subscribeDeviceEnergy(listener: () => void) {
       const requestRevision = ++revision;
       // No polling and no overlapping native calls, even if the bridge stalls.
       readTimer = setTimeout(() => {
-        if (alive && revision === requestRevision) revision++;
+        if (alive && revision === requestRevision) { revision++; publish(null); }
       }, 2_000);
       void Promise.resolve().then(() => bridge.getState()).then(value => {
-        if (alive && revision === requestRevision) publish(value);
-      }, () => { /* Keep the last known restriction; no retry loop. */ })
+        if (alive && revision === requestRevision) publish(parseEnergyState(value));
+      }, () => { if (alive && revision === requestRevision) publish(null); })
         .finally(() => { clearTimeout(readTimer); readInFlight = false; });
     };
     try {
       events = new NativeEventEmitter(bridge).addListener('energyStateChanged', value => {
-        if (!alive || !parseEnergyState(value)) return;
-        revision++; publish(value);
+        const next = parseEnergyState(value);
+        if (!alive || !next) return;
+        revision++; publish(next);
       });
       activity = AppState.addEventListener('change', value => { if (value === 'active') refresh(); });
       refresh();
     } catch {
-      cleanup(); stop = null;
+      cleanup(); stop = null; publish(null);
     }
   }
   return () => {

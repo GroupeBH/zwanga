@@ -86,21 +86,11 @@ function Disclosure({
 }
 
 export function ServiceNeedStep({ controller: c, offering }: Props) {
-  const [noteOpen, setNoteOpen] = useState(!!c.form.description);
-  const documents = offering.code === "documents";
   return (
     <View style={f.section}>
       <View style={f.intro}>
-        <Text style={f.title}>
-          {documents
-            ? "Quels documents vous faut-il ?"
-            : "Quel est votre besoin ?"}
-        </Text>
-        <Text style={s.text}>
-          {documents
-            ? "Choisissez un ou plusieurs documents."
-            : "Décrivez ce que vous souhaitez pour votre activité."}
-        </Text>
+        <Text style={f.title}>Quel est votre besoin ?</Text>
+        <Text style={s.text}>Décrivez ce que vous souhaitez pour votre activité.</Text>
       </View>
       {!!offering.documentOptions.length && (
         <View style={f.field}>
@@ -153,52 +143,38 @@ export function ServiceNeedStep({ controller: c, offering }: Props) {
           )}
         </View>
       )}
-      {documents && (
-        <Disclosure
-          title="Ajouter une précision (facultatif)"
-          open={noteOpen}
-          onPress={() => setNoteOpen(!noteOpen)}
-        />
-      )}
-      {(!documents || noteOpen) && (
-        <Field
-          label={documents ? "Précisions (facultatif)" : "Votre besoin"}
-          error={c.errors.description}
-          multiline
-          editable={!c.locked && !c.additionsOnly}
-          value={c.form.description}
-          maxLength={2000}
-          placeholder={
-            documents
-              ? "Par exemple : renouvellement d’un document expiré…"
-              : "Précisez le service ou l’équipement recherché…"
-          }
-          onChangeText={(value) => c.change("description", value)}
-        />
-      )}
+      <Field
+        label="Votre besoin"
+        error={c.errors.description}
+        multiline
+        editable={!c.locked && !c.additionsOnly}
+        value={c.form.description}
+        maxLength={2000}
+        placeholder="Précisez le service ou l’équipement recherché…"
+        onChangeText={(value) => c.change("description", value)}
+      />
     </View>
   );
 }
 
-export function ServiceContactStep({ controller: c }: { controller: Form }) {
+export function ServiceContactStep({ controller: c, inlineErrors }: { controller: Form; inlineErrors?: Form['errors'] }) {
   const phoneRef = useRef<TextInput>(null);
   const [vehicleOpen, setVehicleOpen] = useState(
     !!(c.form.vehicleDescription || c.form.plate),
   );
   return (
     <View style={f.section}>
-      <View style={f.intro}>
+      {!inlineErrors && <View style={f.intro}>
         <Text style={f.title}>Comment vous joindre ?</Text>
         <Text style={s.text}>
-          L’équipe utilisera ces coordonnées pour étudier votre demande avec
-          vous.
+          Vérifiez le nom et le numéro où vous joindre.
         </Text>
-      </View>
+      </View>}
       <Field
         label="Nom complet"
         editable={!c.locked && !c.additionsOnly}
         value={c.form.fullName}
-        error={c.errors.fullName}
+        error={(inlineErrors ?? c.errors).fullName}
         autoComplete="name"
         autoCapitalize="words"
         maxLength={180}
@@ -211,7 +187,7 @@ export function ServiceContactStep({ controller: c }: { controller: Form }) {
         label="Numéro de contact"
         editable={!c.locked && !c.additionsOnly}
         value={c.form.phone}
-        error={c.errors.phone}
+        error={(inlineErrors ?? c.errors).phone}
         inputRef={phoneRef}
         keyboardType="phone-pad"
         autoComplete="tel"
@@ -219,7 +195,7 @@ export function ServiceContactStep({ controller: c }: { controller: Form }) {
         placeholder="Votre numéro de téléphone"
         onChangeText={(value) => c.change("phone", value)}
       />
-      <View style={f.optional}>
+      {!inlineErrors && <View style={f.optional}>
         <Disclosure
           title="Véhicule concerné (facultatif)"
           open={vehicleOpen}
@@ -246,7 +222,18 @@ export function ServiceContactStep({ controller: c }: { controller: Form }) {
             />
           </View>
         )}
-      </View>
+      </View>}
     </View>
   );
+}
+
+export function DocumentDetailsFields({ controller: c }: { controller: Form }) {
+  return <View style={f.section}>
+    <Field label="Véhicule concerné" editable={!c.locked} value={c.form.vehicleDescription} maxLength={180}
+      placeholder="Marque et modèle" onChangeText={value => c.change('vehicleDescription', value)} />
+    <Field label="Plaque d’immatriculation" editable={!c.locked} value={c.form.plate} maxLength={40}
+      autoCapitalize="characters" placeholder="Si vous en avez une" onChangeText={value => c.change('plate', value)} />
+    <Field label="Votre commentaire" editable={!c.locked} value={c.form.description} maxLength={2000} multiline
+      placeholder="Par exemple : renouvellement d’un document expiré…" onChangeText={value => c.change('description', value)} />
+  </View>;
 }

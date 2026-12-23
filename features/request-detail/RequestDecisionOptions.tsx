@@ -15,7 +15,7 @@ export function RequestDecisionOptions({ model, disabled }: { model: Model; disa
       <Text style={styles.toggleText}>Autres options</Text>
       <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={Colors.gray[600]} />
     </Pressable>
-      <View style={styles.kyc}>
+      {model.tripRequest?.isGuestRide ? <Text style={styles.hint}>Invité sans compte Zwanga · Identité non vérifiée.</Text> : <View style={styles.kyc}>
         <View style={styles.copy}>
           <Text style={styles.label}>Passager vérifié uniquement</Text>
           <Text style={styles.hint}>Une condition pour voyager avec vous. Le passager peut faire vérifier son identité ou choisir un autre conducteur.</Text>
@@ -23,7 +23,7 @@ export function RequestDecisionOptions({ model, disabled }: { model: Model; disa
         <Switch accessibilityLabel="Exiger un passager avec une identité vérifiée" disabled={disabled}
           value={model.directAcceptRequiresPassengerKyc}
           onValueChange={value => { if (!disabled) model.setDirectAcceptRequiresPassengerKyc(value); }} />
-      </View>
+      </View>}
     {expanded && <View style={styles.fields}>
       <Text style={styles.hint}>Changer les lieux seulement si nécessaire.</Text>
       <Pressable accessibilityRole="button" accessibilityLabel="Changer le point de départ" disabled={disabled}

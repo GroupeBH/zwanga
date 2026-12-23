@@ -6,7 +6,7 @@ import {
 import { updateMessageCache } from '@/store/api/messages/updateMessageCache';
 import { useAppDispatch } from '@/store/hooks';
 import { addMessage as addMessageAction } from '@/store/slices/messagesSlice';
-import React, { useEffect, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Conversation } from '@/types';
 
 interface Params {
@@ -37,6 +37,8 @@ export function useChatSendMessage({
   isCurrent,
 }: Params) {
   const session = useMemo(() => ({ conversationId, busy: false, mounted: true }), [conversationId]);
+  const [failure, setFailure] = useState<{ conversationId: string; message: string } | null>(null);
+  const clearSendError = useCallback(() => setFailure(null), []);
   useEffect(() => {
     session.mounted = true;
     return () => { session.mounted = false; };
@@ -49,6 +51,7 @@ export function useChatSendMessage({
 
     const content = message.trim();
     session.busy = true;
+    setFailure(null);
     setMessage('');
 
     // Mode édition
@@ -59,7 +62,10 @@ export function useChatSendMessage({
         updateMessageCache(dispatch, conversationId, { message: updated, editOnly: true });
       } catch (error) {
         console.warn('Erreur lors de la modification du message:', error);
-        if (canUpdate()) setMessage(current => current || content);
+        if (canUpdate()) {
+          setMessage(current => current || content);
+          setFailure({ conversationId, message: 'Modification non enregistrée. Réessayez.' });
+        }
       } finally {
         session.busy = false;
       }
@@ -84,7 +90,10 @@ export function useChatSendMessage({
       );
     } catch (error) {
       console.warn('Erreur lors de l\'envoi du message:', error);
-      if (canUpdate()) setMessage(current => current || content);
+      if (canUpdate()) {
+        setMessage(current => current || content);
+        setFailure({ conversationId, message: 'Échec de l’envoi. Vérifiez votre connexion puis réessayez.' });
+      }
     } finally {
       session.busy = false;
     }
@@ -92,5 +101,7 @@ export function useChatSendMessage({
 
   return {
     handleSend,
+    clearSendError,
+    sendError: failure?.conversationId === conversationId ? failure.message : null,
   };
 }

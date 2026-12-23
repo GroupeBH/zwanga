@@ -32,6 +32,24 @@ test('Home shows only the own coordinate, using a static native image and an exp
   assert.ok(elements.some(node => node.type === 'Text' && node.props.children === 'Votre position'));
 });
 
+test('location bubble preserves the full address, marker reference and existing tap action', () => {
+  let taps = 0;
+  const reference = { current: null };
+  const address = '12 Avenue Exemple, Quartier Test, Ville Test';
+  const elements = nodes(HomeMap.type({ ...props, liveUserCoordinate: own,
+    userLocationMarker: { coordinate: own, address }, userLocationMarkerRef: reference,
+    showUserLocationCallout: () => { taps++; },
+  }));
+  const marker = elements.find(node => node.type === 'Marker');
+  const overlay = elements.find(node => node.type?.name === 'HomeUserLocationOverlay');
+  assert.equal(overlay.props.address, address);
+  assert.equal(overlay.props.handleRef, reference);
+  assert.equal(marker.props.title, undefined, 'no second native bubble');
+  assert.equal(marker.props.stopPropagation, true);
+  assert.equal(marker.props.accessibilityLabel, `Ma position. ${address}`);
+  marker.props.onPress(); assert.equal(taps, 1);
+});
+
 test('without valid GPS there is no made-up user marker at the default map center', () => {
   for (const coordinate of [null, { latitude: NaN, longitude: 15.3 }, { latitude: 0, longitude: 0 }]) {
     const elements = nodes(HomeMap.type({ ...props, liveUserCoordinate: coordinate }));

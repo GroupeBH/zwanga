@@ -64,6 +64,39 @@ function navigationFixture(t) {
   } };
 }
 
+test('passing a dropoff without a server confirmation only announces proximity', t => {
+  const f = navigationFixture(t);
+  const events = [];
+  f.props.notices.presentPassengerDestinationApproachNotice = event => events.push(event.type);
+  f.props.notices.presentPassengerDestinationNotice = event => events.push(event.type);
+  const stop = point(600);
+  f.props.mapState.waypoints = [{ id: 'dropoff-a', type: 'dropoff', passenger: { id: 'a' },
+    location: { lat: stop.latitude, lng: stop.longitude }, booking: { id: 'a', pickedUp: true } }];
+  f.sample(stop);
+  assert.deepEqual(events, ['passenger_near_destination']);
+  assert.deepEqual(f.completions, []);
+});
+
+test('a shared trip cannot announce a pickup or finish from the other side of a bend', t => {
+  const f = navigationFixture(t);
+  const notices = [];
+  f.props.notices.presentPickupNotice = event => notices.push(event);
+  f.props.completion.presentTripDestinationNotice = event => notices.push(event);
+  const next = { id: 'pickup-a', driverStep: { number: 1, total: 4, ranked: true }, type: 'pickup',
+    location: { lat: destination.latitude, lng: destination.longitude }, passenger: { id: 'one' }, booking: { id: 'a' } };
+  f.props.mapState.waypoints = [next, { ...next, id: 'pickup-b', driverStep: undefined, booking: { id: 'b' } }];
+  f.props.stopRoute = { positions: new Map([[next.id, 1000]]),
+    project: () => ({ distanceFromStartMeters: 0, distanceToEndMeters: 1400 }) };
+  f.sample(point(10));
+  assert.deepEqual(notices, []);
+  assert.equal(f.completions.length, 0);
+  t.mock.timers.tick(5000);
+  f.props.stopRoute.project = () => ({ distanceFromStartMeters: 950, distanceToEndMeters: 450 });
+  f.sample(point(10));
+  assert.deepEqual(notices.map(e => [e.bookingId, e.distanceMeters]), [['a', 50]]);
+  assert.equal(f.completions.length, 0);
+});
+
 test('published trip navigation never sends completion at opening or route refresh far from arrival', t => {
   const f = navigationFixture(t);
   f.sample(route[0]); f.sample(route[0]);

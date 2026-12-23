@@ -27,7 +27,7 @@ export const mapPassengers = (bookings?: ServerBooking[]): Trip['passengers'] =>
       avatar: booking.passenger?.profilePicture ?? undefined,
       rating: resolveUserAverageRating(booking.passenger),
       phone: booking.passenger?.phone ?? '',
-      seats: booking.seats ?? 1,
+      seats: booking.numberOfSeats ?? booking.seats ?? 1,
     }));
 };
 
@@ -55,14 +55,11 @@ export const mapServerTripToClient = (trip: ServerTrip): Trip => {
   const arrivalCoords = fallbackCoordinate(trip.arrivalCoordinates);
   const parsedDriverRating = resolveUserAverageRating(trip.driver);
   
-  // Compter uniquement les réservations acceptées pour calculer le nombre initial de places
+  // Une place peut servir plusieurs fois. Les déposes terminées ne sont plus à bord.
   const acceptedBookedSeats =
     trip.bookings
-      ?.filter((booking) => {
-        const status = (booking.status ?? '').toLowerCase();
-        return status === 'accepted' || status === 'completed';
-      })
-      .reduce((total, booking) => total + (booking.seats ?? 0), 0) ?? 0;
+      ?.filter(booking => booking.status?.toLowerCase() === 'accepted')
+      .reduce((total, booking) => total + (booking.numberOfSeats ?? booking.seats ?? 1), 0) ?? 0;
 
   // Le nombre initial de places disponibles lors de la publication
   // Si totalSeats est fourni par le backend, l'utiliser, sinon calculer

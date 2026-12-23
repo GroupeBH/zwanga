@@ -4,14 +4,19 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/constants/styles';
 import type { RidePaymentNoticeModel } from './ridePaymentNoticeModel';
 
-export function RidePaymentNoticeView({ notice }: { notice: RidePaymentNoticeModel | null }) {
-  if (!notice) return null;
+export function RidePaymentNoticeView({ notice, compact = false, warningsOnly = false }: {
+  notice: RidePaymentNoticeModel | null; compact?: boolean;
+  /** Before boarding the ride panel keeps room for the driver: only a warning is shown there, the rest is in the ride details. */
+  warningsOnly?: boolean;
+}) {
+  if (!notice || (warningsOnly && notice.tone !== 'warning')) return null;
   const color = notice.tone === 'paid' ? Colors.successDark : notice.tone === 'warning' ? Colors.primaryDark : Colors.gray[800];
   return <View testID="ride-payment-notice" style={s.row}>
     <Ionicons name={notice.tone === 'paid' ? 'checkmark-circle-outline' : 'wallet-outline'} size={18} color={color} accessible={false} />
     <View style={s.copy}>
       <Text style={[s.title, { color }]}>{notice.title}</Text>
-      <Text style={s.detail}>{notice.detail}</Text>
+      {/* A warning (pay nothing twice, offline) is never shortened. */}
+      {(!compact || notice.tone === 'warning') && <Text style={s.detail}>{notice.detail}</Text>}
     </View>
   </View>;
 }

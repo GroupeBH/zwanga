@@ -6,6 +6,7 @@ import { LocationPickerContent } from '@/components/LocationPickerModal';
 import { ACTION_COLORS } from '@/constants/actionColors';
 import { Colors } from '@/constants/styles';
 import { homeRequestStyles as s } from '@/features/trip-request/homeRequestStyles';
+import { requestSubmitLabel } from '@/features/trip-request/requestFormModel';
 import { useHomeRequestFlow } from '@/hooks/trip-request/useHomeRequestFlow';
 import type { RequestTripController } from '@/hooks/trip-request/useRequestTripController';
 import type { useRequestFormNavigation } from '@/hooks/trip-request/useRequestFormNavigation';
@@ -13,6 +14,7 @@ import { RequestBudgetFields } from './RequestBudgetFields';
 import { RequestDatePickerModal } from './RequestDatePickerModal';
 import { RequestSuccessModal } from './RequestSuccessModal';
 import { DirectDriverNotice } from './DirectDriverNotice';
+import { RequestPassengerChoice } from './RequestPassengerChoice';
 import { HomeRequestChoices } from './HomeRequestChoices';
 import { HomeRequestExtras } from './HomeRequestExtras';
 import { HomeRequestMap } from './HomeRequestMap';
@@ -31,9 +33,9 @@ export function HomeRequestScreen({ form, navigation }: Props) {
       <LocationPickerContent key={flow.pickerTarget} visible active={form.isScreenActive}
         mapEnabled={form.hasAppliedRoutePrefill && form.isScreenActive}
         compact={height < 650 || fontScale > 1.2}
-        title={departure ? 'D’où partez-vous ?' : 'Où allez-vous ?'}
+        title={form.traveller?.draft ? (departure ? 'Départ de l’invité' : 'Destination de l’invité') : departure ? 'D’où partez-vous ?' : 'Où allez-vous ?'}
         contextLabel={departure ? `Arrivée : ${form.arrivalAddress}` : form.departureLocation ? `Départ : ${form.departureAddress}` : undefined}
-        confirmLabel={departure ? 'Me chercher ici' : 'Aller ici'}
+        confirmLabel={form.traveller?.draft ? 'Choisir ce lieu' : departure ? 'Me chercher ici' : 'Aller ici'}
         initialLocation={departure ? form.departureLocation : form.arrivalLocation}
         focusSearchOnOpen={!departure && !form.arrivalLocation} autoLocateOnOpen={false}
         onClose={flow.closePicker} onSelect={flow.onSelect} />
@@ -41,8 +43,8 @@ export function HomeRequestScreen({ form, navigation }: Props) {
   }
   const ready = Boolean(form.departureLocation && form.arrivalLocation);
   const disabled = flow.locked || !ready || !form.canSubmitRequestDetails;
-  const label = !ready ? 'Recherche de votre position…' : !form.hasChosenDepartureTime
-    ? 'Choisir l’heure de départ' : form.targetDriver ? 'Envoyer à ce conducteur' : 'Commander le trajet';
+  const label = !ready ? 'Recherche de votre position…' : requestSubmitLabel(form,
+    !form.hasChosenDepartureTime ? 'Choisir l’heure de départ' : form.primaryLabel);
   return <FormScreen style={s.screen}>
     <View style={s.header}>
       <TouchableOpacity style={s.back} onPress={flow.handleBack} disabled={flow.locked}
@@ -55,10 +57,12 @@ export function HomeRequestScreen({ form, navigation }: Props) {
       <ScrollView ref={navigation.scrollRef} style={s.flex} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
         testID="home-request-content" pointerEvents={flow.locked ? 'none' : 'auto'}
         accessibilityElementsHidden={flow.locked} importantForAccessibility={flow.locked ? 'no-hide-descendants' : 'auto'}>
+        {!form.isDestinationRecovery && form.traveller && <View style={s.traveller}><RequestPassengerChoice form={form} /></View>}
         <View style={s.route}>
           {(['departure', 'arrival'] as const).map(target => {
             const address = target === 'departure' ? form.departureAddress : form.arrivalAddress;
-            const title = target === 'departure' ? 'Départ' : 'Arrivée';
+            const title = form.traveller?.draft ? (target === 'departure' ? 'Départ de l’invité' : 'Arrivée de l’invité')
+              : target === 'departure' ? 'Départ' : 'Arrivée';
             const required = requiresRequestReference(address, target === 'departure' ? form.departureLocation : form.arrivalLocation);
             return <View key={target}><TouchableOpacity style={s.location} onPress={() => flow.openPicker(target)}
               disabled={flow.locked || (form.isDestinationRecovery && target === 'arrival')} accessibilityRole="button"
@@ -93,12 +97,10 @@ export function HomeRequestScreen({ form, navigation }: Props) {
             enabled={form.isScreenActive} height={Math.max(120, Math.min(180, height * (fontScale > 1.2 ? 0.18 : 0.21)))} />}
         </View>}
         <View style={s.content}>
-          {form.isDestinationRecovery && <Text style={s.summary}>Départ maintenant, depuis votre position. Nouveau prix, ancien conducteur exclu. Tout solde de la première course reste dû.</Text>}
+          {form.isDestinationRecovery && <Text style={s.summary}>Départ immédiat · Autre conducteur · Nouveau tarif. Le solde précédent reste dû.</Text>}
           <DirectDriverNotice prefill={form.directDriverPrefill} driver={form.targetDriver} disabled={flow.locked} />
           <HomeRequestChoices form={form} />
-          {ready ? <RequestBudgetFields {...form} compact section="price" />
-            : <View style={s.locating}><ActivityIndicator color={ACTION_COLORS.blue} />
-              <Text style={s.summary}>Recherche du départ pour calculer le prix…</Text></View>}
+          {ready && <RequestBudgetFields {...form} compact section="price" />}
           <HomeRequestExtras form={form} />
         </View>
       </ScrollView>

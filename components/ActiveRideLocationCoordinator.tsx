@@ -1,4 +1,5 @@
 import { startDriverBackgroundLocationTracking, stopDriverBackgroundLocationTracking } from '@/services/driverBackgroundLocationTask';
+import { updateApproachBoarding } from '@/services/passengerApproachSession';
 import {
   sendPassengerLocationSample,
   startPassengerBackgroundLocationTracking,
@@ -20,6 +21,7 @@ import { sharedTripsOptions, sharedBookingsOptions } from '@/features/activity/a
 import { useActivityTrackingSignal } from '@/hooks/useActivityTrackingSignal';
 import { usePathname } from 'expo-router';
 import { useAppIsActive } from '@/hooks/useAppIsActive';
+import { readLocationNative } from '@/services/locationNativeDeadline';
 import { subscribeBootstrappedRideLocation } from '@/services/rideLocationBootstrap';
 import { useLocationAccessRevision } from '@/hooks/useLocationAccessRevision';
 
@@ -77,6 +79,12 @@ export function ActiveRideLocationCoordinator() {
     passengerTripSnapshot?.status ?? activePassengerBooking?.trip?.status ?? null;
   const passengerBookingId = ['completed', 'cancelled'].includes(passengerTripStatus ?? '')
     ? null : activePassengerBooking?.id ?? null;
+  useEffect(() => {
+    if (!isAuthenticated || areBookingsLoaded) {
+      updateApproachBoarding(passengerBookingId, passengerTripId,
+        isAuthenticated && activePassengerBooking?.pickedUp === true);
+    }
+  }, [isAuthenticated, areBookingsLoaded, passengerBookingId, passengerTripId, activePassengerBooking?.pickedUp]);
   const driverArrivalCoordinate = useMemo(() => {
     if (!activeDriverTrip?.arrival?.hasCoordinates) return null;
     return normalizeTripMapCoordinate(
@@ -204,12 +212,12 @@ export function ActiveRideLocationCoordinator() {
     };
 
     const startForegroundFallback = async () => {
-      let permission = await Location.getForegroundPermissionsAsync();
+      let permission = await readLocationNative(Location.getForegroundPermissionsAsync());
       if (permission.status !== Location.PermissionStatus.GRANTED) {
         // The background starter owns the permission dialog; never present a second one.
         await passengerStartRef.current;
         if (cancelled) return;
-        permission = await Location.getForegroundPermissionsAsync();
+        permission = await readLocationNative(Location.getForegroundPermissionsAsync());
       }
       if (permission.status !== Location.PermissionStatus.GRANTED || cancelled) return;
 

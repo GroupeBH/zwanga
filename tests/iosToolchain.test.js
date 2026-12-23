@@ -117,7 +117,7 @@ test('EAS hooks and local iOS command run the guard without replacing existing r
   assert.match(scripts['eas-build-pre-install'], /^node \.\/scripts\/validate-ios-toolchain\.cjs --eas &&/);
   assert.match(scripts['eas-build-pre-install'], /validate-referral-config\.js && node \.\/scripts\/validate-android-crashlytics\.js$/);
   assert.match(scripts['eas-build-post-install'], /validate-ios-toolchain\.cjs --eas && node \.\/scripts\/validate-ios-crashlytics\.cjs --eas && node \.\/scripts\/check-release\.cjs$/);
-  assert.equal(scripts.ios, 'node ./scripts/validate-ios-toolchain.cjs && expo run:ios');
+  assert.equal(scripts.ios, 'node ./scripts/prepare-ios-native.cjs && expo run:ios --no-install');
   assert.equal(scripts['check:ios-toolchain'], 'node ./scripts/validate-ios-toolchain.cjs --config-only');
   assert.match(fs.readFileSync('scripts/validate-ios-toolchain.cjs', 'utf8'), /node:child_process/);
 });

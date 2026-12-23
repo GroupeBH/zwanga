@@ -37,5 +37,6 @@ export const styles = StyleSheet.create({
   ignoreText: { flexShrink: 1, fontSize: 16, fontWeight: '600', color: colors.ink, textAlign: 'center' },
   acceptText: { flexShrink: 1, fontSize: 16, fontWeight: '700', color: '#FFFFFF', textAlign: 'center' },
   link: { minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingVertical: 12 },
-  linkText: { fontSize: 14, fontWeight: '600', color: colors.orange },
+  negotiate: { marginVertical: 6, flexDirection: 'row', gap: 8, borderRadius: 22, backgroundColor: colors.warm },
+  linkText: { flexShrink: 1, textAlign: 'center', fontSize: 14, fontWeight: '600', color: colors.orange },
 });

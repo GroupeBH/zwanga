@@ -1,6 +1,6 @@
+import { clipboardModule } from '@/utils/expoCapabilities';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
-import * as Clipboard from 'expo-clipboard';
 import { Colors } from '@/constants/styles';
 import { applyOtpInput, otpDigits } from '@/features/auth/otpInput';
 
@@ -52,7 +52,7 @@ export function OtpCodeInput({ code, onChange, inputRefs, disabled = false, comp
     const current = () => mounted.current && !latest.current.disabled && startedAt === revision.current;
     try {
       // Clipboard access is exclusively initiated by this explicit user action.
-      const value = await Clipboard.getStringAsync();
+      const value = await clipboardModule().getStringAsync();
       if (!current()) return;
       const digits = otpDigits(value);
       if (digits.length !== latest.current.code.length) {

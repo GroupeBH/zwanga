@@ -13,7 +13,9 @@ export const publicMemberApi = baseApi.injectEndpoints({
       transformResponse: (raw: PublicMemberProfile & { stats?: { bookingsAsPassenger?: number } }) => ({
         id: raw.id, firstName: raw.firstName, lastName: raw.lastName, profilePicture: raw.profilePicture ?? null,
         role: raw.role, isPhoneVerified: raw.isPhoneVerified === true, createdAt: raw.createdAt ?? null,
-        averageRating: raw.averageRating, totalRatings: raw.totalRatings,
+        averageRating: typeof raw.averageRating === 'number' && raw.averageRating >= 0 && raw.averageRating <= 5
+          ? raw.averageRating : null,
+        totalRatings: Number.isSafeInteger(raw.totalRatings) && raw.totalRatings > 0 ? raw.totalRatings : 0,
         passengerBookings: raw.stats?.bookingsAsPassenger ?? 0,
       }),
       providesTags: (_data, _error, { id }) => [{ type: 'User', id }],

@@ -22,6 +22,7 @@ import { getTripRequestCreateHref } from '@/utils/requestNavigation';
 import { reportEntryFailure } from '@/services/entryRecovery';
 import { useRideSocketConnected } from '@/hooks/notifications/useRideSocketConnected';
 import { requestDetailPollInterval } from '@/features/request-detail/requestPollingPolicy';
+import { requestReadIssue } from '@/features/trip-request/requestReadIssue';
 import { usePassengerOfferNotice } from './usePassengerOfferNotice';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -60,10 +61,16 @@ export function useRequestDetailData() {
   const { currentData: liveRequest, isLoading, isFetching: isFetchingRequest, error, startedTimeStamp, fulfilledTimeStamp, refetch: rawRefetch, isError } = useGetTripRequestByIdQuery(id || '', {
     ...displayReadOptions(readsEnabled && Boolean(id) && !isCreateRouteAlias, pollingInterval),
   });
-  const cachedRequest = useDisplayReadData(id ?? '', liveRequest);
+  // RTK Query retains currentData after a rejected read, even while revalidating.
+  const scope = `${currentUser?.id}:${id}`;
+  const deniedScope = React.useRef<string | undefined>(undefined);
+  if (requestReadIssue(error)) deniedScope.current = scope;
+  else if (!isFetchingRequest && !error && !isError && liveRequest && liveRequest.id === id) deniedScope.current = undefined;
+  const denied = deniedScope.current === scope;
+  const cachedRequest = useDisplayReadData(denied ? '' : scope, denied ? undefined : liveRequest);
   const tripRequest = currentUser?.id && (isDriverAccount || cachedRequest?.passengerId === currentUser.id)
     ? cachedRequest : undefined;
-  usePassengerOfferNotice(liveRequest, currentUser?.id,
+  usePassengerOfferNotice(denied ? undefined : liveRequest, currentUser?.id,
     readsEnabled && !isFetchingRequest && !isError && !error, startedTimeStamp);
   const refetch = useDisplayRefetch(readsEnabled && Boolean(id) && !isCreateRouteAlias, id ?? '', rawRefetch);
   const { currentData: liveAssignedTrip, error: assignedTripError } = useGetTripByIdQuery(tripRequest?.tripId || '', {

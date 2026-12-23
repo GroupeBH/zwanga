@@ -39,6 +39,8 @@ export function NavigationPassengersModal({
     && !tripEndNotice && !pickupNotice && !pickupBypassConfirmation && !waypointModalVisible;
   const items = useMemo(() => visible ? buildPassengerPanelItems(waypoints, currentWaypointIndex) : [],
     [visible, waypoints, currentWaypointIndex]);
+  const pendingUpdate = items.some(item => item.status === 'pickupRecorded' || item.status === 'dropoffRecorded');
+  const step = waypoints[currentWaypointIndex]?.driverStep;
   const close = useCallback(() => setPassengersPanelVisible(false), [setPassengersPanelVisible]);
   const selectWaypoint = useCallback((waypoint: Waypoint) => {
     if (waypoint.completed) return;
@@ -73,15 +75,18 @@ export function NavigationPassengersModal({
                 <Text style={styles.subtitle}>
                   {items.length} {items.length > 1 ? 'réservations' : 'réservation'} · {passengerStats.totalPassengers} {passengerStats.totalPassengers > 1 ? 'places' : 'place'}
                 </Text>
-                <View style={styles.summary}>
+                {!pendingUpdate && <View style={styles.summary}>
                   {[['À prendre', passengerStats.pendingPickups], ['À bord', passengerStats.inVehicle], ['Descendus', passengerStats.completedDropoffs]].map(([label, count]) => (
                     <View key={label} style={styles.summaryItem} accessible accessibilityLabel={`${count} ${label}`}>
                       <Text style={styles.summaryValue}>{count}</Text>
                       <Text style={styles.summaryLabel}>{label}</Text>
                     </View>
                   ))}
-                </View>
-                <Text style={styles.hint}>Les adresses de vos passagers. La carte suit vos déplacements.</Text>
+                </View>}
+                <Text style={styles.hint}>
+                  {step ? `Étape ${step.number}/${step.total} · ${waypoints[currentWaypointIndex].type === 'pickup' ? 'Embarquement' : 'Dépose'}`
+                    : pendingUpdate ? 'Mise à jour des confirmations en attente' : 'Les adresses de vos passagers. La carte suit vos déplacements.'}
+                </Text>
               </View>
             }
             ListEmptyComponent={<Text style={styles.empty}>Aucun passager à afficher pour le moment.</Text>}

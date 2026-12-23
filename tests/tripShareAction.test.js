@@ -23,22 +23,21 @@ test('share is prominent, accessible and coalesces taps until the native share f
   hooks.unmount();
 });
 
-test('as a tile of the ride panel, share keeps its guard and accessible name with the size of its neighbours', async () => {
-  const hooks = hookHarness(); let calls = 0, finish;
-  const { TripShareAction } = loader({ react: hooks.react, '@expo/vector-icons': { Ionicons: 'Icon' },
-    'react-native': { View: 'View', Text: 'Text', TouchableOpacity: 'Button', ActivityIndicator: 'Spinner', StyleSheet: { create: value => value } },
+test('the share guard used by the ride panel coalesces taps and says when sharing fails', async () => {
+  const hooks = hookHarness(); let calls = 0, finish, fail; const alerts = [];
+  const { useTripShareAction } = loader({ react: hooks.react, '@expo/vector-icons': { Ionicons: 'Icon' },
+    'react-native': { View: 'View', Text: 'Text', TouchableOpacity: 'Button', ActivityIndicator: 'Spinner', StyleSheet: { create: value => value },
+      Alert: { alert: (...args) => alerts.push(args) } },
   })('components/trip/TripShareAction.tsx');
-  const render = () => hooks.render(() => TripShareAction({ tile: true, compact: true, onShare: () => { calls++; return new Promise(resolve => { finish = resolve; }); } }));
-  const text = node => typeof node === 'string' ? node : Array.isArray(node) ? node.map(text).join('') : node?.props ? text(node.props.children) : '';
-  const style = node => Object.assign({}, ...node.props.style.flat(Infinity).filter(Boolean));
-  let tree = render();
-  assert.equal(text(tree), 'Partager le trajet'); assert.equal(tree.props.accessibilityLabel, 'Partager mon trajet');
-  assert.equal(style(tree).width, '48%'); assert.equal(style(tree).flexBasis, 'auto');
-  assert.equal(style(tree).flexGrow, 0); assert.ok(style(tree).minHeight >= 48);
-  assert.equal(tree.props.children.filter(Boolean).length, 2, 'an icon and a label: no hint, no chevron');
-  tree.props.onPress(); tree.props.onPress(); tree = render();
-  assert.equal(calls, 1); assert.equal(tree.props.disabled, true); assert.equal(text(tree), 'En cours…');
-  finish(); await tick(); assert.equal(render().props.disabled, false);
+  const onShare = () => { calls++; return new Promise((resolve, reject) => { finish = resolve; fail = reject; }); };
+  const render = (disabled = false) => hooks.render(() => useTripShareAction(onShare, disabled));
+  let share = render(); assert.equal(share.busy, false);
+  void share.share(); void share.share(); share = render();
+  assert.equal(calls, 1, 'one native share at a time'); assert.equal(share.busy, true);
+  finish(); await tick(); assert.equal(render().busy, false);
+  void render().share(); fail(new Error('unavailable')); await tick();
+  assert.deepEqual(alerts.map(args => args[0]), ['Partage indisponible']); assert.equal(render().busy, false, 'the action can be tried again');
+  void render(true).share(); assert.equal(calls, 2, 'nothing opens while the link is not ready');
   hooks.unmount();
 });
 

@@ -1,3 +1,4 @@
+import type { DriverRideAction, DriverRideActions } from '@/features/driver-navigation/driverRideActions';
 import { Colors } from '@/constants/styles';
 import { displayReadOptions, useDisplayReadsEnabled } from '@/hooks/useDisplayReads';
 import { getTokenSessionVersion } from '@/services/tokenSession';
@@ -15,6 +16,7 @@ import {
 } from './rideWaitingModel';
 
 interface Props {
+  actions?: DriverRideActions;
   bookings: Booking[] | undefined;
   trip: Pick<Trip, 'id' | 'status'> | null | undefined;
   /** Ongoing trip, focused screen and live data. */
@@ -23,7 +25,7 @@ interface Props {
 }
 
 /** One watcher per passenger of the ongoing trip: waiting at their pickup point, then their stop requests. */
-export function DriverRideWaiting({ bookings, trip, active, onPendingChange }: Props) {
+export function DriverRideWaiting({ actions, bookings, trip, active, onPendingChange }: Props) {
   const watched = useMemo(() => (bookings ?? []).filter(booking => isWaitingWatchedBooking(booking, trip)), [bookings, trip]);
   const [open, setOpen] = useState<string[]>([]);
   const hasOpen = active && watched.some(booking => open.includes(booking.id));
@@ -34,7 +36,7 @@ export function DriverRideWaiting({ bookings, trip, active, onPendingChange }: P
   useEffect(() => () => report.current?.(false), []);
   if (!active || !watched.length) return null;
   return <View testID="driver-ride-waiting" style={hasOpen ? styles.list : undefined}>
-    {watched.map(booking => <DriverRideWaitingCard key={booking.id} booking={booking} tripId={trip?.id} pollMs={pollMs}
+    {watched.map(booking => <DriverRideWaitingCard key={booking.id} action={actions?.[booking.id]} booking={booking} tripId={trip?.id} pollMs={pollMs}
       onOpen={value => setOpen(current => value === current.includes(booking.id) ? current
         : value ? [...current, booking.id] : current.filter(id => id !== booking.id))} />)}
   </View>;
@@ -42,9 +44,11 @@ export function DriverRideWaiting({ bookings, trip, active, onPendingChange }: P
 
 type Busy = 'start' | 'decline' | 'end' | null;
 
-function DriverRideWaitingCard({ booking, tripId, pollMs, onOpen }: { booking: Booking; tripId?: string; pollMs: number; onOpen: (open: boolean) => void }) {
+function DriverRideWaitingCard({ action, booking, tripId, pollMs, onOpen }: { action?: DriverRideAction; booking: Booking; tripId?: string; pollMs: number; onOpen: (open: boolean) => void }) {
   const enabled = useDisplayReadsEnabled(true);
-  const { currentData, isError } = useGetBookingWaitingQuery(booking.id, displayReadOptions(enabled, pollMs));
+  const legacy = useGetBookingWaitingQuery(booking.id, displayReadOptions(enabled && !action, pollMs));
+  const currentData = action ? action.waiting : legacy.currentData;
+  const isError = !action && legacy.isError;
   const [start] = useStartBookingStopMutation();
   const [decline] = useDeclineBookingStopMutation();
   const [end] = useEndBookingStopMutation();

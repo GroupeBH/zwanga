@@ -202,6 +202,7 @@ export function useTripDetailData() {
     tripBookings,
     focusBookingId,
     passengersFirst,
+    reviewCancellation: params.section === 'cancel',
     bookingsFetching: Boolean(bookingsFetching),
     bookingsError: Boolean(bookingsError),
     setTrackingError,

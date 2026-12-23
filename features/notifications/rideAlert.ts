@@ -10,12 +10,13 @@ export type RideAlert = {
 export function parseRideAlert(data: Record<string, unknown> | undefined): RideAlert | null {
   if (!data) return null;
   // Notifee stores string data; preserve the generation across socket -> card -> restore.
-  if (mapDriverAlertGeneration(data)) data = { ...data, mapDriverPriority: 'true' };
+  const generation = mapDriverAlertGeneration(data);
+  if (generation) data = { ...data, [generation.field]: 'true' };
   const invitation = parseDriverInvitation(data);
   if (invitation) return { ...invitation, recipientId: invitation.driverId,
     key: `driver-${invitation.kind}-${invitation.id}`, data };
   if (isRemoteNearbyRequestAlert(data)) return { kind: 'nearby', id: data.tripRequestId as string,
-    recipientId: data.driverId as string, key: nearbyRideAlertKey(data.tripRequestId as string, mapDriverAlertGeneration(data)), data,
+    recipientId: data.driverId as string, key: nearbyRideAlertKey(data.tripRequestId as string, generation), data,
     expiresAt: typeof data.alertExpiresAt === 'string' ? data.alertExpiresAt : undefined };
   const driverAcceptance = isDriverOfferAcceptanceAlert(data);
   const id = driverAcceptance ? data.tripRequestId : data.bookingId ?? data.tripRequestId;

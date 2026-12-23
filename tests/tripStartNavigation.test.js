@@ -30,6 +30,7 @@ function fixture(t, kind = 'request', platform = 'android') {
     middleware: defaults => defaults().concat(api.middleware) });
   t.after(() => { hooks.unmount(); store.dispatch(api.util.resetApiState()); });
   const load = loader({
+    'expo-router': { useLocalSearchParams: () => state.params ?? {} },
     react: { ...React, ...hooks.react },
     'react-native': { Platform: { OS: platform }, StyleSheet: { create: x => x } },
     '@/hooks/useAppIsActive': { useScreenIsActive: () => state.active },
@@ -85,8 +86,75 @@ for (const platform of ['ios', 'android']) test(`${platform}: a rejected request
   await app.render().handleDirectAcceptTripRequest(false, true);
   assert.deepEqual(app.calls.map(call => call[0]), ['accept']);
   assert.deepEqual(app.routes, []); assert.match(app.dialogs[0].message, /Départ prévu/);
-  app.dialogs[0].actions[1].onPress();
+  app.dialogs[0].actions[0].onPress();
   assert.deepEqual(app.routes, [{ pathname: '/trip/manage/[id]', params: { id: tripId } }]);
+});
+
+for (const platform of ['ios', 'android']) test(`${platform}: conflict refusal uses the regular driver refusal, without cancelling another ride`, async t => {
+  const app = fixture(t, 'request', platform); app.props.userId = 'driver';
+  app.state.accept = async () => { throw { data: { code: 'DRIVER_SCHEDULE_CONFLICT' } }; };
+  await app.render().handleDirectAcceptTripRequest(false, true);
+  await app.dialogs[0].actions.find(action => /Refuser/.test(action.label)).onPress();
+  assert.deepEqual(app.calls.filter(call => call[0] === 'report-refusal'), [['report-refusal', 'driver', 'request']]);
+  assert.equal(app.calls.filter(call => call[0] === 'accept').length, 1);
+  assert.deepEqual(app.routes, ['/(tabs)']);
+});
+
+for (const change of ['blur', 'unmount', 'account', 'assigned', 'expired', 'cancelled', 'another-request']) {
+  test(`conflict refusal is ignored after ${change}`, async t => {
+    const app = fixture(t); app.props.userId = 'driver';
+    app.state.accept = async () => { throw { data: { code: 'DRIVER_SCHEDULE_CONFLICT' } }; };
+    await app.render().handleDirectAcceptTripRequest(false, true);
+    const refuse = app.dialogs[0].actions.find(action => /Refuser/.test(action.label)).onPress;
+    if (change === 'blur') app.state.active = false;
+    if (change === 'unmount') app.hooks.unmount();
+    if (change === 'account') app.props.userId = 'another-driver';
+    if (change === 'assigned') app.props.tripRequest = { ...request, selectedDriverId: 'another-driver' };
+    if (change === 'expired') app.props.tripRequest = { ...request, departureDateMax: '2000-01-01T11:00:00Z' };
+    if (change === 'cancelled') app.props.tripRequest = { ...request, status: 'cancelled' };
+    if (change === 'another-request') { app.props.tripRequest = { ...request, id: 'other' }; app.props.id = 'other'; }
+    if (change !== 'unmount') app.render();
+    await refuse();
+    assert.equal(app.calls.filter(call => call[0] === 'report-refusal').length, 0);
+    assert.deepEqual(app.routes, []);
+  });
+}
+
+test('refusal failure keeps the current request available to retry, with no false success navigation', async t => {
+  const app = fixture(t); app.props.userId = 'driver';
+  app.state.accept = async () => { throw { data: { code: 'DRIVER_SCHEDULE_CONFLICT' } }; };
+  app.state.refuse = async () => { throw new Error('offline'); };
+  await app.render().handleDirectAcceptTripRequest(false, true);
+  await app.dialogs[0].actions.find(action => /Refuser/.test(action.label)).onPress();
+  assert.deepEqual(app.routes, []);
+  assert.equal(app.dialogs.at(-1).title, 'Refus non enregistré');
+  app.state.refuse = async () => {};
+  await app.render().handleDeclineTripRequest();
+  assert.deepEqual(app.routes, ['/(tabs)']);
+});
+
+for (const action of ['edit', 'manage']) test(`schedule preview ${action} is scoped to this request and never commits a decision`, t => {
+  const app = fixture(t);
+  const id = '00000000-0000-4000-8000-000000000001', tripId = '00000000-0000-4000-8000-000000000002';
+  app.props.id = id;
+  app.props.userId = 'driver';
+  app.props.tripRequest = { ...request, id, passengerId: 'passenger', driverScheduleConflict: {
+    kind: 'trip', id: tripId, driverId: 'driver', departure: 'Gombe', arrival: 'Lemba',
+    status: 'upcoming', departureDate: '2099-01-01T10:00:00Z',
+  } };
+  const preview = app.render();
+  assert.equal(preview.scheduleConflict.route, 'Gombe → Lemba');
+  preview.openScheduleConflict(action);
+  preview.openScheduleConflict(action);
+  assert.equal(app.routes.length, 1);
+  assert.deepEqual(app.routes[0].params, { id: tripId, replyToRequestId: id, replyAsDriverId: 'driver',
+    ...(action === 'edit' ? { openEdit: '1' } : { section: 'cancel' }) });
+  app.state.active = false; app.render();
+  app.state.active = true; app.props.tripRequest = { ...request, id, passengerId: 'passenger' };
+  assert.equal(app.render().scheduleConflict, undefined);
+  preview.openScheduleConflict(action);
+  assert.equal(app.routes.length, 1);
+  assert.deepEqual(app.calls, []);
 });
 
 test('inline acceptance stays on the confirmed request, without a second modal or an automatic departure', async t => {
@@ -182,21 +250,19 @@ for (const platform of ['ios', 'android']) {
   });
 }
 
-for (const kind of ['request', 'manage']) {
-  test(`${kind}: confirming start goes directly to guidance and duplicate confirmation does not repeat the mutation`, async t => {
-    const app = fixture(t, kind), pending = deferred();
+for (const kind of ['request', 'manage']) for (const platform of ['ios', 'android']) {
+  test(`${kind}/${platform}: one tap starts directly and duplicate taps do not repeat the mutation`, async t => {
+    const app = fixture(t, kind, platform), pending = deferred();
     app.state.start = () => pending.promise;
     app.state.requestStart = async () => ({ trip: await pending.promise });
     const view = app.render();
-    await (kind === 'request' ? view.handleStartTripFromRequest() : view.handleStartTrip());
-    assert.equal(app.calls.length, 0, 'opening or cancelling the confirmation does not start the trip');
-    const confirm = app.dialogs[0].actions[1].onPress;
-    const operation = confirm(); await confirm();
+    const start = kind === 'request' ? view.handleStartTripFromRequest : view.handleStartTrip;
+    const operation = start(); await start();
     assert.equal(app.calls.length, 1);
     assert.equal(app.routes.length, 0);
-    pending.resolve(started); await operation; await confirm();
+    pending.resolve(started); await operation; await start();
     assert.deepEqual(app.routes, ['/trip/navigate/trip']);
-    assert.equal(app.dialogs.length, 1, 'no success dialog');
+    assert.equal(app.dialogs.length, 0, 'no confirmation or success dialog');
     assert.deepEqual(app.feedback, []);
     assert.deepEqual(app.cached(), started);
     assert.equal(app.state.refreshes, 0);
@@ -210,7 +276,6 @@ test('a reconciled server-confirmed start also navigates after an ambiguous tran
     assert.deepEqual(statuses, ['ongoing']); return started;
   };
   await app.render().handleStartTrip();
-  await app.dialogs[0].actions[1].onPress();
   assert.deepEqual(app.routes, ['/trip/navigate/trip']);
   assert.equal(app.calls.length, 1);
 });
@@ -224,7 +289,6 @@ for (const status of ['ongoing', 'cancelled']) test(`manage start conflict uses 
     error, expectedStatuses, tripId: 'trip', refetch: async () => { reads++; return { data: { ...started, status } }; },
   });
   await app.render().handleStartTrip();
-  await app.dialogs[0].actions[1].onPress();
   assert.equal(reads, 1); assert.equal(app.calls.length, 1);
   assert.deepEqual(app.routes, status === 'ongoing' ? ['/trip/navigate/trip'] : []);
   assert.equal(app.feedback.length, status === 'ongoing' ? 0 : 1);
@@ -235,16 +299,15 @@ for (const kind of ['request', 'manage']) {
     const app = fixture(t, kind);
     app.state.start = app.state.requestStart = async () => { throw new Error('offline'); };
     const view = app.render();
-    await (kind === 'request' ? view.handleStartTripFromRequest() : view.handleStartTrip());
-    const confirm = app.dialogs[0].actions[1].onPress;
-    await confirm();
+    const start = kind === 'request' ? view.handleStartTripFromRequest : view.handleStartTrip;
+    await start();
     assert.deepEqual(app.routes, []);
     assert.equal(app.cached(), undefined);
     if (kind === 'manage') assert.equal(app.feedback[0][0], 'error');
     else assert.equal(app.dialogs.at(-1).variant, 'danger');
     app.state.start = async () => started;
     app.state.requestStart = async () => ({ trip: started });
-    await confirm();
+    await start();
     assert.deepEqual(app.routes, ['/trip/navigate/trip']);
   });
 }
@@ -288,8 +351,7 @@ for (const change of ['unmount', 'blur', 'different-trip']) {
   test(`a late start response after ${change} cannot redirect another screen or seed its cache`, async t => {
     const app = fixture(t, 'manage'), pending = deferred();
     app.state.start = () => pending.promise;
-    await app.render().handleStartTrip();
-    const operation = app.dialogs[0].actions[1].onPress();
+    const operation = app.render().handleStartTrip();
     if (change === 'unmount') app.hooks.unmount();
     if (change === 'blur') { app.state.active = false; app.render(); }
     if (change === 'different-trip') { app.props.trip = { ...started, id: 'other' }; app.render(); }

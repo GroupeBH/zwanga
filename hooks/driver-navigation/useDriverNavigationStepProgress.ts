@@ -1,10 +1,12 @@
 import { RouteStep, Waypoint, BookingAutoProgressEvent } from '../../features/driver-navigation/navigationModel';
 import { DRIVER_PICKUP_ARRIVAL_DISTANCE_KM } from '@/constants/rideProgress';
 import { calculateDistance } from '@/utils/routeHelpers';
+import { driverStopDistance, type DriverStopRoute } from '@/features/driver-navigation/driverStopPlan';
 import * as Location from 'expo-location';
 import React from 'react';
 
 interface Params {
+  stopRoute?: DriverStopRoute;
   stepsRef: React.RefObject<RouteStep[]>;
   waypointsRef: React.RefObject<Waypoint[]>;
   currentWaypointIndexRef: React.RefObject<number>;
@@ -20,6 +22,7 @@ interface Params {
 }
 
 export function useDriverNavigationStepProgress({
+  stopRoute,
   stepsRef,
   waypointsRef,
   currentWaypointIndexRef,
@@ -54,10 +57,11 @@ export function useDriverNavigationStepProgress({
           latitude: nextWaypoint.location.lat,
           longitude: nextWaypoint.location.lng,
         };
-        const distanceToWaypoint = calculateDistance(currentCoords, waypointCoords);
+        const meters = nextWaypoint.driverStep
+          ? driverStopDistance(nextWaypoint, location, stopRoute)
+          : calculateDistance(currentCoords, waypointCoords) * 1000;
 
-        // Si on est à moins de 50 mètres du point de passage, notifier le conducteur.
-        if (distanceToWaypoint < DRIVER_PICKUP_ARRIVAL_DISTANCE_KM) {
+        if (meters !== null && meters < DRIVER_PICKUP_ARRIVAL_DISTANCE_KM * 1000) {
           if (!announcedWaypointIdsRef.current.has(nextWaypoint.id)) {
             announcedWaypointIdsRef.current.add(nextWaypoint.id);
             void speakNavigationMessage(buildWaypointSpeech(nextWaypoint), { force: true });
@@ -70,12 +74,13 @@ export function useDriverNavigationStepProgress({
                 bookingId: nextWaypoint.booking.id,
                 tripId,
                 passengerId: nextWaypoint.passenger.id,
-                distanceMeters: Math.round(distanceToWaypoint * 1000),
+                distanceMeters: Math.round(meters),
                 detectedAt: new Date().toISOString(),
               },
               nextWaypoint,
             );
-          } else {
+          } else if (!nextWaypoint.driverStep) {
+            // The multi-passenger card already displays the dropoff and its action.
             presentWaypointModal(nextWaypoint);
           }
         }

@@ -40,10 +40,11 @@ export function searchVehicles(snapshot: RequestSearchSnapshot | undefined, requ
     const coordinate = normalizeTripMapCoordinate(vehicle.latitude, vehicle.longitude);
     const recordedAt = Date.parse(vehicle.positionUpdatedAt);
     const serverAge = Date.parse(snapshot.generatedAt) - recordedAt;
-    if (!coordinate || !Number.isFinite(recordedAt) || recordedAt <= 0 || serverAge < -60_000) continue;
+    const ageMs = Math.max(0, serverAge) + Math.max(0, now - receivedAt);
+    if (!coordinate || !Number.isFinite(recordedAt) || recordedAt <= 0 || serverAge < -5000 || ageMs >= 60_000) continue;
     seen.add(vehicle.id);
     vehicles.push({ id: vehicle.id, ...coordinate, vehicleType: vehicle.vehicleType,
-      positionUpdatedAt: vehicle.positionUpdatedAt, ageMs: Math.max(0, serverAge) + Math.max(0, now - receivedAt) });
+      positionUpdatedAt: vehicle.positionUpdatedAt, ageMs });
     if (vehicles.length === 500) break;
   }
   return vehicles;

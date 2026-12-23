@@ -73,14 +73,25 @@ test('native timeout rejects a late initial result without spawning another call
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const app = fixture(); const stop = app.subscribeDeviceEnergy(() => {}); await settle();
   t.mock.timers.tick(2000); app.requests[0].resolve({ thermal: 'fair', lowPower: true }); await settle();
-  assert.equal(app.getDeviceEnergy().thermal, 'unknown'); assert.equal(app.requests.length, 1); stop();
+  assert.equal(app.getDeviceEnergy().thermal, 'unknown'); assert.equal(app.requests.length, 1);
+  assert.equal(app.getDeviceEnergy().monitorUnavailable, true);
+  app.emit({ thermal: 'nominal', lowPower: false });
+  assert.deepEqual(app.getDeviceEnergy(), { thermal: 'nominal', lowPower: false });
+  stop();
 });
 
 for (const [platform, installed] of [['android', true], ['web', true], ['ios', false]]) {
-  test(`${platform}/${installed}: missing or unsupported thermal bridge is a no-op`, async () => {
+  test(`${platform}/${installed}: no native calls without a supported thermal bridge`, async () => {
     const app = fixture(platform, installed); const stop = app.subscribeDeviceEnergy(() => {}); await settle();
     assert.equal(app.requests.length, 0); assert.equal(app.emitters(), 0);
-    assert.deepEqual(app.getDeviceEnergy(), { thermal: 'unknown', lowPower: false }); stop();
+    assert.deepEqual(app.getDeviceEnergy(), { thermal: 'unknown', lowPower: false,
+      ...(platform === 'ios' ? { monitorUnavailable: true } : {}) });
+    const policy = app.render(true);
+    assert.equal(policy.discoveryPollMultiplier, platform === 'ios' ? 2 : 1);
+    assert.equal(policy.reduceMotion, platform === 'ios');
+    assert.equal(policy.homeCameraIntervalMs, 0);
+    assert.equal(policy.rideMapIntervalMs, 2000);
+    app.hooks.unmount(); stop();
   });
 }
 

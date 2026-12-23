@@ -16,7 +16,7 @@ export const HomeAcceptedDriverCourseSheet = React.memo(function HomeAcceptedDri
   acceptedDriverCourse: { trip, request }, width, sheetHeight, sheetBottomOffset, onSheetLayout, openTripRequestDetail,
 }: Props) {
   const route = request ?? trip;
-  const name = request?.passengerName || 'Votre passager';
+  const name = request?.guestPassenger?.name || request?.passengerName || 'Votre passager';
   const initials = name.trim().split(/\s+/).slice(0, 2).map(part => Array.from(part)[0]).join('').toUpperCase();
   const horizontal = width >= 600 && sheetHeight < 240;
   return <View testID="home-accepted-driver-course" onLayout={onSheetLayout}

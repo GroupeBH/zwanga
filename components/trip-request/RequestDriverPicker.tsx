@@ -41,7 +41,7 @@ export function RequestDriverPicker({ departure, vehicleType, vehicleTypes, seat
       accessibilityRole="button" accessibilityLabel={selected ? `Conducteur choisi : ${selected.name}. Modifier` : 'Choisir un conducteur, facultatif'}>
       <View style={s.icon}><Ionicons name="person-outline" size={21} color="#CE4613" /></View>
       <View style={s.grow}><Text style={s.name}>{selected?.name || 'Choisir un conducteur'}</Text>
-        <Text style={s.caption}>{selected ? 'La commande sera envoyée uniquement à ce conducteur.' : 'Facultatif · Sinon, les conducteurs proches seront prévenus.'}</Text>
+        <Text style={s.caption}>{selected ? 'Lui seul recevra la demande.' : 'Par défaut, conducteurs proches.'}</Text>
         {selected && !vehicleTypes.includes(selected.vehicleType) && <Text style={s.error}>Le véhicule a changé. Choisissez à nouveau.</Text>}
       </View>
       <Ionicons name="chevron-forward" size={19} color="#667085" />
@@ -69,7 +69,7 @@ export function RequestDriverPicker({ departure, vehicleType, vehicleTypes, seat
             <TextInput style={s.input} value={search} onChangeText={setSearch} placeholder="Nom ou identifiant Zwanga"
               placeholderTextColor="#667085" accessibilityLabel="Nom ou identifiant du conducteur" maxLength={80} autoCorrect={false} returnKeyType="search" />
           </View>}
-          <Text style={s.caption}>Vos anciens conducteurs, puis les plus actifs près du départ. Disponibilité à confirmer.</Text>
+          <Text style={s.caption}>Anciens conducteurs et habitués du secteur.</Text>
           {query.isFetching && enabled ? <ActivityIndicator style={s.loader} color="#CE4613" accessibilityLabel="Recherche des conducteurs" /> : null}
           <FlatList style={s.list} keyboardShouldPersistTaps="handled" data={enabled && !query.isError && !query.isFetching ? query.currentData ?? [] : []}
             keyExtractor={driver => driver.id} initialNumToRender={6} maxToRenderPerBatch={6} windowSize={3}
@@ -87,7 +87,7 @@ export function RequestDriverPicker({ departure, vehicleType, vehicleTypes, seat
               : !ready ? 'Saisissez au moins 2 caractères pour retrouver un conducteur.'
                 : !enabled ? 'Connectez-vous à Internet pour voir les conducteurs.'
                   : query.isError ? 'Les conducteurs ne sont pas disponibles pour le moment. Réessayez.'
-                    : mode === 'search' ? 'Aucun conducteur disponible avec ce nom pour ce véhicule. Essayez un autre nom.' : 'Aucun conducteur disponible autour du départ pour ce véhicule.'}</Text> : null}
+                    : mode === 'search' ? 'Aucun résultat. Essayez un autre nom.' : 'Aucun conducteur disponible à proximité.'}</Text> : null}
           />
           {enabled && query.isError && <Pressable style={s.retry} accessibilityRole="button" onPress={() => { void query.refetch(); }}><Text style={s.activeText}>Réessayer</Text></Pressable>}
         </View>

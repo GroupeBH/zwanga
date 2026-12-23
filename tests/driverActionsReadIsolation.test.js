@@ -45,8 +45,23 @@ for(const change of ['blur','unmount','trip','blur-resume']) test(`restart late 
   }
   e.pending.resolve({status:'ongoing'});await work;assert.deepEqual(e.events,['start']);e.h.unmount();
 });
-test('restart is single-flight and success does not wait for non-critical reads',async()=>{
+test('restart is single-flight and resumes guidance without a success modal or waiting for non-critical reads',async()=>{
   const e=restartEnvironment(), api=e.render(); const work=api.handleRestartTripFromNavigation();
   await api.handleRestartTripFromNavigation();assert.deepEqual(e.events,['start']);
-  e.pending.resolve({status:'ongoing'});await work;assert(e.events.includes('dialog'));e.h.unmount();
+  e.pending.resolve({status:'ongoing'});await work;
+  assert.equal(e.events.includes('dialog'),false);
+  assert(e.events.includes('setRouteCoordinates'));assert(e.events.includes('setCurrentStepIndex'));
+  e.h.unmount();
+});
+
+test('restart still displays failure and releases the lock for a deliberate retry',async()=>{
+  const e=restartEnvironment();
+  const work=e.render().handleRestartTripFromNavigation();
+  e.pending.reject(Error('offline'));await work;
+  assert.deepEqual(e.events,['start','dialog']);
+  e.props.startTrip=()=>{e.events.push('retry');return{unwrap:async()=>({status:'ongoing'})}};
+  await e.render().handleRestartTripFromNavigation();
+  assert(e.events.includes('retry'));assert(e.events.includes('setRouteCoordinates'));
+  assert.equal(e.events.filter(event=>event==='dialog').length,1);
+  e.h.unmount();
 });

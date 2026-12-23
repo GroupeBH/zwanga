@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import type { ProCase } from '@/types/proServices';
+import type { ProCase, ProOffering } from '@/types/proServices';
 import { ActivityIndicator, Text } from 'react-native';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
+import { useOpeningRefresh } from '@/features/pro-services/useOpeningRefresh';
 import { useScreenIsActive } from '@/hooks/useAppIsActive';
 import { useGetProCaseQuery, useGetProOfferingsQuery } from '@/store/api/proServicesApi';
 import { ServiceRequestForm } from '@/features/pro-services/ServiceRequestForm';
@@ -12,22 +13,24 @@ export default function EditServiceScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const active = useScreenIsActive();
   const result = useGetProCaseQuery(id, { skip: !id || !active, refetchOnMountOrArgChange: true });
-  const catalogue = useGetProOfferingsQuery(undefined, { skip: !active });
+  const catalogue = useGetProOfferingsQuery(undefined, { skip: !active, refetchOnMountOrArgChange: true });
+  const refreshingCatalogue = useOpeningRefresh(catalogue);
+  const checkingCase = useOpeningRefresh(result);
   const item = result.currentData;
-  const [snapshot, setSnapshot] = useState<ProCase>();
+  const offering = catalogue.data?.find(entry => entry.code === item?.serviceCode);
+  const [snapshot, setSnapshot] = useState<{ item: ProCase; offering: ProOffering }>();
   useEffect(() => {
-    // Without an id in the link both sides are undefined: never read the dossier in that case.
-    if (item && id && item.id === id && item.canEdit && !result.isFetching && !result.isError)
-      setSnapshot(previous => previous?.id === id ? previous : item);
-  }, [id, item, result.isFetching, result.isError]);
-  const offering = catalogue.data?.find(entry => entry.code === snapshot?.serviceCode);
-  // A refetch must not erase an in-progress draft or an uncertain mutation.
-  // The backend checks the snapshot timestamp again under the dossier lock.
-  if (snapshot && snapshot.id === id && offering)
-    return <ServiceRequestForm key={snapshot.id} existing={snapshot}
-      offering={offering} initial={snapshot.application} active={active} />;
+    // Keep the price version and draft together. An invalidation during upload
+    // must not remount the signature step and delete its working photos.
+    if (active && item && id && item.id === id && item.canEdit && offering &&
+        !checkingCase && !result.isError && !refreshingCatalogue && !catalogue.isError)
+      setSnapshot(previous => previous?.item.id === id ? previous : { item, offering });
+  }, [active, id, item, offering, checkingCase, result.isError, refreshingCatalogue, catalogue.isError]);
+  if (snapshot && snapshot.item.id === id)
+    return <ServiceRequestForm key={id} existing={snapshot.item}
+      offering={snapshot.offering} initial={snapshot.item.application} active={active} />;
   return <ServiceLayout title="Modifier ma demande">
-    {result.isFetching || catalogue.isFetching ? <ActivityIndicator /> : <>
+    {checkingCase || refreshingCatalogue ? <ActivityIndicator /> : <>
       <Text style={s.text}>{result.isError || catalogue.isError
         ? proError(result.error ?? catalogue.error)
         : 'Cette demande ne peut pas être modifiée. Consultez le dossier ou contactez l’assistance.'}</Text>

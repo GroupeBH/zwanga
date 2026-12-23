@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { RideModal } from '@/features/navigation/RideModal';
 import { useRideOverlayStore } from '@/features/navigation/RideOverlayProvider';
 import { RIDE_OVERLAY_PRIORITY } from '@/features/navigation/rideOverlayStore';
+import { DriverScheduleNotice } from '@/features/request-detail/DriverScheduleNotice';
 import { useHomeRequestDecision } from '@/hooks/home/useHomeRequestDecision';
 import { formatPrice, placeName } from '@/features/home/homeModel';
 import { homeRequestDepartureLabel, homeSeatsLabel } from '@/features/home/homeCardPresentation';
@@ -17,6 +18,8 @@ export function HomeRequestModal(props: Parameters<typeof useHomeRequestDecision
   const insets = useSafeAreaInsets();
   const order = decision.order;
   const [expandedVehicleOrder, setExpandedVehicleOrder] = useState<string | null>(null);
+  const canNegotiate = decision.available && decision.isIdentityVerified && decision.vehicles.length > 0 &&
+    !decision.conflict && !decision.readError && !decision.loading;
   const chooseVehicle = !decision.vehicle || expandedVehicleOrder === order?.id;
   const price = order && requestTotalPrice(order.selectedPricePerSeat ?? order.maxPricePerSeat, order.numberOfSeats);
   const message = decision.error || (decision.readError ? 'Connexion indisponible. Réessayez.'
@@ -38,6 +41,8 @@ export function HomeRequestModal(props: Parameters<typeof useHomeRequestDecision
           {price !== null && price !== undefined && price > 0 ? <View style={styles.priceRow}>
             <Text style={styles.price}>{formatPrice(price)}</Text><Text style={styles.muted}>pour le trajet</Text>
           </View> : null}
+          {decision.conflict && <DriverScheduleNotice conflict={decision.conflict} onOpen={decision.openConflict}
+            disabled={decision.loading || decision.busy} />}
           <View style={styles.route}>
             <View style={styles.routeRow}>
               <Ionicons name="radio-button-on" size={20} color={colors.green} accessible={false} />
@@ -59,7 +64,7 @@ export function HomeRequestModal(props: Parameters<typeof useHomeRequestDecision
               {order ? <Text style={styles.metadata}>{homeRequestDepartureLabel(order.departureDateMin, order.departureDateMax)} · {homeSeatsLabel(order.numberOfSeats)}</Text> : null}
             </View>
           </View>
-          {decision.vehicles.length > 0 ? <>
+          {!decision.conflict && decision.vehicles.length > 0 ? <>
             {!chooseVehicle && decision.vehicle ? <TouchableOpacity style={styles.vehicleSummary}
               disabled={decision.busy || decision.vehicles.length === 1} accessibilityRole="button"
               accessibilityLabel={`Votre véhicule : ${decision.vehicle.brand} ${decision.vehicle.model}, ${decision.vehicle.licensePlate}`}
@@ -91,16 +96,21 @@ export function HomeRequestModal(props: Parameters<typeof useHomeRequestDecision
               accessibilityHint="Fermer ce message sans refuser la commande." style={[styles.button, styles.ignore]}>
               <Text style={styles.ignoreText}>Ignorer</Text>
             </TouchableOpacity>
-            <TouchableOpacity onPress={() => { void decision.accept(); }} disabled={!decision.canAccept} accessibilityRole="button"
+            {decision.conflict ? <TouchableOpacity onPress={decision.openDetails} disabled={decision.busy}
+              accessibilityRole="button" style={[styles.button, styles.accept]}>
+              <Text style={styles.acceptText}>Voir la demande</Text>
+            </TouchableOpacity> : <TouchableOpacity onPress={() => { void decision.accept(); }} disabled={!decision.canAccept} accessibilityRole="button"
               accessibilityState={{ disabled: !decision.canAccept, busy: decision.busy }}
               style={[styles.button, styles.accept, !decision.canAccept && styles.disabled]}>
               {decision.busy ? <ActivityIndicator color="#FFFFFF" /> : null}
               <Text style={styles.acceptText}>{decision.busy ? 'Acceptation…' : 'Accepter'}</Text>
-            </TouchableOpacity>
+            </TouchableOpacity>}
           </View>
-          <TouchableOpacity onPress={decision.openDetails} disabled={decision.busy} accessibilityRole="button" style={styles.link}>
-            <Text style={styles.linkText}>Voir les détails</Text>
-          </TouchableOpacity>
+          {!decision.conflict && <TouchableOpacity onPress={decision.openDetails} disabled={decision.busy}
+            accessibilityRole="button" style={[styles.link, canNegotiate && styles.negotiate]}>
+            {canNegotiate && <Ionicons name="swap-horizontal" size={19} color={colors.orange} accessible={false} />}
+            <Text style={styles.linkText}>{canNegotiate ? 'Voir les détails et négocier le prix' : 'Voir les détails'}</Text>
+          </TouchableOpacity>}
         </View>
       </View>
     </View>

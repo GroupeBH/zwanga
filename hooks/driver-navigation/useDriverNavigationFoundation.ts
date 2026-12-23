@@ -1,4 +1,5 @@
 import { useDriverNavigationDestination } from './useDriverNavigationDestination';
+import { useDriverBookingProgressSync } from './useDriverBookingProgressSync';
 import { useDriverNavigationBookings } from './useDriverNavigationBookings';
 import { useDriverNavigationRefs } from './useDriverNavigationRefs';
 import { useDriverNavigationData } from './useDriverNavigationData';
@@ -55,7 +56,9 @@ export function useDriverNavigationFoundation() {
     focusBookingId: data.focusBookingId,
   });
 
+  const stopRoute = useDriverBookingProgressSync({ passengers, data, refs, mapState });
   const destination = useDriverNavigationDestination({
+    stopRoute,
     refs,
     mapState,
     passengers,
@@ -144,6 +147,7 @@ export function useDriverNavigationFoundation() {
 
   return {
     mapState,
+    stopRoute,
     refs,
     passengers,
     data,

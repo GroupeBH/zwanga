@@ -36,6 +36,7 @@ function fixture(platform = 'android') {
     '@/services/tokenSession': { getTokenSessionVersion: () => state.version },
     '@/utils/errorHelpers': { getApiErrorMessage: error => error.message },
     'expo-file-system/legacy': fs,
+    'expo-modules-core': { Platform: { OS: 'ios' }, requireOptionalNativeModule: () => !state.missing },
     'expo-sharing': { isAvailableAsync: async () => { await stage('available'); return state.available; },
       shareAsync: async (...args) => { events.push(['shareArgs', ...args]); await stage('share'); } },
     '../../features/payment-history/paymentReceipt': { buildPaymentPdfBase64: () => 'JVBERi0=' },
@@ -62,6 +63,16 @@ for (const platform of ['android', 'ios']) test(`${platform}: receipt is a PDF f
   assert.equal(f.dialogs[0].title, 'Détail généré'); // Cancellation is not claimed to be a sent receipt.
   assert.equal(f.params.isDownloadingRef.current, false);
   assert.equal(f.indicators.at(-1), null);
+  f.hooks.unmount();
+});
+
+test('receipt does not create a private file if this iOS client lacks ExpoSharing', async () => {
+  const f = fixture('ios'); f.state.missing = true;
+  await f.submit();
+  assert.equal(f.has('available'), false);
+  assert.equal(f.has('write'), false);
+  assert.match(f.dialogs[0].message, /pas disponible/);
+  assert.equal(f.params.isDownloadingRef.current, false);
   f.hooks.unmount();
 });
 

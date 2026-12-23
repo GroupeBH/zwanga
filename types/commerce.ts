@@ -7,6 +7,7 @@ export interface CommerceProduct {
   repayment?: { netIncomeBps: number; fixedPerTripMinor: string; commissionShareBps: number };
 }
 export interface CommerceQuote extends CommercePrices {
+  productId: string; revision: number;
   mode: 'cash' | 'credit'; planId: string | null; quoteHash: string; totalMinor: string; principalMinor: string;
   installments: number; period: 'week' | 'month'; installmentAmountsMinor: string[]; beforeDeliveryMinor: string;
 }

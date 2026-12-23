@@ -7,11 +7,13 @@ import { getTokenSessionVersion } from '@/services/tokenSession';
 import { acknowledgeRideAlerts, dismissRideResponseNotice, pendingRideResponseNotices } from '@/services/rideAlertSession';
 import { getApiErrorMessage } from '@/utils/errorHelpers';
 import { counterOfferPrice } from './counterOfferPolicy';
+import { negotiationStyles as negotiate } from '@/features/trip-request/negotiationStyles';
 import { negotiationActions } from './priceNegotiation';
 
 /** Inline editing avoids an additional native modal over the request/alert overlay. */
-export function NegotiationPriceInput({ request, offer, actor, disabled, refresh, onBusyChange }: {
+export function NegotiationPriceInput({ request, offer, actor, disabled, refresh, onBusyChange, onEditingChange }: {
   request: TripRequest; offer: DriverOffer; actor: 'passenger' | 'driver'; disabled: boolean;
+  onEditingChange?: (editing: boolean) => void;
   refresh: () => unknown; onBusyChange: (busy: boolean) => void;
 }) {
   const [open, setOpen] = useState(false), [price, setPrice] = useState(''), [error, setError] = useState('');
@@ -20,10 +22,13 @@ export function NegotiationPriceInput({ request, offer, actor, disabled, refresh
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const actions = negotiationActions(offer, actor);
   const amount = counterOfferPrice(requestUnitPriceInput(price, request.numberOfSeats, 0));
-  const hint = requestTotalInputHint(price, request.numberOfSeats, 0);
+  const hint = requestTotalInputHint(price, request.numberOfSeats, 0)
+    || (price && !amount ? 'Le maximum est de 1 000 000 FC par place.'
+      : amount && amount === Number(offer.pricePerSeat) ? 'Ce montant est déjà proposé. Acceptez-le ou changez le prix.' : '');
+  const close = () => { setOpen(false); setError(''); setPrice(''); onEditingChange?.(false); };
   const pending = sending.isLoading || accepting.isLoading;
   const submit = async (agree: boolean) => {
-    if (disabled || lock.current || (agree ? !actions.accept || actor !== 'driver' : !amount || !(actions.counter || actions.final))) return;
+    if (disabled || lock.current || (agree ? !actions.accept || actor !== 'driver' : !amount || !!hint || !(actions.counter || actions.final))) return;
     const version = getTokenSessionVersion();
     lock.current = true; onBusyChange(true); setError('');
     try {
@@ -33,7 +38,7 @@ export function NegotiationPriceInput({ request, offer, actor, disabled, refresh
       const userId = actor === 'passenger' ? request.passengerId : offer.driverId;
       acknowledgeRideAlerts(alert => alert.recipientId === userId && alert.data.offerId === offer.id);
       pendingRideResponseNotices(userId).filter(alert => alert.data.offerId === offer.id).forEach(dismissRideResponseNotice);
-      setOpen(false); refresh();
+      close(); refresh();
     } catch (cause) {
       if (mounted.current && version === getTokenSessionVersion()) {
         setError(getApiErrorMessage(cause, 'Réponse non confirmée. Actualisez la commande.')); refresh();
@@ -45,20 +50,22 @@ export function NegotiationPriceInput({ request, offer, actor, disabled, refresh
   };
   if (!(actions.counter || actions.final)) return null;
   return <View style={s.panel}>
-    {actor === 'driver' && <Pressable accessibilityRole="button" disabled={disabled || pending} style={s.primary} onPress={() => void submit(true)}>
+    {!open && actor === 'driver' && <Pressable accessibilityRole="button" disabled={disabled || pending} style={s.primary} onPress={() => void submit(true)}>
       {accepting.isLoading ? <ActivityIndicator color="white" /> : <Text style={s.white}>Accepter le prix du passager</Text>}
     </Pressable>}
-    {!open ? <Pressable accessibilityRole="button" disabled={disabled || pending} style={s.link} onPress={() => setOpen(true)}>
-      <Text style={s.linkText}>{actor === 'driver' ? 'Proposer mon prix ferme' : 'Proposer mon prix'}</Text>
+    {!open ? <Pressable accessibilityRole="button" disabled={disabled || pending}
+      accessibilityState={{ disabled: disabled || pending }} style={[negotiate.button, (disabled || pending) && negotiate.disabled]}
+      onPress={() => { setError(''); setOpen(true); onEditingChange?.(true); }}>
+      <Text style={negotiate.label}>{actor === 'driver' ? 'Proposer mon prix ferme' : 'Négocier le prix'}</Text>
     </Pressable> : <>
-      <Text style={s.hint}>{actor === 'driver' ? 'Dernier prix : le passager pourra accepter ou chercher ailleurs.' : 'Le conducteur pourra accepter ou proposer son prix ferme.'}</Text>
+      <Text style={s.hint}>{actor === 'driver' ? 'Votre dernière offre pour tout le trajet' : 'Votre prix pour tout le trajet'}</Text>
       <TextInput accessibilityLabel="Votre prix total en FC" style={s.input} value={price} onChangeText={setPrice}
-        keyboardType="number-pad" maxLength={9} placeholder="Total du trajet en FC" editable={!disabled && !pending} />
+        keyboardType="number-pad" autoFocus maxLength={9} placeholder="Total du trajet en FC" editable={!disabled && !pending} />
       {!!hint && <Text style={s.error}>{hint}</Text>}
-      <Pressable accessibilityRole="button" disabled={disabled || pending || !amount} style={[s.primary, (disabled || pending || !amount) && s.disabled]} onPress={() => void submit(false)}>
+      <Pressable accessibilityRole="button" disabled={disabled || pending || !amount || !!hint} style={[s.primary, (disabled || pending || !amount || !!hint) && s.disabled]} onPress={() => void submit(false)}>
         {sending.isLoading ? <ActivityIndicator color="white" /> : <Text style={s.white}>{actor === 'driver' ? 'Envoyer mon prix ferme' : 'Envoyer mon prix'}</Text>}
       </Pressable>
-      <Pressable accessibilityRole="button" disabled={pending} style={s.link} onPress={() => setOpen(false)}><Text style={s.linkText}>Fermer</Text></Pressable>
+      <Pressable accessibilityRole="button" disabled={pending} style={s.link} onPress={close}><Text style={s.linkText}>Fermer</Text></Pressable>
     </>}
     {!!error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
   </View>;

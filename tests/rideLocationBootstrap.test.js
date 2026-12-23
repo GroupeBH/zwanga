@@ -17,6 +17,19 @@ function fixture(t) {
 test('stream subscription is immediate even if the bootstrap never resolves', async t => {
   const f = fixture(t); f.emit(fix(100_000)); await tick(); assert.equal(f.received.length, 1);
 });
+
+test('invalid live fixes do not block a valid cache, later updates or a clock correction', async t => {
+  const f = fixture(t);
+  f.emit(fix(400_000));
+  f.emit(fix(50_000));
+  f.emit({ ...fix(100_000), coords: { latitude: 4, longitude: Infinity } });
+  f.resolve(fix(99_000)); await tick();
+  f.emit(fix(100_000));
+  f.emit(fix(99_999));
+  t.mock.timers.setTime(90_000);
+  f.emit(fix(90_000));
+  assert.deepEqual(f.received.map(v => v.timestamp), [99_000, 100_000, 90_000]);
+});
 test('a late cache response never moves the map back behind a live fix', async t => {
   const f = fixture(t); f.emit(fix(100_000)); f.resolve(fix(99_000)); await tick();
   assert.deepEqual(f.received.map(v => v.timestamp), [100_000]);

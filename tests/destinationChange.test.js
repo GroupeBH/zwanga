@@ -241,6 +241,51 @@ function hookFixture() {
   return { hooks, calls, state, props, render, settle, place, names: () => calls.map(call => call[0]) };
 }
 
+for (const rejects of [false, true]) test(`closing a pending quote ignores its late ${rejects ? 'error' : 'reply'} and preserves a new attempt`, async () => {
+  const f = hookFixture();
+  try {
+    const original = f.state.preview;
+    let finish;
+    f.state.preview = () => new Promise((resolve, reject) => { finish = rejects ? reject : resolve; });
+    f.render().selectDestination(f.place);
+    f.render().closeDraft();
+    assert.equal(f.render().draft, null);
+    assert.equal(f.render().busy, null);
+    f.state.preview = original;
+    f.render().selectDestination({ ...f.place, title: 'Nouvelle sélection' });
+    await f.settle();
+    const currentDraft = f.render().draft;
+    finish(rejects ? new Error('late failure') : await original());
+    await f.settle();
+    assert.equal(f.render().draft, currentDraft);
+    assert.equal(f.names().includes('request'), false);
+  } finally { f.hooks.unmount(); }
+});
+
+test('an old destination draft cannot be submitted after a booking change even without remount', async () => {
+  const f = hookFixture();
+  try {
+    f.render().selectDestination(f.place); await f.settle();
+    f.props.booking = { ...f.props.booking, id: 'b2' };
+    await f.render().confirm();
+    assert.equal(f.names().includes('request'), false);
+    assert.equal(f.render().draft, null);
+  } finally { f.hooks.unmount(); }
+});
+
+test('same-tick confirm and close cannot unlock a second submission', async () => {
+  const f = hookFixture();
+  try {
+    f.render().selectDestination(f.place); const api = await f.settle();
+    let finish;
+    f.state.request = () => new Promise(resolve => { finish = resolve; });
+    const pending = api.confirm(); api.closeDraft(); await api.confirm();
+    assert.equal(f.names().filter(name => name === 'request').length, 1);
+    assert.ok(f.render().draft); assert.equal(f.render().busy, 'submit');
+    finish(null); await pending;
+  } finally { f.hooks.unmount(); }
+});
+
 test('passenger flow: estimate first, then an explicit confirmation carrying the price that was displayed', async () => {
   const f = hookFixture(); let api = f.render();
   assert.equal(api.canRequest, true); assert.equal(api.draft, null);

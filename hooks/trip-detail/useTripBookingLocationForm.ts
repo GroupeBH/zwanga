@@ -1,15 +1,19 @@
 import type { TrackedLocation } from '@/store/slices/locationSlice';
-import { bookingLocationSource, bookingPointLabel } from '@/features/trip-detail/bookingLocationLabels';
+import { bookingLocationSource, bookingPointLabel, bookingResolvedAddress } from '@/features/trip-detail/bookingLocationLabels';
+import { requestReferenceMessage } from '@/features/trip-request/requestReference';
+import { useTripBookingReferences } from './useTripBookingReferences';
 import { useRouteLocationLabels } from '@/hooks/useRouteLocationLabels';
 import { getRouteLocationCoordinates } from '@/utils/routeLocationLabels';
 import { type MapLocationSelection } from '@/components/LocationPickerModal';
 import type { Trip, TripPaymentMode } from '@/types';
 import type { useIdentityCheck } from '@/hooks/useIdentityCheck';
 import { normalizeTripMapCoordinate } from '@/utils/tripCoordinates';
-import React, { useMemo } from 'react';
+import { useGuestRideAvailability } from '@/hooks/useGuestRideAvailability';
+import { newGuestDraft, type GuestDraft } from '@/features/trip-request/guestPassenger';
+import React, { useEffect, useMemo, useState } from 'react';
 
 interface Params {
-  resetBookingReferences?: () => void;
+  bookingModalError?: string;
   bookingModalVisible: boolean;
   lastKnownLocation: TrackedLocation | null;
   trip: Trip | undefined;
@@ -29,11 +33,11 @@ interface Params {
   setShouldAutofillPassengerOrigin: React.Dispatch<React.SetStateAction<boolean>>;
   setBookingStep: React.Dispatch<React.SetStateAction<1 | 2 | 3>>;
   setBookingModalVisible: React.Dispatch<React.SetStateAction<boolean>>;
-  requestDriverLocationPermission: () => Promise<void>;
+  viewerId?: string;
 }
 
 export function useTripBookingLocationForm({
-  resetBookingReferences,
+  bookingModalError = '',
   bookingModalVisible,
   lastKnownLocation,
   trip,
@@ -53,8 +57,11 @@ export function useTripBookingLocationForm({
   setShouldAutofillPassengerOrigin,
   setBookingStep,
   setBookingModalVisible,
-  requestDriverLocationPermission,
+  viewerId,
 }: Params) {
+  const canInvite = useGuestRideAvailability(!!trip && !trip.tripRequestId && !trip.requiresPassengerKyc);
+  const [guest, setGuest] = useState<GuestDraft | null>(null);
+  useEffect(() => { setGuest(null); }, [trip?.id, viewerId]);
   const defaultPassengerOriginSelection = useMemo<MapLocationSelection | null>(() => {
     const coordinate = normalizeTripMapCoordinate(lastKnownLocation?.coords?.latitude, lastKnownLocation?.coords?.longitude);
     if (!coordinate) {
@@ -93,35 +100,70 @@ export function useTripBookingLocationForm({
     destination: bookingPointLabel(destinationSource, resolvedLabels.arrival),
   };
   const passengerOriginDisplay = bookingLocationLabels.origin.text;
+  const bookingResolvedAddresses = {
+    origin: bookingResolvedAddress(originSource, resolvedLabels.departure),
+    destination: bookingResolvedAddress(destinationSource, resolvedLabels.arrival),
+  };
+  const bookingReferences = useTripBookingReferences({ trip, passengerOrigin, passengerOriginManualAddress,
+    passengerDestination, passengerDestinationManualAddress, bookingResolvedAddresses });
+  const originMissing = bookingReferences.origin.required && !bookingReferences.origin.value.trim();
+  const destinationMissing = bookingReferences.destination.required && !bookingReferences.destination.value.trim();
+  useEffect(() => {
+    if (!bookingModalVisible) return;
+    const obsolete = (error: string) => (!originMissing && error === requestReferenceMessage('departure')) ||
+      (!destinationMissing && error === requestReferenceMessage('arrival'));
+    if (obsolete(bookingModalError)) setBookingModalError(previous => obsolete(previous) ? '' : previous);
+  }, [bookingModalVisible, bookingModalError, originMissing, destinationMissing, setBookingModalError]);
   const passengerDestinationDisplay = bookingLocationLabels.destination.text;
-  const openBookingModal = () => {
+  function resetPickup(forGuest: boolean) {
+    // Both guest entry points start at the published pickup, even if GPS arrives later.
+    setShouldAutofillPassengerOrigin(!forGuest && !defaultPassengerOriginSelection);
+    setPassengerOriginManualAddress('');
+    const start = trip?.departure;
+    const point = start && getRouteLocationCoordinates(start);
+    setPassengerOrigin(!forGuest ? defaultPassengerOriginSelection : point ? {
+      title: start?.name || start?.address || 'Départ du trajet',
+      address: start?.address || start?.name || 'Départ du trajet',
+      latitude: point.lat, longitude: point.lng,
+    } : null);
+  }
+  function changeGuest(next: GuestDraft | null) {
+    if (next && !canInvite) return;
+    setBookingModalError('');
+    setGuest(next);
+    if (!!next === !!guest) return;
+    bookingReferences.origin.onChangeText('');
+    resetPickup(!!next);
+  }
+  const openBookingModal = (recipient: 'self' | 'guest' = 'self') => {
+    const forGuest = recipient === 'guest';
+    if (forGuest && !canInvite) return;
     if (trip?.requiresPassengerKyc && !isIdentityVerified) {
       checkIdentity('book');
       return;
     }
 
-    const autoOrigin = defaultPassengerOriginSelection;
-    resetBookingReferences?.();
+    setGuest(forGuest ? newGuestDraft() : null);
+    bookingReferences.reset();
     setBookingSeats('1');
     setBookingPaymentMode('cash');
     setBookingModalError('');
-    setPassengerOrigin(autoOrigin);
-    setPassengerOriginManualAddress('');
+    resetPickup(forGuest);
     setPassengerDestination(defaultPassengerDestinationSelection);
     setPassengerDestinationManualAddress('');
-    setShouldAutofillPassengerOrigin(!autoOrigin);
     setBookingStep(1);
     setBookingModalVisible(true);
-    if (!autoOrigin) {
-      void requestDriverLocationPermission();
-    }
+    // GPS permission is optional and requested explicitly in the point picker.
   };
 
   return {
+    canInvite, guest, changeGuest, clearGuest: () => setGuest(null),
     defaultPassengerOriginSelection,
     openBookingModal,
     passengerOriginDisplay,
     passengerDestinationDisplay,
     bookingLocationLabels,
+    bookingResolvedAddresses,
+    bookingReferences,
   };
 }

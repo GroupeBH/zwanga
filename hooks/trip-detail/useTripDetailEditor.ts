@@ -1,3 +1,4 @@
+import { useScheduleConflictReturn } from '@/hooks/request-detail/useScheduleConflictReturn';
 import { useTripDetailEditLabels } from './useTripDetailEditLabels';
 import { useTripDetailData } from './useTripDetailData';
 import { useTripDetailEditState } from './useTripDetailEditState';
@@ -14,6 +15,8 @@ export function useTripDetailEditor({
   data,
 }: Params) {
   const edit = useTripDetailEditState();
+  const { returnToRequest } = useScheduleConflictReturn(data.user?.id, data.tripId,
+    data.isScreenActive && data.isTripDriver, data.router);
 
   const editSchedule = useTripDetailEditSchedule({
     editDateTime: edit.editDateTime,
@@ -91,6 +94,7 @@ export function useTripDetailEditor({
     updateTripMutation: edit.updateTripMutation,
     closeEditModal: editor.closeEditModal,
     refetchTrip: data.refetchTrip,
+    returnToRequest,
   });
 
   const editLabels = useTripDetailEditLabels({
@@ -110,5 +114,6 @@ export function useTripDetailEditor({
     editLabels,
     editSchedule,
     editSubmission,
+    returnToRequest,
   };
 }

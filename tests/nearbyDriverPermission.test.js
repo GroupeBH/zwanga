@@ -12,7 +12,7 @@ const words = tree => typeof tree === 'string' ? tree : Array.isArray(tree) ? tr
   : React.isValidElement(tree) ? words(tree.props.children) : '';
 const button = (tree, label) => nodes(tree).find(node => node.type === 'Button' && (!label || words(node) === label));
 const checkbox = tree => nodes(tree).find(node => node.type === 'Consent');
-function fixture({ enabled = true, granted = false, role = 'driver', available = true, initialError = false,
+function fixture({ enabled = true, granted = false, role = 'driver', available = true, initialError = false, driverOnline,
   foreground = true, canAskAgain = true, os = 'android' } = {}) {
   const hooks = hookHarness(), calls = [];
   let user = { id: 'driver', role }, version = 0, delay, result = true, active = true;
@@ -20,6 +20,9 @@ function fixture({ enabled = true, granted = false, role = 'driver', available =
   let requestCanAskAgain = canAskAgain;
   const appState = { currentState: 'active' };
   const component = loader({
+    '@/store/api/driverDispatchApi': { useSetDriverPresenceMutation: () => [body => ({
+      unwrap: async () => { calls.push(body); return { driverOnline: false }; },
+    })] },
     react: hooks.react,
     'react-native': { View: 'View', Text: 'Text', TouchableOpacity: 'Button', ActivityIndicator: 'Spinner',
       AppState: appState, Platform: { OS: os }, StyleSheet: { create: value => value },
@@ -56,7 +59,7 @@ function fixture({ enabled = true, granted = false, role = 'driver', available =
       ensureNearbyDriverLocation: async () => { calls.push('start'); return started; },
     },
   })('components/profile/NearbyDriverLocationPermission.tsx').NearbyDriverLocationPermission;
-  return { hooks, calls, render: () => hooks.render(() => component({ available })),
+  return { hooks, calls, render: () => hooks.render(() => component({ available, driverOnline })),
     delay: value => { delay = value; }, deny: () => { result = false; requestCanAskAgain = false; },
     switchAccount: () => { version++; user = { id: 'next', role }; },
     loseRole: () => { user = { ...user, role: 'passenger' }; },
@@ -72,7 +75,7 @@ function fixture({ enabled = true, granted = false, role = 'driver', available =
 
 test('disclosure requires an unchecked consent choice then explicit validation before the OS prompt', async () => {
   const f = fixture(); f.render(); await tick(); const tree = f.render();
-  assert.match(words(tree), /toutes les 3 minutes/);
+  assert.match(words(tree), /toutes les 15 secondes en mouvement et 45 secondes/);
   assert.match(words(tree), /écran est éteint/); assert.match(words(tree), /serveur/);
   assert.deepEqual(f.calls, []); assert.equal(checkbox(tree).props.checked, false);
   assert.equal(button(tree).props.disabled, true);
@@ -114,6 +117,14 @@ test('denied permission leaves foreground discovery available without saving con
   assert.doesNotMatch(words(f.render()), /Autorisé sur ce téléphone/);
   assert.ok(button(f.render(), 'Ouvrir les réglages'));
   f.hooks.unmount();
+});
+
+test('revoking discovery on the phone also pauses an online driver on the server', async t => {
+  const f = fixture({ granted: true, driverOnline: true });
+  t.after(() => f.hooks.unmount());
+  f.render(); await tick();
+  button(f.render(), 'Désactiver hors trajet').props.onPress(); await tick();
+  assert.deepEqual(f.calls, ['disable', { available: false }]);
 });
 
 test('passengers cannot enable driver GPS; a disabled server still allows revocation', async () => {

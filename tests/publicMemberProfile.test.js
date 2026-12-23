@@ -15,7 +15,19 @@ test('public member endpoint isolates sessions and serializes only allowed field
   } } } })('store/api/publicMemberApi.ts');
   assert.deepEqual(endpoint.query({ id: 'member', viewerId: 'viewer', session: 1 }), { url: '/users/member/public', cache: 'no-store' });
   assert.equal(endpoint.keepUnusedDataFor, 0);
+  for (const averageRating of ['4.5', {}, -1, 6, NaN]) {
+    assert.equal(endpoint.transformResponse({ ...profile, averageRating }).averageRating, null);
+  }
   assert.deepEqual(endpoint.transformResponse({ ...profile, phone: 'PRIVATE', email: 'PRIVATE', wallet: {}, stats: { bookingsAsPassenger: 3 } }), profile);
+});
+
+test('a malformed cached rating does not break messaging or the public profile', () => {
+  const m = fixture();
+  m.read.currentData = { ...profile, averageRating: '4.5' };
+  const tree = m.render();
+  assert.match(words(tree), /Pas encore d’avis/);
+  assert.match(words(tree), /Écrire dans Zwanga/);
+  m.hooks.unmount();
 });
 
 function fixture() {

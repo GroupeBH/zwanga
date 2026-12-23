@@ -1,5 +1,7 @@
 import { baseApi } from "./baseApi";
 import type { BaseEndpointBuilder } from "./types";
+import type { DocumentPackEstimate } from '@/types/documentPacks';
+import type { DocumentPrices, DocumentEstimate, DocumentEstimateInput, DocumentVehicleType } from '@/types/documentPricing';
 import type {
   ProApplication,
   ProCase,
@@ -7,10 +9,25 @@ import type {
   ProOffering,
   ServiceCode,
   CurrentDocumentCase,
+  ContractProfile,
+  IntakeRevision,
+  DocumentContractPreview,
 } from "@/types/proServices";
 
 export const proServicesApi = baseApi.injectEndpoints({
   endpoints: (builder: BaseEndpointBuilder) => ({
+    getDocumentPrices: builder.query<DocumentPrices, DocumentVehicleType | void>({
+      query: vehicleType => ({ url: '/pro-services/document-prices', params: vehicleType ? { vehicleType } : undefined }),
+      providesTags: [{ type: 'ProServices', id: 'PACKS' }],
+    }),
+    getDocumentEstimate: builder.query<DocumentEstimate, DocumentEstimateInput>({
+      query: body => ({ url: '/pro-services/document-estimate', method: 'POST', body, timeout: 15000 }),
+      providesTags: [{ type: 'ProServices', id: 'PACKS' }],
+    }),
+    getDocumentPacks: builder.query<{ version: number; items: DocumentPackEstimate[] }, void>({
+      query: () => '/pro-services/document-packs',
+      providesTags: [{ type: 'ProServices', id: 'PACKS' }],
+    }),
     getProOfferings: builder.query<ProOffering[], void>({
       query: () => "/pro-services/catalogue",
       providesTags: [{ type: 'ProServices', id: 'DOCUMENTS' }],
@@ -60,9 +77,29 @@ export const proServicesApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: [{ type: 'ProServices', id: 'DOCUMENTS' }],
     }),
+    previewIntake: builder.mutation<DocumentContractPreview & { requiredPieces: string[] }, {
+      revision?: IntakeRevision; version: string; submissionKey: string; contactConsent: true; application: ProApplication; profile: ContractProfile;
+    }>({
+      query: body => ({ url: '/pro-services/mine/document-intake/preview', method: 'POST', body, timeout: 15000 }),
+    }),
+    signIntake: builder.mutation<{ id: string }, FormData>({
+      query: body => ({ url: '/pro-services/mine/document-intake', method: 'POST', body, timeout: 90000 }),
+      invalidatesTags: [{ type: 'ProServices', id: 'DOCUMENTS' }],
+    }),
+    respondAppointment: builder.mutation<{ id: string }, { id: string; slotId: string; answer: 'confirmed' | 'reschedule' }>({
+      query: ({ id, ...body }) => ({ url: `/pro-services/mine/${encodeURIComponent(id)}/appointment`, method: 'POST', body }),
+      invalidatesTags: [{ type: 'ProServices', id: 'DOCUMENTS' }],
+    }),
+    previewDocumentContract: builder.mutation<DocumentContractPreview, { id: string; quoteVersion: number; profile: ContractProfile }>({
+      query: ({ id, ...body }) => ({
+        url: `/pro-services/mine/${encodeURIComponent(id)}/contract-preview`, method: 'POST', body, timeout: 15000,
+      }),
+    }),
     acceptProQuote: builder.mutation<
       { id: string },
-      { id: string; quoteVersion: number; consent: true }
+      { id: string; quoteVersion: number; consent: true; agreement?: {
+        profile: ContractProfile; digest: string; informationConfirmed: true; mandateReviewed: true;
+      } }
     >({
       query: ({ id, ...body }) => ({
         url: `/pro-services/mine/${encodeURIComponent(id)}/accept`,
@@ -83,12 +120,18 @@ export const proServicesApi = baseApi.injectEndpoints({
   }),
 });
 export const {
+  useGetDocumentPricesQuery,
+  useGetDocumentEstimateQuery,
+  useGetDocumentPacksQuery,
   useGetProOfferingsQuery,
   useGetMyProCasesQuery,
   useGetProCaseQuery,
   useGetCurrentDocumentCaseQuery,
+  useLazyGetCurrentDocumentCaseQuery,
   useUpdateDocumentCaseMutation,
   useCreateProCaseMutation,
   useAcceptProQuoteMutation,
+  usePreviewDocumentContractMutation,
   useCancelProCaseMutation,
+  usePreviewIntakeMutation, useSignIntakeMutation, useRespondAppointmentMutation,
 } = proServicesApi;

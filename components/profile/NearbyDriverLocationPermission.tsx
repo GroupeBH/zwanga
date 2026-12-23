@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useAppSelector } from '@/store/hooks';
+import { useSetDriverPresenceMutation } from '@/store/api/driverDispatchApi';
 import { selectUser } from '@/store/selectors';
 import { useScreenIsActive } from '@/hooks/useAppIsActive';
 import { useNearbyLocationPermission } from '@/hooks/profile/useNearbyLocationPermission';
@@ -11,22 +12,24 @@ import { isDriverAccount } from '@/utils/accountRole';
 import { getNearbyDriverLocationHealth, subscribeNearbyDriverHealth } from '@/services/nearbyDriverLocationHealth';
 
 /** Explicit choice first, followed by the real system permission. */
-export function NearbyDriverLocationPermission({ available }: { available: boolean }) {
+export function NearbyDriverLocationPermission({ available, driverOnline }: { available: boolean; driverOnline?: boolean }) {
   const user = useAppSelector(selectUser);
   const userId = user?.id;
   const driver = isDriverAccount(user);
   const active = useScreenIsActive();
-  const flow = useNearbyLocationPermission({ userId, driver, active, available });
+  const [send] = useSetDriverPresenceMutation();
+  const flow = useNearbyLocationPermission({ userId, driver, active, available, deferTrackingToCoordinator: driverOnline !== undefined,
+    stopDispatch: driverOnline ? async () => (await send({ available: false }).unwrap()).driverOnline === false : undefined });
   const [deliveryMessage, setDeliveryMessage] = useState('');
   const [showUsage, setShowUsage] = useState(false);
   useEffect(() => {
     setDeliveryMessage('');
-    if (!active || !userId || !driver || !flow.enabled || !flow.permission) return;
+    if (!active || !userId || !driver || !flow.enabled || !flow.permission || driverOnline === false) return;
     const refresh = () => {
       const health = getNearbyDriverLocationHealth(userId);
       if (health.lastSentAt === null) { setDeliveryMessage('En attente du premier envoi de votre position.'); return; }
       const minutes = Math.max(0, Math.floor((Date.now() - health.lastSentAt) / 60_000));
-      const oldPosition = health.lastSentFixAt === null || Date.now() - health.lastSentFixAt > 6 * 60_000;
+      const oldPosition = health.lastSentFixAt === null || Date.now() - health.lastSentFixAt >= 60_000;
       setDeliveryMessage(oldPosition
         ? 'Votre position est ancienne. Vérifiez le GPS et votre connexion.'
         : minutes === 0 ? 'Position envoyée il y a moins d’une minute.'
@@ -36,7 +39,7 @@ export function NearbyDriverLocationPermission({ available }: { available: boole
     const unsubscribe = subscribeNearbyDriverHealth(refresh);
     const timer = setInterval(refresh, 30_000);
     return () => { unsubscribe(); clearInterval(timer); };
-  }, [active, driver, userId, flow.enabled, flow.permission]);
+  }, [active, driver, userId, flow.enabled, flow.permission, driverOnline]);
 
   if (!driver) return null;
   const authorized = flow.loaded && flow.enabled && flow.permission;
@@ -52,7 +55,7 @@ export function NearbyDriverLocationPermission({ available }: { available: boole
       {deliveryMessage ? <Text accessibilityLiveRegion="polite" style={styles.status}>{deliveryMessage}</Text> : null}
     </> : flow.loaded && !flow.loadError ? <>
       {!flow.enabled && <Text style={styles.status}>Vous avez désactivé le partage hors trajet.</Text>}
-      <Text style={styles.copy}>Hors trajet, Zwanga collecte et envoie votre position au serveur environ toutes les 3 minutes pour trouver les commandes proches, même quand l’écran est éteint ou dans une autre application. Le téléphone peut retarder ces envois.</Text>
+      <Text style={styles.copy}>En ligne, Zwanga collecte et envoie votre position au serveur pour trouver les commandes proches, même quand l’écran est éteint ou dans une autre application. Environ toutes les 15 secondes en mouvement et 45 secondes à l’arrêt. Le téléphone peut retarder ces envois. Si un agent terrain vous a parrainé, il peut voir votre position approximative dans sa zone de 5 km pendant deux minutes après chaque envoi.</Text>
       <BackgroundLocationConsent checked={flow.consent} disabled={flow.busy || !available}
         onChange={flow.setConsent} />
       <Text style={styles.copy}>{flow.permission
@@ -85,7 +88,7 @@ export function NearbyDriverLocationPermission({ available }: { available: boole
         style={styles.optOut} onPress={() => setShowUsage(value => !value)}>
         <Text style={styles.usageText}>{showUsage ? 'Masquer les détails' : 'Utilisation de ma position'}</Text>
       </TouchableOpacity>
-      {showUsage && <Text style={styles.copy}>Hors trajet, Zwanga collecte et envoie votre position au serveur environ toutes les 3 minutes pour trouver les commandes proches, même en veille. Le téléphone peut retarder ces envois. Désactiver ce partage ne coupe pas le suivi d’un trajet en cours.</Text>}
+      {showUsage && <Text style={styles.copy}>En ligne, Zwanga partage votre position avec les passagers proches, même en veille. Envoi visé toutes les 15 secondes en mouvement et 45 secondes à l’arrêt. Le téléphone peut retarder ces envois. Désactiver ce partage ne coupe pas le suivi d’un trajet en cours. Si un agent terrain vous a parrainé, il peut voir votre position approximative dans sa zone de 5 km pendant deux minutes après chaque envoi.</Text>}
     </> : <Text style={styles.footnote}>Facultatif et modifiable à tout moment. L’application reste accessible sans cette autorisation.</Text>}
     {flow.message ? <Text accessibilityLiveRegion="polite" style={styles.copy}>{flow.message}</Text> : null}
   </View>;

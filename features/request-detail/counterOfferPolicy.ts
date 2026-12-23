@@ -15,5 +15,6 @@ export function counterOfferPrice(input: string): number | null {
 
 export function pendingPriceOffers(request: TripRequest) {
   if (!['pending', 'offers_received'].includes(request.status) || request.selectedDriverId || request.tripId) return [];
-  return (request.offers ?? []).filter(offer => offer.status === 'pending' && !offer.existingTripId);
+  return (request.offers ?? []).filter(offer => offer.status === 'pending' && !offer.existingTripId)
+    .sort((a, b) => Number(a.negotiationStage === 'passenger_counter') - Number(b.negotiationStage === 'passenger_counter'));
 }

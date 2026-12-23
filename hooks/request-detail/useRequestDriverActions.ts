@@ -1,6 +1,5 @@
 import { requestVehicleLabel } from '@/features/trip-request/vehicleSelection';
 import { getLocationCoordinates } from '../../features/request-detail/requestLocation';
-import { TRIP_REQUEST_VEHICLE_LABELS } from '../../features/request-detail/requestDetailModel';
 import { MapLocationSelection } from '@/components/LocationPickerModal';
 import { useDialog } from '@/components/ui/DialogProvider';
 import { hasTripRequestExpired, isRequestUnassigned } from '@/features/trip-request/requestExpiration';
@@ -24,9 +23,10 @@ import type { Router } from 'expo-router';
 import type { DisplayRefetch } from '@/hooks/useDisplayReads';
 import { acknowledgeRideAlerts } from '@/services/rideAlertSession';
 import { reportNearbyRequestRefusal } from '@/services/nearbyRequestRefusal';
-import { driverScheduleConflictDialog } from '@/features/request-detail/scheduleConflict';
+import { driverScheduleConflictDialog, schedulePreview } from '@/features/request-detail/scheduleConflict';
 import { pendingDriverOffer } from '@/features/request-detail/counterOfferPolicy';
 import { useProposeCounterOfferMutation } from '@/store/api/counterOfferApi';
+import { useScheduleConflictReturn } from './useScheduleConflictReturn';
 
 interface Params {
   userId?: string;
@@ -83,16 +83,25 @@ export function useRequestDriverActions({
 }: Params) {
   const [proposeConditionalOffer, conditionalOfferState] = useProposeCounterOfferMutation();
   const transition = useTripStartTransition(`${userId ?? ''}:${id ?? ''}`, router, showDirectAcceptModal);
+  const conflictReturn = useScheduleConflictReturn(userId, id,
+    transition.isCurrent() && tripRequest?.passengerId !== userId, router);
   const accepted = React.useRef(false);
   const [isDecliningTripRequest, setIsDecliningTripRequest] = React.useState(false);
-  const actionScope = React.useMemo(() => ({ mounted: true }), [id, userId]);
+  const actionScope = React.useMemo(() => ({ mounted: true, openingConflict: false, id, userId }), [id, userId]);
+  const active = transition.isCurrent();
+  React.useEffect(() => {
+    if (!active) actionScope.openingConflict = false;
+  }, [actionScope, active]);
+  const latestRequest = React.useRef(tripRequest);
+  latestRequest.current = tripRequest;
   React.useEffect(() => {
     actionScope.mounted = true; accepted.current = false; setIsDecliningTripRequest(false);
     return () => { actionScope.mounted = false; };
   }, [actionScope]);
   const handleDeclineTripRequest = async () => {
     if (accepted.current || !userId || !tripRequest || tripRequest.passengerId === userId ||
-      !isRequestUnassigned(tripRequest) || !transition.begin()) return;
+      latestRequest.current?.id !== tripRequest.id || !isRequestUnassigned(latestRequest.current) ||
+      hasTripRequestExpired(latestRequest.current) || !transition.begin()) return;
     const withdrawing = Boolean(pendingDriverOffer(tripRequest, userId));
     setIsDecliningTripRequest(true);
     try {
@@ -103,7 +112,8 @@ export function useRequestDriverActions({
       acknowledgeRideAlerts(alert => alert.recipientId === userId &&
         ((alert.kind === 'nearby' && alert.id === tripRequest.id) || (alert.kind === 'dispatch' && alert.data.tripRequestId === tripRequest.id)));
       void import('@/services/driverNotifications').then(service => service.dismissDriverDecision(userId, 'nearby', tripRequest.id)).catch(() => {});
-      router.replace('/(tabs)');
+      if (conflictReturn.returnToRequest) conflictReturn.returnToRequest();
+      else router.replace('/(tabs)');
     } catch (error) {
       if (transition.isCurrent()) showDialog({ title: withdrawing ? 'Retrait non confirmé' : 'Refus non enregistré',
         message: getApiErrorMessage(error, 'Vérifiez votre connexion puis réessayez.'), variant: 'warning' });
@@ -111,6 +121,14 @@ export function useRequestDriverActions({
       if (actionScope.mounted) setIsDecliningTripRequest(false);
       transition.finish();
     }
+  };
+  const showScheduleConflict = (error: unknown) => {
+    const conflict = driverScheduleConflictDialog(error, userId, href => {
+      if (transition.isCurrent()) router.push(href);
+    }, id ? { requestId: id, refuse: tripRequest && isRequestUnassigned(tripRequest)
+      ? handleDeclineTripRequest : undefined } : undefined);
+    if (conflict) showDialog(conflict);
+    return Boolean(conflict);
   };
   const handleGoPickup = async () => {
     if (!assignedTrip || !userId || assignedTrip.driverId !== userId || assignedTrip.id !== tripRequest?.tripId ||
@@ -124,48 +142,28 @@ export function useRequestDriverActions({
     } finally { transition.finish(); }
   };
   const handleStartTripFromRequest = async () => {
-    if (!tripRequest || !id || !transition.isCurrent()) return;
-
-    showDialog({
-      title: 'Démarrer le trajet',
-      message: 'Vous allez créer un trajet et une réservation automatique pour le passager. Le trajet démarrera immédiatement. Continuer ?',
-      variant: 'info',
-      actions: [
-        { label: 'Annuler', variant: 'ghost' },
-        {
-          label: 'Démarrer',
-          variant: 'primary',
-          onPress: async () => {
-            if (!transition.begin()) return;
-            try {
-              const result = await startTripFromRequest(id).unwrap();
-              transition.openNavigation(result.trip);
-            } catch (error: any) {
-              if (!transition.isCurrent()) return;
-              const conflict = driverScheduleConflictDialog(error, userId, href => {
-                if (transition.isCurrent()) router.push(href);
-              });
-              if (conflict) { showDialog(conflict); return; }
-              const isQuotaError = isDailyPublicationLimitError(error);
-
-              showDialog({
-                title: isQuotaError ? 'Abonnement conducteur requis' : 'Erreur',
-                actions: isQuotaError
-                  ? [
-                      { label: 'Plus tard', variant: 'ghost' },
-                      createSubscribeToZwangaProAction(router),
-                    ]
-                  : undefined,
-                message: getApiErrorMessage(error, 'Impossible de démarrer le trajet.'),
-                variant: 'danger',
-              });
-            } finally {
-              transition.finish();
-            }
-          },
-        },
-      ],
-    });
+    if (!tripRequest || !id || !transition.begin()) return;
+    try {
+      const result = await startTripFromRequest(id).unwrap();
+      transition.openNavigation(result.trip);
+    } catch (error: any) {
+      if (!transition.isCurrent()) return;
+      if (showScheduleConflict(error)) return;
+      const isQuotaError = isDailyPublicationLimitError(error);
+      showDialog({
+        title: isQuotaError ? 'Abonnement conducteur requis' : 'Erreur',
+        actions: isQuotaError
+          ? [
+              { label: 'Plus tard', variant: 'ghost' },
+              createSubscribeToZwangaProAction(router),
+            ]
+          : undefined,
+        message: getApiErrorMessage(error, 'Impossible de démarrer le trajet.'),
+        variant: 'danger',
+      });
+    } finally {
+      transition.finish();
+    }
   };
 
   const handleDirectAcceptTripRequest = async (startImmediately: boolean, stayOnRequest = false) => {
@@ -296,10 +294,7 @@ export function useRequestDriverActions({
     } catch (error: any) {
       if (!transition.isCurrent()) return;
       setShowDirectAcceptModal(false);
-      const conflict = driverScheduleConflictDialog(error, userId, href => {
-        if (transition.isCurrent()) router.push(href);
-      });
-      if (conflict) { showDialog(conflict); return; }
+      if (showScheduleConflict(error)) return;
       const resolvedMessage = getApiErrorMessage(
         error,
         'Impossible d\u2019accepter cette commande pour le moment.',
@@ -355,12 +350,29 @@ export function useRequestDriverActions({
 
   const handleViewTrip = (tripId: string) => {
     if (!tripId) return;
-
+    if (isCurrentDriverAssigned && conflictReturn.returnToRequest) {
+      router.push({ pathname: '/trip/manage/[id]', params: { id: tripId, ...conflictReturn.params } });
+      return;
+    }
     const targetRoute = isCurrentDriverAssigned ? `/trip/manage/${tripId}` as const : `/trip/${tripId}` as const;
     router.push(targetRoute);
   };
 
   return {
+    scheduleConflict: !conflictReturn.returnToRequest && tripRequest?.driverScheduleConflict
+      ? schedulePreview(tripRequest.driverScheduleConflict, userId, tripRequest.id) : undefined,
+    openScheduleConflict: (action: 'edit' | 'manage') => {
+      const current = latestRequest.current;
+      if (!transition.isCurrent() || !current || current.id !== id || !isRequestUnassigned(current) ||
+          current.passengerId === userId || hasTripRequestExpired(current)) return;
+      const preview = schedulePreview(current.driverScheduleConflict, userId, id);
+      const target = preview?.[action];
+      if (!target || target.params.id !== tripRequest?.driverScheduleConflict?.id || actionScope.openingConflict ||
+          current.driverScheduleConflict?.status !== tripRequest?.driverScheduleConflict?.status) return;
+      actionScope.openingConflict = true;
+      try { router.push(target); } catch (error) { actionScope.openingConflict = false; throw error; }
+    },
+    returnToConflictRequest: conflictReturn.returnToRequest,
     isProposingConditionalOffer: conditionalOfferState.isLoading,
     handleGoPickup,
     handleDeclineTripRequest,

@@ -11,7 +11,10 @@ import {
 import React, { useEffect } from 'react';
 import type { Trip } from '@/types';
 
+import { recentDriverFix } from '@/features/passenger-navigation/remoteRideState';
+
 interface Params {
+  remote?: boolean;
   isScreenActive: boolean;
   routeFetchedRef: React.RefObject<boolean>;
   setIsLoadingRoute: React.Dispatch<React.SetStateAction<boolean>>;
@@ -41,6 +44,7 @@ interface Params {
 }
 
 export function usePassengerNavigationTracking({
+  remote = false,
   isScreenActive,
   routeFetchedRef,
   setIsLoadingRoute,
@@ -95,6 +99,7 @@ export function usePassengerNavigationTracking({
     let isCancelled = false;
     const display = createDriverLocationDisplay((coordinate, timestamp) => {
       if (isCancelled || !isMountedRef.current) return;
+      if (remote && timestamp < (lastAcceptedDriverTimestampRef.current ?? 0)) return;
       setDriverLocation(current => areTripMapCoordinatesSame(current, coordinate) ? current : coordinate);
       setLastUpdate(current => current?.getTime() === timestamp ? current : new Date(timestamp));
     });
@@ -127,6 +132,7 @@ export function usePassengerNavigationTracking({
           payload.coordinates[0],
         );
         if (!coordinate) return;
+        if (remote && (!payload.updatedAt || !recentDriverFix(new Date(payload.updatedAt).getTime(), Date.now()))) return;
         const updatedAtMs = payload.updatedAt
           ? new Date(payload.updatedAt).getTime()
           : Date.now();
@@ -159,6 +165,10 @@ export function usePassengerNavigationTracking({
           event.type === 'driver_near_destination' ||
           event.type === 'driver_arrived_destination',
       );
+      if (remote) {
+        if (bookingEvents.length || tripDestinationEvents.length) { refetchBooking(); refetchTrip(); }
+        return;
+      }
       bookingEvents.forEach((event) => {
         if (
           event.type === 'driver_near_pickup' ||
@@ -209,6 +219,7 @@ export function usePassengerNavigationTracking({
     };
   }, [
     bookingId,
+    remote,
     isScreenActive,
     isTripOngoing,
     presentDestinationApproachNotice,

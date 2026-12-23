@@ -21,8 +21,8 @@ function fixture(t, pending = false) {
     },
     '@/utils/throttledWarning': { warnThrottled() {} },
   })('services/rideLocationStream.ts');
-  const subscribe = (key, callback, silenceMs, options = {}) => {
-    const subscription = stream.subscribeRideLocation(key, options, callback, silenceMs);
+  const subscribe = (key, callback, silenceMs, options = {}, onSignalLost) => {
+    const subscription = stream.subscribeRideLocation(key, options, callback, silenceMs, onSignalLost);
     subscriptions.push(subscription);
     return subscription;
   };
@@ -78,6 +78,34 @@ test('screens share a foreground fallback, then reuse native GPS without a secon
   assert.equal(env.hasActivityListener(), false);
   t.mock.timers.tick(60_000);
   assert.equal(env.watches.length, 1);
+});
+
+test('silent ride watchers restart twice, ignore retired callbacks and recover without parallel watches', async t => {
+  const env = fixture(t);
+  let fixes = 0;
+  const signals = [];
+  env.subscribe('driver:trip', () => fixes++, undefined, {}, lost => signals.push(lost));
+  await flush();
+  for (let i = 0; i < 60; i++) {
+    const watch = env.watches.at(-1);
+    watch.callback(env.fix(Date.now() + 1));
+    watch.callback({ ...env.fix(), coords: { latitude: 91, longitude: 15 } });
+    t.mock.timers.tick(2000); await flush();
+    assert.equal(env.watches.filter(w => !w.removed).length, 1);
+  }
+  assert.deepEqual(env.watches.map(w => w.removed), [1, 1, 0]);
+  assert.deepEqual(signals, [false, true]);
+  env.watches[0].callback(env.fix());
+  assert.equal(fixes, 0);
+  for (let i = 0; i < 12; i++) {
+    env.watches[2].callback(env.fix());
+    t.mock.timers.tick(5000); await flush();
+  }
+  assert.equal(fixes, 12);
+  assert.deepEqual(signals, [false, true, false]);
+  assert.equal(env.watches.length, 3);
+  env.publishNativeRideLocation('driver:trip', env.fix());
+  assert.equal(env.watches[2].removed, 1);
 });
 
 test('nearby Home uses the slower native heartbeat without GPS churn; stop or silence restores its fallback', async t => {
