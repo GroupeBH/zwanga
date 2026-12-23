@@ -8,6 +8,7 @@ import { type MapLocationSelection } from '@/components/LocationPickerModal';
 import type { Trip, TripPaymentMode } from '@/types';
 import type { useIdentityCheck } from '@/hooks/useIdentityCheck';
 import { normalizeTripMapCoordinate } from '@/utils/tripCoordinates';
+import { useGuestRideAvailability } from '@/hooks/useGuestRideAvailability';
 import { newGuestDraft, type GuestDraft } from '@/features/trip-request/guestPassenger';
 import React, { useEffect, useMemo, useState } from 'react';
 
@@ -58,6 +59,7 @@ export function useTripBookingLocationForm({
   setBookingModalVisible,
   viewerId,
 }: Params) {
+  const canInvite = useGuestRideAvailability(!!trip && !trip.tripRequestId && !trip.requiresPassengerKyc);
   const [guest, setGuest] = useState<GuestDraft | null>(null);
   useEffect(() => { setGuest(null); }, [trip?.id, viewerId]);
   const defaultPassengerOriginSelection = useMemo<MapLocationSelection | null>(() => {
@@ -126,6 +128,7 @@ export function useTripBookingLocationForm({
     } : null);
   }
   function changeGuest(next: GuestDraft | null) {
+    if (next && !canInvite) return;
     setBookingModalError('');
     setGuest(next);
     if (!!next === !!guest) return;
@@ -134,7 +137,7 @@ export function useTripBookingLocationForm({
   }
   const openBookingModal = (recipient: 'self' | 'guest' = 'self') => {
     const forGuest = recipient === 'guest';
-    if (forGuest && (!trip || trip.requiresPassengerKyc)) return;
+    if (forGuest && !canInvite) return;
     if (trip?.requiresPassengerKyc && !isIdentityVerified) {
       checkIdentity('book');
       return;
@@ -154,7 +157,7 @@ export function useTripBookingLocationForm({
   };
 
   return {
-    guest, changeGuest, clearGuest: () => setGuest(null),
+    canInvite, guest, changeGuest, clearGuest: () => setGuest(null),
     defaultPassengerOriginSelection,
     openBookingModal,
     passengerOriginDisplay,

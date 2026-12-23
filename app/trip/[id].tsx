@@ -215,6 +215,7 @@ function TripDetailsView({ model, workspace }: DetailProps) {
 
       <TripBookingModal
         guest={model.bookingLocation.guest}
+        canInvite={model.bookingLocation.canInvite}
         changeGuest={model.bookingLocation.changeGuest}
         bookingReferences={model.bookingReferences}
         bookingModalVisible={model.bookingState.bookingModalVisible}

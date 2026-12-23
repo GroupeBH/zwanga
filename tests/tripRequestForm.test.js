@@ -211,6 +211,7 @@ function submissionHarness({ create, list = () => Promise.resolve([]), verified 
   const identityChecks = [];
   const identity = { isIdentityVerified: verified, checkIdentity: (...args) => identityChecks.push(args), refreshKycStatus() {} };
   const { useRequestSubmission } = loader({
+    '@/hooks/useGuestRideAvailability': { useGuestRideAvailability: eligible => eligible },
     ...(addressResolver ? { '@/services/sharedRouteAddresses': { resolveSharedRouteAddresses: addressResolver } } : {}),
     react: hooks.react,
     'expo-router': { useRouter: () => ({ replace: (route) => routes.push(route) }) },

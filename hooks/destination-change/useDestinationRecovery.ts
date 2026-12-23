@@ -10,7 +10,7 @@ import { freshRecoveryPosition, recoveryRequestHref, type RecoveryMode } from '@
 import { getTripRequestDetailHref } from '@/utils/requestNavigation';
 import { getApiErrorMessage } from '@/utils/errorHelpers';
 
-type ExitQuote = { position: ReturnType<typeof freshRecoveryPosition>; amount: number; changeId: string };
+type ExitQuote = { position: ReturnType<typeof freshRecoveryPosition>; amount: number; changeId: string; expiresAt: number };
 export function useDestinationRecovery(bookingId: string) {
   const active = useScreenIsActive();
   const router = useRouter();
@@ -46,7 +46,11 @@ export function useDestinationRecovery(bookingId: string) {
         if (!current()) return;
         if (fare.bookingId !== bookingId || !Number.isFinite(fare.passengerAmount) || fare.passengerAmount < 0)
           throw new Error('Montant indisponible. Réessayez dans un instant.');
-        setQuote({ position, amount: fare.passengerAmount, changeId: data.changeId }); setSafe(false);
+        const expiresAt = fare.quoteExpiresAt === undefined
+          ? Date.parse(position.observedAt) + 60_000 : Date.parse(fare.quoteExpiresAt);
+        if (!Number.isFinite(expiresAt) || Date.now() >= expiresAt)
+          throw new Error('Estimation expirée. Actualisez votre position et le montant.');
+        setQuote({ position, amount: fare.passengerAmount, changeId: data.changeId, expiresAt }); setSafe(false);
       } finally { request.unsubscribe(); }
     } else {
       const result = await choose({ bookingId, changeId: data.changeId, mode, ...position }).unwrap();
@@ -60,12 +64,22 @@ export function useDestinationRecovery(bookingId: string) {
   const confirmExit = () => run(async () => {
     if (read.isError || read.isFetching || !quote || !safe || quote.changeId !== read.currentData?.changeId) return;
     // No silent location substitution: the amount the user accepted belongs to this exact stop.
-    if (Date.now() - Date.parse(quote.position.observedAt) > 60_000) {
-      setQuote(null); throw new Error('Estimation expirée. Actualisez votre position et le montant.');
+    if (Date.now() >= quote.expiresAt || Date.now() - Date.parse(quote.position.observedAt) >= 60_000) {
+      setQuote(null); setSafe(false); throw new Error('Estimation expirée. Actualisez votre position et le montant.');
     }
-    await choose({ bookingId, changeId: quote.changeId, mode: 'passenger_exit', ...quote.position,
-      safelyExited: true, confirmedPassengerAmount: quote.amount }).unwrap();
-    if (current()) { setQuote(null); void read.refetch(); }
+    try {
+      await choose({ bookingId, changeId: quote.changeId, mode: 'passenger_exit', ...quote.position,
+        safelyExited: true, confirmedPassengerAmount: quote.amount }).unwrap();
+    } catch (e) {
+      const failure = e as { status?: number; data?: { code?: string } } | null;
+      if (current() && (failure?.status === 409 || failure?.data?.code === 'DESTINATION_EXIT_QUOTE_REFRESH_REQUIRED')) {
+        setQuote(null); setSafe(false);
+        if (failure?.data?.code === 'DESTINATION_EXIT_QUOTE_REFRESH_REQUIRED')
+          throw new Error('Demandez une nouvelle estimation puis confirmez le prix affiché.');
+      }
+      throw e;
+    }
+    if (current()) { setQuote(null); setSafe(false); void read.refetch(); }
   });
   const search = () => run(async () => {
     const response = await read.refetch().unwrap();

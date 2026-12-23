@@ -1,3 +1,4 @@
+import { useGuestRideAvailability } from '@/hooks/useGuestRideAvailability';
 import { guestDetails, type GuestDraft } from '@/features/trip-request/guestPassenger';
 import { type AddressSectionStep } from '@/components/AddressSectionSlider';
 import { missingRequestReference, requestReferenceMessage } from '@/features/trip-request/requestReference';
@@ -71,6 +72,7 @@ export function useRequestSubmission({
   const { isIdentityVerified, checkIdentity, refreshKycStatus } = useIdentityCheck();
   const [draft, setDraft] = useState<GuestDraft | null>(null);
   const [guestTouched, setGuestTouched] = useState(false);
+  const available = useGuestRideAvailability(!destinationRecoveryId);
   const guest = guestDetails(destinationRecoveryId ? null : draft);
   const createRequestInFlightRef = useRef(false);
   const pendingAttempt = useRef<RequestAttempt | null>(null);
@@ -148,6 +150,10 @@ export function useRequestSubmission({
     setSubmissionRecoveryMessage(null);
     setRequestSentWithoutDetail(false);
 
+    if (draft && !destinationRecoveryId && !available) {
+      showDialog({ title: 'Invitation indisponible', message: 'Réessayez plus tard ou choisissez de voyager vous-même.', variant: 'warning' });
+      return;
+    }
     if (guest.error) {
       setGuestTouched(true);
       showDialog({ title: 'Passager invité', message: guest.error, variant: 'warning' });
@@ -352,8 +358,9 @@ export function useRequestSubmission({
     router.replace(createdRequestId ? '/(tabs)' : '/my-requests');
   };
   return {
-    traveller: { draft, error: guestTouched ? guest.error : undefined, change: (next: GuestDraft | null) => {
+    traveller: { draft, available, error: guestTouched ? guest.error : undefined, change: (next: GuestDraft | null) => {
       if (!current() || createRequestInFlightRef.current || pendingAttempt.current || confirmed.current) return;
+      if (next && !available) return;
       if (!next) setGuestTouched(false);
       setDraft(next);
     } },

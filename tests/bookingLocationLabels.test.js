@@ -62,6 +62,7 @@ function fixture(t) {
   let active = true, state = { isFetching: true };
   const load = loader({ react: { ...React, ...hooks.react },
     '@/hooks/useAppIsActive': { useScreenIsActive: () => active },
+    '@/hooks/useGuestRideAvailability': { useGuestRideAvailability: eligible => eligible },
     '@/store/api/googleMapsApi': { useGetRouteLocationAddressQuery: (args, options) => {
       reads.push({ args, options }); return args === skipToken ? {} : state;
     } },

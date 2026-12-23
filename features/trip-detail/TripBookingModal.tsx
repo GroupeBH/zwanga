@@ -13,10 +13,11 @@ import type { EdgeInsets } from 'react-native-safe-area-context';
 import type { BookingLocationLabels } from './bookingLocationLabels';
 import type { TripBookingReferences } from '@/hooks/trip-detail/useTripBookingReferences';
 
-import { PassengerChoice } from '@/components/trip-request/RequestPassengerChoice';
+import { GuestUnavailable, PassengerChoice } from '@/components/trip-request/RequestPassengerChoice';
 import type { GuestDraft } from '@/features/trip-request/guestPassenger';
 
 interface TripBookingModalProps {
+  canInvite: boolean;
   guest: GuestDraft | null;
   changeGuest: (next: GuestDraft | null) => void;
   bookingReferences?: TripBookingReferences;
@@ -57,7 +58,7 @@ interface TripBookingModalProps {
 }
 
 export function TripBookingModal({
-  guest, changeGuest,
+  guest, changeGuest, canInvite,
   bookingReferences,
   bookingLocationLabels,
   bookingModalVisible,
@@ -96,6 +97,8 @@ export function TripBookingModal({
   const { fontScale } = useWindowDimensions();
   const confirmingRef = useRef(false);
   const busy = confirming || isBooking || isValidatingDestination;
+  const allowGuest = canInvite && !!trip && !trip.requiresPassengerKyc && !trip.tripRequestId;
+  const guestBlocked = !!guest && !allowGuest;
   const confirmationLabel = bookingProposedPrice.trim() ? 'Envoyer mon prix'
     : guest ? 'Réserver pour l’invité' : 'Confirmer la réservation';
   const amount = estimatedTotal === 0 ? 'Gratuit' : `${estimatedTotal.toLocaleString('fr-FR')} FC`;
@@ -111,7 +114,7 @@ export function TripBookingModal({
   </View>;
   const close = () => { if (!busy && !confirmingRef.current) closeBookingModal(); };
   const confirm = async () => {
-    if (busy || confirmingRef.current) return;
+    if (busy || guestBlocked || confirmingRef.current) return;
     confirmingRef.current = true; setConfirming(true);
     try { await handleConfirmBooking(); }
     finally { confirmingRef.current = false; setConfirming(false); }
@@ -136,7 +139,8 @@ export function TripBookingModal({
             header={<>
               {trip?.requiresPassengerKyc && !guest
                 ? <Text style={s.hint}>Compte vérifié requis. Les invités ne sont pas admis sur ce trajet.</Text>
-                : <PassengerChoice draft={guest} change={changeGuest} locked={busy} free={estimatedTotal === 0} />}
+                : guestBlocked ? <GuestUnavailable locked={busy} onPersonal={() => changeGuest(null)} />
+                : allowGuest && <PassengerChoice draft={guest} change={changeGuest} locked={busy} free={estimatedTotal === 0} />}
               {compact && payment}
             </>}
             footer={compact && estimatedTotal > 0 ? <Text style={s.hint}>Aucun paiement maintenant</Text> : undefined}
@@ -177,8 +181,8 @@ export function TripBookingModal({
           <View>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel={confirmationLabel}
               accessibilityValue={{ text: amount }}
-              style={[s.button, busy && { opacity: 0.6 }]}
-              onPress={() => { void confirm(); }} disabled={busy} accessibilityState={{ disabled: busy, busy }}>
+              style={[s.button, (busy || guestBlocked) && { opacity: 0.6 }]}
+              onPress={() => { void confirm(); }} disabled={busy || guestBlocked} accessibilityState={{ disabled: busy || guestBlocked, busy }}>
               {busy ? <ActivityIndicator color={Colors.white} />
                 : <Text style={s.buttonText}>
                     {compact ? `${bookingProposedPrice.trim() ? 'Proposer' : guest ? 'Pour l’invité' : 'Réserver'} · ${amount}` : confirmationLabel}

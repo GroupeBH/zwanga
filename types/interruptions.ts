@@ -47,6 +47,7 @@ export interface InterruptionFareQuote {
 
 /** An estimate, not a payment instruction or a locked driver-interruption quote. */
 export type PassengerInterruptionFarePreview = Omit<InterruptionFareQuote, 'id' | 'requestId'> & {
+  quoteExpiresAt?: string;
   isEstimate: true;
 };
 

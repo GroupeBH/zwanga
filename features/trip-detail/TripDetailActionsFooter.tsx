@@ -24,7 +24,7 @@ interface TripDetailActionsFooterProps {
   payment: { handlePayActiveBooking: () => Promise<void>; };
   bookingState: ReturnType<typeof useTripDetailBookingState>;
   bookingSubmission: { confirmCancelBooking: () => void; handleConfirmBooking: () => Promise<void>; };
-  bookingLocation: Pick<ReturnType<typeof useTripBookingLocationForm>, 'openBookingModal'>;
+  bookingLocation: Pick<ReturnType<typeof useTripBookingLocationForm>, 'openBookingModal' | 'canInvite'>;
   /** Hauteur réelle du footer, pour réserver la place sous le contenu défilant. */
   onHeightChange?: (height: number) => void;
 }
@@ -46,7 +46,7 @@ export function TripDetailActionsFooter({
   const activeBooking = activity.activeBooking;
   const trip = data.trip;
   if (!trip) return null;
-  const showGuestBooking = !trip.tripRequestId && !trip.requiresPassengerKyc;
+  const showGuestBooking = bookingLocation.canInvite && !trip.tripRequestId && !trip.requiresPassengerKyc;
   const stacked = width < 350 || fontScale > 1.15;
   const choiceStyle = [styles.actionButton, styles.bookingChoice, !stacked && styles.sideBySideChoice];
   const fare = trip.price === 0 ? 'Gratuit' : Number.isFinite(trip.price)

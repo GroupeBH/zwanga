@@ -80,9 +80,10 @@ export const supportApi = baseApi.injectEndpoints({
           : ['SupportTicket'],
     }),
 
-    getSupportTicketById: builder.query<SupportTicketDetails, string>({
-      query: (id) => `/support/tickets/${id}`,
-      providesTags: (_result, _error, id) => [{ type: 'SupportTicket', id }],
+    getSupportTicketById: builder.query<SupportTicketDetails, string | { id: string; before: string }>({
+      query: input => typeof input === 'string' ? '/support/tickets/' + input
+        : { url: '/support/tickets/' + input.id, params: { before: input.before } },
+      providesTags: (_result, _error, input) => [{ type: 'SupportTicket', id: typeof input === 'string' ? input : input.id }],
     }),
 
     createSupportTicket: builder.mutation<SupportTicketDetails, CreateSupportTicketPayload>({

@@ -52,6 +52,7 @@ async function fixture(t, geocoderAvailable = true) {
     tagTypes: ['Trip', 'MyTrips', 'RecurringTrip', 'TripRequest', 'MyTripRequests', 'Wallet'], endpoints: () => ({}) });
   const dispatch = (name, arg) => storeModule.store.dispatch(api.endpoints[name].initiate(arg));
   const load = loader({ react: hooks.react, './baseApi': { baseApi: api }, '@/store': storeModule,
+    '@/hooks/useGuestRideAvailability': { useGuestRideAvailability: eligible => eligible },
     '@react-native-community/datetimepicker': {}, 'react-native-maps': { PROVIDER_GOOGLE: 'google' },
     './tripApi': { mapServerTripToClient: value => value },
     '@/features/wallet/topUpIntent': {},

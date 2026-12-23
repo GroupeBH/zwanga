@@ -221,3 +221,10 @@ test('auth screen binds native Google loading and guards navigation before the n
   header.props.onModeChange('signup'); header.props.onBack(); phone.props.onSubmit();
   assert.deepEqual(calls, ['mode', 'back', 'phone']);
 });
+
+test('email-only link conflicts point to PIN recovery without starting social registration', () => {
+  const { getAuthErrorMessage, isSocialSignupRequiredError } = loader()('features/auth/authModel.ts');
+  const error = { status: 409, data: { code: 'OAUTH_ACCOUNT_LINK_REQUIRED' } };
+  assert.match(getAuthErrorMessage(error, 'échec'), /PIN oublié/);
+  for (const provider of ['google', 'apple']) assert.equal(isSocialSignupRequiredError(error, provider), false);
+});

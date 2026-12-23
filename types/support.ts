@@ -107,6 +107,7 @@ export interface SupportTicketSummary {
 }
 
 export interface SupportTicketDetails extends SupportTicketSummary {
+  nextCursor?: string | null;
   messages: SupportTicketMessage[];
 }
 

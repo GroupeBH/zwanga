@@ -22,8 +22,10 @@ test('guest selector clears consent when the contact changes and discards data o
   const { RequestPassengerChoice } = loader({ 'react-native': { StyleSheet: { create: x => x },
     View: 'View', Text: 'Text', TextInput: 'Input', TouchableOpacity: 'Button' },
     '@expo/vector-icons': { Ionicons: 'Icon' } })('components/trip-request/RequestPassengerChoice.tsx');
-  const form = { traveller: { draft: null, change: v => { form.traveller.draft = v; } } };
+  const form = { traveller: { available: false, draft: null, change: v => { form.traveller.draft = v; } } };
   const nodes = el => Array.isArray(el) ? el.flatMap(nodes) : React.isValidElement(el) ? [el, ...nodes(el.props.children)] : [];
+  assert.equal(RequestPassengerChoice({ form }), null);
+  form.traveller.available = true;
   const renderChoice = () => { const element = RequestPassengerChoice({ form }); return element.type(element.props); };
   const buttons = () => nodes(renderChoice()).filter(n => n.type === 'Button');
   assert.equal(buttons().length, 2);
@@ -66,4 +68,24 @@ test('no guest contact is saved in offline ride snapshots', async () => {
   await saveRideSnapshot('owner', 'trip-bookings:test', [{ isGuestRide: true, guestPassenger: guest }]);
   assert.ok(!disk.includes(guest.phone) && !disk.includes(guest.name));
   assert.ok(disk.includes('isGuestRide'));
+});
+
+test('invitations require a current affirmative response from the authenticated backend', () => {
+  let response = {}, active = true;
+  const { useGuestRideAvailability } = loader({
+    '@/hooks/useAppIsActive': { useScreenIsActive: () => active },
+    '@/store/api/baseApi': { baseApi: { injectEndpoints: ({ endpoints }) => {
+      const defs = endpoints({ query: x => x });
+      assert.equal(defs.getGuestRideCapabilities.query(), '/guest-rides/capabilities');
+      return { useGetGuestRideCapabilitiesQuery: () => response };
+    } } },
+  })('hooks/useGuestRideAvailability.ts');
+  for (response of [{}, { currentData: { canCreate: false } }, { currentData: { canCreate: 'true' } },
+    { isFetching: true, currentData: { canCreate: true } }, { isError: true, error: { status: 404 }, currentData: { canCreate: true } }])
+    assert.equal(useGuestRideAvailability(true), false);
+  response = { currentData: { canCreate: true } };
+  assert.equal(useGuestRideAvailability(true), true);
+  assert.equal(useGuestRideAvailability(false), false);
+  active = false;
+  assert.equal(useGuestRideAvailability(true), false);
 });

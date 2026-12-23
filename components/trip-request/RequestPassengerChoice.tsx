@@ -5,9 +5,19 @@ import { newGuestDraft, type GuestDraft } from '@/features/trip-request/guestPas
 
 export function RequestPassengerChoice({ form }: { form: RequestTripController }) {
   if (form.isDestinationRecovery || !form.traveller) return null;
-  const { draft, change, error } = form.traveller;
+  const { draft, change, error, available } = form.traveller;
   const locked = form.isCreating || form.isRequestSuccessVisible;
+  if (!available) return draft ? <GuestUnavailable locked={locked} onPersonal={() => change(null)} /> : null;
   return <PassengerChoice draft={draft} change={change} error={error} locked={locked} />;
+}
+
+export function GuestUnavailable({ locked, onPersonal }: { locked: boolean; onPersonal: () => void }) {
+  return <View style={s.card}>
+    <Text accessibilityLiveRegion="polite" style={s.note}>Invitation indisponible. Votre demande reste pour l’invité.</Text>
+    <TouchableOpacity accessibilityRole="button" disabled={locked} style={s.tab} onPress={onPersonal}>
+      <Text style={s.label}>Voyager moi-même</Text>
+    </TouchableOpacity>
+  </View>;
 }
 
 export function PassengerChoice({ draft, change, error, locked, free = false }: {

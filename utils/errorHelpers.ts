@@ -5,6 +5,12 @@ export { getErrorStatus } from './errors/errorParsing';
 
 function getKnownBusinessErrorMessage(error: any): string | null {
   const code = error?.data?.code ?? error?.data?.error?.code ?? error?.error?.code ?? error?.code;
+  if (code === 'OAUTH_ACCOUNT_LINK_REQUIRED') {
+    return 'Utilisez votre numéro et votre PIN habituel, ou choisissez « PIN oublié » pour récupérer votre compte.';
+  }
+  if (code === 'INTERRUPTION_DRIVER_LOCATION_UNAVAILABLE') {
+    return 'Position non vérifiée à la pause. Attendez la reprise ou contactez le support pour cet arrêt.';
+  }
   if (code === 'GUEST_RIDES_UNAVAILABLE') {
     return 'Les trajets pour un invité sont indisponibles pour le moment. Réessayez plus tard.';
   }

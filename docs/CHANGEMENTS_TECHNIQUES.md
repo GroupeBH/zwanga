@@ -1,5 +1,15 @@
 # Journal des changements techniques
 
+## 2026-12-23 — Compatibilité mobile pendant la livraison du backend
+
+**Arrêts et interruptions.** Une estimation peut provenir d’une version antérieure de l’API. `hooks/destination-change/useDestinationRecovery.ts` lit la date de validité facultative de `types/interruptions.ts` et garde la limite locale pour la position. Une confirmation refusée en conflit retire le prix et décoche la confirmation. Le passager doit redemander une estimation et accepter le montant. `components/trip/PassengerInterruptionChoice.tsx` bloque un devis de pause rejeté jusqu’au nouveau devis. Sans position vérifiée à la pause, l’attente et l’assistance restent proposées. Aucun renvoi automatique de décision.
+
+**Invitations.** `hooks/useGuestRideAvailability.ts` vérifie la capacité de création sur le serveur authentifié. En cas d’absence de réponse explicite, y compris une ancienne API, la réservation personnelle reste disponible. `hooks/trip-request/useRequestSubmission.ts`, `components/trip-request/RequestPassengerChoice.tsx`, `hooks/trip-detail/useTripBookingLocationForm.ts`, `app/trip/[id].tsx`, `features/trip-detail/TripDetailActionsFooter.tsx` et `TripBookingModal.tsx` respectent ce contrôle et les exclusions KYC. Un dossier invité en cours exige un choix explicite avant de revenir au trajet personnel. Le suivi existant reste indépendant.
+
+**Compte et support.** `app/edit-profile.tsx` affiche le numéro en lecture seule et oriente vers le support. Les autres modifications n’envoient plus le numéro. `utils/errorHelpers.ts` indique comment récupérer son compte après un conflit de liaison sociale. `features/support/SupportTicketModal.tsx` et `hooks/support/useSupportTicketActions.ts` bornent le sujet à 120 caractères et le message à 4 000. `store/api/supportApi.ts` et `types/support.ts` acceptent un curseur pour le détail de ticket en conservant la lecture par identifiant seul. L’écran de support actuel ne consomme pas cette lecture de détail.
+
+**Contrôles locaux.** 253 tests ciblés réussis dans 20 fichiers, dont `tests/backendUpgrade.test.js`, `destinationRecovery.test.js`, `guestRide.test.js`, `compactRequestBooking.test.js`, `auditScreenReliability.test.js`, `supportTicketAccessibility.test.js` et les parcours HTTP locaux de `recentChangesHttpJourney.test.js`. Les 26 tests rejoués après la dernière adaptation des devis de pause sont inclus. TypeScript et contrôle de taille des sources réussis. Les doubles de test et le serveur HTTP local ne valident ni les appareils Android/iOS, ni la version publiée, ni les remises réelles d’invitation. Vérifier ces parcours sur les deux plateformes avant diffusion.
+
 ## 2026-12-23 — Suivi du trajet invité et décisions pendant un arrêt du conducteur
 
 **Périmètre et constat.** Le lien reçu après embarquement annonçait la gestion des arrêts. La page montrait peu d’informations et donnait à l’invité des commandes de descente et de retrait de demande. Dans l’application, le suivi à distance ne permettait pas au demandeur de répondre à une pause ordinaire.

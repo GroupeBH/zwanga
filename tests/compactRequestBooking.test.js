@@ -21,9 +21,12 @@ test('published trip details expose personal and guest entry only while booking 
   const targets = [];
   const trip = { id: 'published', status: 'upcoming', departureTime: new Date(Date.now() + 3600000).toISOString(), price: 3500 };
   const props = { data: { trip, insets: { bottom: 0 } }, access: { availableSeats: 2 }, activity: {},
-    bookingLocation: { openBookingModal: (target = 'self') => targets.push(target) }, editor: {} };
+    bookingLocation: { canInvite: false, openBookingModal: (target = 'self') => targets.push(target) }, editor: {} };
   const buttons = () => nodes(h.render(() => TripDetailActionsFooter(props))).filter(el => el.type === 'Button');
   const guest = () => buttons().find(el => /Pour un invité/.test(words(el)));
+  assert.equal(guest(), undefined);
+  assert.match(words(buttons()), /Réserver/);
+  props.bookingLocation.canInvite = true;
   assert.match(words(guest()), /Sans compte Zwanga/);
   guest().props.onPress();
   buttons().find(el => /Réserver/.test(words(el))).props.onPress();
@@ -49,7 +52,7 @@ test('guest booking shows contact and consent, keeps a clear total on short scre
   const load = loader({ ...baseMocks, react: { ...React, ...h.react }, './TripBookingSteps': { TripBookingSteps: 'Form' },
     '@/features/navigation/RideModal': { RideModal: 'Modal' } });
   const { TripBookingModal } = load('features/trip-detail/TripBookingModal.tsx');
-  const props = { trip: { id: 'published' }, bookingModalVisible: true, viewportHeight: 568,
+  const props = { trip: { id: 'published' }, canInvite: true, bookingModalVisible: true, viewportHeight: 568,
     insets: { bottom: 0 }, estimatedTotal: 0, bookingSeats: '1', guest: null, changeGuest: value => { props.guest = value; } };
   const render = () => h.render(() => TripBookingModal(props));
   const choice = () => {
@@ -62,6 +65,10 @@ test('guest booking shows contact and consent, keeps a clear total on short scre
   assert.equal(nodes(choice()).find(el => el.props.accessibilityRole === 'checkbox').props.accessibilityState.checked, false);
   assert.doesNotMatch(words(choice()), /paiement/);
   assert.match(words(render()), /Pour l’invité · Gratuit/);
+  props.canInvite = false;
+  assert.ok(nodes(render()).find(n => n.props.accessibilityState?.disabled && n.props.accessibilityRole === 'button'));
+  assert.ok(props.guest);
+  props.canInvite = true;
   props.estimatedTotal = 3000;
   props.viewportHeight = 844;
   assert.match(words(choice()), /paiement/);
