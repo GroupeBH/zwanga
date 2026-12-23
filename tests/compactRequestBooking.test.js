@@ -13,6 +13,68 @@ const baseMocks = { 'react-native': native, '@expo/vector-icons': { Ionicons: 'I
   '@/components/forms/FormLayout': { FormModal: 'Modal' }, '@/hooks/useAppIsActive': { useScreenIsActive: () => true },
   '@/components/PassengerSeatNotice': { PassengerSeatNotice: 'SeatNotice' } };
 
+test('published trip details expose personal and guest entry only while booking is available', t => {
+  const h = hookHarness(); t.after(() => h.unmount());
+  const { TripDetailActionsFooter } = loader({ ...baseMocks, react: { ...React, ...h.react },
+    '@/features/request-detail/ChangeRequestDriverButton': { PickupDriverChange: 'PickupDriverChange' },
+  })('features/trip-detail/TripDetailActionsFooter.tsx');
+  const targets = [];
+  const trip = { id: 'published', status: 'upcoming', departureTime: new Date(Date.now() + 3600000).toISOString(), price: 3500 };
+  const props = { data: { trip, insets: { bottom: 0 } }, access: { availableSeats: 2 }, activity: {},
+    bookingLocation: { openBookingModal: (target = 'self') => targets.push(target) }, editor: {} };
+  const buttons = () => nodes(h.render(() => TripDetailActionsFooter(props))).filter(el => el.type === 'Button');
+  const guest = () => buttons().find(el => /Pour un invité/.test(words(el)));
+  assert.match(words(guest()), /Sans compte Zwanga/);
+  guest().props.onPress();
+  buttons().find(el => /Réserver/.test(words(el))).props.onPress();
+  assert.deepEqual(targets, ['guest', 'self']);
+  trip.price = 0;
+  assert.ok(guest());
+  trip.requiresPassengerKyc = true;
+  assert.equal(guest(), undefined);
+  assert.match(words(buttons()), /Compte vérifié requis/);
+  trip.requiresPassengerKyc = false;
+  props.access.availableSeats = 0;
+  assert.equal(guest(), undefined);
+  props.access.availableSeats = 2;
+  props.data.isTripDriver = true;
+  assert.equal(guest(), undefined);
+  props.data.isTripDriver = false;
+  trip.status = 'cancelled';
+  assert.equal(guest(), undefined);
+});
+
+test('guest booking shows contact and consent, keeps a clear total on short screens and confirms remote tracking', t => {
+  const h = hookHarness(); t.after(() => h.unmount());
+  const load = loader({ ...baseMocks, react: { ...React, ...h.react }, './TripBookingSteps': { TripBookingSteps: 'Form' },
+    '@/features/navigation/RideModal': { RideModal: 'Modal' } });
+  const { TripBookingModal } = load('features/trip-detail/TripBookingModal.tsx');
+  const props = { trip: { id: 'published' }, bookingModalVisible: true, viewportHeight: 568,
+    insets: { bottom: 0 }, estimatedTotal: 0, bookingSeats: '1', guest: null, changeGuest: value => { props.guest = value; } };
+  const render = () => h.render(() => TripBookingModal(props));
+  const choice = () => {
+    const header = nodes(render()).find(el => el.type === 'Form').props.header;
+    const selector = nodes(header).find(el => el.type.name === 'PassengerChoice');
+    return selector.type(selector.props);
+  };
+  nodes(choice()).find(el => el.props.accessibilityLabel === 'Un invité sans compte Zwanga').props.onPress();
+  assert.equal(nodes(choice()).filter(el => el.type === 'Input').length, 2);
+  assert.equal(nodes(choice()).find(el => el.props.accessibilityRole === 'checkbox').props.accessibilityState.checked, false);
+  assert.doesNotMatch(words(choice()), /paiement/);
+  assert.match(words(render()), /Pour l’invité · Gratuit/);
+  props.estimatedTotal = 3000;
+  props.viewportHeight = 844;
+  assert.match(words(choice()), /paiement/);
+  assert.match(words(render()), /Réserver pour l’invité/);
+  nodes(choice()).find(el => el.props.accessibilityLabel === 'Moi').props.onPress();
+  assert.equal(props.guest, null);
+  assert.match(words(render()), /Confirmer la réservation/);
+  const { TripBookingSuccessModal } = load('features/trip-detail/TripBookingSuccessModal.tsx');
+  const success = forGuest => words(TripBookingSuccessModal({ insets: props.insets, bookingSuccess: { visible: true, seats: 1, forGuest } }));
+  assert.match(success(true), /suivre le trajet à distance/);
+  assert.doesNotMatch(success(false), /invité|à distance/);
+});
+
 test('reservation can be confirmed from the first panel; duplicate taps and closing during verification are blocked', async t => {
   const h = hookHarness(); t.after(() => h.unmount());
   let done, submissions = 0, closed = 0;

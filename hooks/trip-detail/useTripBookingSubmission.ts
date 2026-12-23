@@ -52,7 +52,7 @@ interface Params {
   setPassengerOriginManualAddress: React.Dispatch<React.SetStateAction<string>>;
   setPassengerDestinationManualAddress: React.Dispatch<React.SetStateAction<string>>;
   setShouldAutofillPassengerOrigin: React.Dispatch<React.SetStateAction<boolean>>;
-  openBookingSuccessModal: (seats: number) => void;
+  openBookingSuccessModal: (seats: number, forGuest: boolean) => void;
   refreshBookingLists: () => void;
   refetchKycStatus: ReturnType<typeof useGetKycStatusQuery>['refetch'];
   openPassengerIdentityVerification: (source?: "extra_seats" | "book" | "request") => void;
@@ -331,7 +331,7 @@ export function useTripBookingSubmission({
       setShouldAutofillPassengerOrigin(false);
       setBookingStep(1);
       clearGuest?.();
-      openBookingSuccessModal(seatsValue);
+      openBookingSuccessModal(seatsValue, booking.isGuestRide === true);
       refreshBookingLists();
       if (!contact && !booking.isGuestRide) offerTripLocationPermission('booking', booking.id, permissionSession);
     } catch (error: any) {

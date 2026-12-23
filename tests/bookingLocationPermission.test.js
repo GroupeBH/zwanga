@@ -7,7 +7,9 @@ test('guest booking requires consent, rejects restricted rides and submits the c
   const f = fixture(t), calls = [];
   const guest = { name: 'Invité Test', phone: '081 000 0000', consent: false };
   f.props.guest = guest;
-  f.props.createBooking = body => { calls.push(body); return { unwrap: async () => ({ id: 'booked' }) }; };
+  let success;
+  f.props.openBookingSuccessModal = (seats, forGuest) => { success = { seats, forGuest }; };
+  f.props.createBooking = body => { calls.push(body); return { unwrap: async () => ({ id: 'booked', isGuestRide: true }) }; };
   await f.submit();
   guest.consent = true;
   f.props.trip.requiresPassengerKyc = true;
@@ -18,6 +20,7 @@ test('guest booking requires consent, rejects restricted rides and submits the c
   assert.equal(calls.length, 1);
   assert.deepEqual(calls[0].guestPassenger, { ...guest, phone: '+243810000000' });
   assert.equal(calls[0].paymentMode, 'cash');
+  assert.deepEqual(success, { seats: 1, forGuest: true });
   assert.equal(f.queue.getTripLocationPermissionOffer(), null);
 });
 

@@ -1,14 +1,20 @@
 import { isInvitationId } from './driverInvitation';
 
-export type MapDriverAlertGeneration = { offerId: string; expiresAt: string };
+export type MapDriverAlertGeneration = {
+  offerId: string;
+  expiresAt: string;
+  field: 'mapDriverPriority' | 'requestReissued';
+};
 
-/** Only an explicit, server-issued map choice may renew a request's alert. */
+/** Only explicit server invitations may replace the alert for this request. */
 export function mapDriverAlertGeneration(data: Record<string, unknown> | undefined): MapDriverAlertGeneration | undefined {
   if (data?.type !== 'trip_request_nearby' ||
-      (data.mapDriverPriority !== true && data.mapDriverPriority !== 'true') ||
       !isInvitationId(data.offerId) || typeof data.alertExpiresAt !== 'string' ||
       !Number.isFinite(Date.parse(data.alertExpiresAt))) return;
-  return { offerId: data.offerId, expiresAt: data.alertExpiresAt };
+  const field = data.requestReissued === true || data.requestReissued === 'true'
+    ? 'requestReissued' : 'mapDriverPriority';
+  if (data[field] !== true && data[field] !== 'true') return;
+  return { offerId: data.offerId, expiresAt: data.alertExpiresAt, field };
 }
 
 export function nearbyRideAlertKey(id: string, priority?: MapDriverAlertGeneration) {

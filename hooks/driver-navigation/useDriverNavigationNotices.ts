@@ -80,10 +80,10 @@ export function useDriverNavigationNotices({
     pickupNoticeRef, setPickupNotice, setPickupNoticeCountdown, visibleBookings });
 
   const getPassengerNameForBooking = useCallback(
-    (bookingId: string, waypoint?: Waypoint | null) =>
-      waypoint?.passenger.name ||
-      visibleBookings?.find((booking) => booking.id === bookingId)?.passengerName ||
-      'Le passager',
+    (bookingId: string, waypoint?: Waypoint | null) => {
+      const booking = visibleBookings?.find(item => item.id === bookingId);
+      return waypoint?.passenger.name || booking?.guestPassenger?.name || booking?.passengerName || 'Le passager';
+    },
     [visibleBookings],
   );
 
@@ -116,7 +116,7 @@ export function useDriverNavigationNotices({
         variant: 'success',
         icon: 'checkmark-circle',
         title: 'Passager embarqu\u00e9',
-        message: `${passengerName} a \u00e9t\u00e9 embarqu\u00e9. Vous pouvez continuer vers sa destination.`,
+        message: `${passengerName} est à bord. Suivez la prochaine étape.`,
       });
 
       void Speech.stop().finally(() => {

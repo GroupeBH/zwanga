@@ -270,6 +270,7 @@ test('the driver space leads to the zones: location settings and the nearby orde
     '@/hooks/useAppIsActive': { useScreenIsActive: () => true },
     '@/store/hooks': { useAppSelector: select => select({ zwangaApi: { config: { online: true } } }) },
     '@/store/api/driverDispatchApi': { useDriverDispatchStatusQuery: () => ({ data: { enabled: true, automatic: true, available: true }, isError: false, isFetching: false, refetch() {} }) },
+    '@/components/home/DriverAvailabilitySwitch': { DriverAvailabilitySwitch: 'DriverSwitch' },
     '@/components/profile/NearbyDriverLocationPermission': { NearbyDriverLocationPermission: 'Location' },
     '@/components/profile/DriverFullScreenPreference': { DriverFullScreenPreference: 'Fullscreen' },
     '@/services/driverAlertChannel': { openDriverAlertSettings: async () => {} },

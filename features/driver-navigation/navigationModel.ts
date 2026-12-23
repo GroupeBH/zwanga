@@ -20,6 +20,10 @@ export interface RouteStep {
 }
 
 export interface Waypoint {
+  driverStep?: { number: number; total: number; ranked: boolean };
+  stopStatus?: 'missed' | 'together';
+  /** Driver declaration awaiting a booking refresh, never a server completion. */
+  driverRecorded?: boolean;
   id: string;
   type: 'pickup' | 'dropoff';
   location: { lat: number; lng: number };

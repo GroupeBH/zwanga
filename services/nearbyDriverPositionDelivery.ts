@@ -2,7 +2,7 @@ import type { LocationObject } from 'expo-location';
 import { getTokens } from './tokenStorage';
 import { getTokenSessionVersion } from './tokenSession';
 import { decodeJWT } from '@/utils/jwt';
-import { NEARBY_DRIVER_INTERVAL_MS, shouldSendNearbyDriverPosition } from './nearbyDriverLocationPolicy';
+import { isMovingNearbyDriver, NEARBY_DRIVER_INTERVAL_MS, STATIONARY_DRIVER_INTERVAL_MS, shouldSendNearbyDriverPosition } from './nearbyDriverLocationPolicy';
 import { recordNearbyDriverHealth } from './nearbyDriverLocationHealth';
 import { getRtkErrorStatus } from './background/driverTrackingErrors';
 import { getActiveDriverBackgroundTripSession } from './driverBackgroundLocationSession';
@@ -16,12 +16,26 @@ let retryAt = -Infinity;
 let failures = 0;
 let busy = false;
 
+/** Activation already uploaded a fix. Share its timestamp with both location producers. */
+export function acknowledgeDiscoveryPosition(userId: string, position: LocationObject) {
+  const version = getTokenSessionVersion();
+  const key = `${version}:${userId}`;
+  if (scope === key && previous && previous.timestamp > position.timestamp) return;
+  const speed = position.coords.speed;
+  const stationary = scope === key && !!previous && previous.timestamp < position.timestamp &&
+    position.timestamp - previous.timestamp <= 2 * STATIONARY_DRIVER_INTERVAL_MS &&
+    typeof speed === 'number' && speed >= 0 && speed < 1.5 &&
+    (position.coords.accuracy ?? Infinity) <= 50 && !isMovingNearbyDriver(previous, position);
+  scope = key; previous = position; sentAt = Date.now(); failures = 0; retryAt = -Infinity;
+  recordNearbyDriverHealth(userId, { lastSentAt: sentAt, lastSentFixAt: position.timestamp, stationary }, version);
+}
+
 /** Foreground watchdog: a registration alone does not prove successful delivery. */
 export function needsNearbyDriverPosition(userId: string, now = Date.now()) {
   if (busy) return false;
   if (scope !== `${getTokenSessionVersion()}:${userId}`) return true;
-  return now >= retryAt && (!previous ||
-    Math.max(now - sentAt, now - previous.timestamp) >= NEARBY_DRIVER_INTERVAL_MS);
+  const interval = (previous?.coords.speed ?? 0) >= 1.5 ? NEARBY_DRIVER_INTERVAL_MS : STATIONARY_DRIVER_INTERVAL_MS;
+  return now >= retryAt && (!previous || Math.max(now - sentAt, now - previous.timestamp) >= interval);
 }
 
 /** Shared by foreground and native callbacks. No disk queue or location history. */
@@ -60,9 +74,8 @@ export async function sendNearbyDriverPosition(userId: string, position: Locatio
     try {
       const data = await request.unwrap();
       if (!current()) return 'skipped';
-      if (!data.enabled || !data.automatic) return 'stop';
-      previous = position; sentAt = Date.now(); failures = 0; retryAt = -Infinity;
-      recordNearbyDriverHealth(userId, { lastSentAt: sentAt, lastSentFixAt: position.timestamp }, version);
+      if (!data.enabled || !data.automatic || data.driverOnline === false) return 'stop';
+      acknowledgeDiscoveryPosition(userId, position);
       return 'sent';
     } finally { request.reset(); }
   } catch (error) {

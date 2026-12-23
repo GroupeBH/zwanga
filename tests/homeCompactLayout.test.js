@@ -3,7 +3,9 @@ const assert = require('node:assert/strict');
 const React = require('react');
 const { loader } = require('./helpers/loadTypeScript.cjs');
 const { hookHarness } = require('./helpers/hookHarness.cjs');
+let homeFontScale = 1;
 const native = { View: 'View', Text: 'Text', TouchableOpacity: 'Button', ScrollView: 'Scroll',
+  useWindowDimensions: () => ({ width: 390, height: 844, fontScale: homeFontScale, scale: 3 }),
   StyleSheet: { create: value => value }, Platform: { OS: 'ios', select: value => value.ios } };
 const parts = ['HomeDriverStatus', 'HomeDriverEarnings', 'HomeDestinationShortcuts', 'HomeSheetLoadingState', 'SwipeableHomePriority'];
 const load = loader({ 'react-native': native, '@expo/vector-icons': { Ionicons: 'Icon' },
@@ -23,6 +25,7 @@ function text(node) {
   return React.isValidElement(node) ? text(node.props.children) : '';
 }
 const flatten = style => Object.assign({}, ...(Array.isArray(style) ? style : [style]));
+const orderLabel = 'Où allez-vous ? Commander un trajet';
 const base = { firstName: 'Alex', effectiveTripsSheetOpen: true, sheetHeight: 470, sheetBottomOffset: 96,
   sheetTitle: 'Trajets', availableDriverRequests: [], latestTrips: [], bookedTripIds: new Set(), hiddenHomePriorities: {},
   recentDestinations: [], router: { push() {} }, onSelectMode() {}, onDriverSetup() {} };
@@ -127,7 +130,7 @@ test('profile button renders only one uppercase initial even when photo props ex
 test('passenger destination opens the request form; the driver tab changes only the Home view', () => {
   const calls = [], modes = [];
   const tree = HomeTripsSheet.type({ ...base, router: { push: route => calls.push(route) }, onSelectMode: mode => modes.push(mode) });
-  for (const label of ['Où allez-vous ?', 'Accueil conducteur']) {
+  for (const label of [orderLabel, 'Accueil conducteur']) {
     const button = nodes(tree).find(node => node.type === 'Button' && node.props.accessibilityLabel === label);
     assert.ok(button); assert.equal(button.props.accessibilityRole, label === 'Accueil conducteur' ? 'tab' : 'button');
     assert.ok(flatten(button.props.style).minHeight >= 44);
@@ -141,8 +144,8 @@ test('passenger destination opens the request form; the driver tab changes only 
   assert.deepEqual(calls, [{ pathname: '/request-create', params: { entry: 'home' } }]);
   assert.deepEqual(modes, ['driver']);
   assert.match(text(tree), /ConducteurPassager/);
-  assert.equal(nodes(tree).find(node => node.props.accessibilityLabel === 'Où allez-vous ?').props.accessibilityHint,
-    'Ouvrir le formulaire de commande de trajet.');
+  assert.equal(nodes(tree).find(node => node.props.accessibilityLabel === orderLabel).props.accessibilityHint,
+    'Ouvre le choix de la destination.');
   assert.doesNotMatch(text(tree), /Trajets publiés ou véhicule à commander/);
   assert.equal(nodes(tree).find(node => node.props.accessibilityLabel === 'Accueil conducteur').props.accessibilityState.selected, false);
   assert.equal(nodes(tree).some(node => node.type === 'Button' && text(node) === 'Commander'), false);
@@ -150,7 +153,7 @@ test('passenger destination opens the request form; the driver tab changes only 
   assert.equal(nodes(tree).some(node => node.type === 'HomeDestinationShortcuts'), false);
   assert.doesNotMatch(text(tree), /Maison|Travail|Récents/);
   const content = nodes(tree);
-  assert.ok(content.findIndex(node => node.props.accessibilityLabel === 'Où allez-vous ?')
+  assert.ok(content.findIndex(node => node.props.accessibilityLabel === orderLabel)
     < content.findIndex(node => node.props.testID === 'home-discovery-actions'));
   assert.ok(content.some(node => node.props.accessibilityLabel === 'Voir tous les trajets'));
   assert.doesNotMatch(text(tree), /Demander/);
@@ -181,7 +184,32 @@ test('driver dashboard keeps publishing, passenger travel, clients and revenue w
   assert.equal(elements.find(node => node.type === 'HomeDriverEarnings').props.active, true);
 });
 
-test('option A uses midnight blue and burnt orange with readable white labels; search remains input-like', () => {
+test('passenger view offers a single full-size order button for either account, including with larger text', t => {
+  t.after(() => { homeFontScale = 1; });
+  for (const driverAccount of [true, false]) {
+    for (const scale of [1, 1.8]) {
+      homeFontScale = scale;
+      const calls = [];
+      const tree = HomeTripsSheet.type({ ...base, driverAccount, isDriver: false,
+        router: { push: href => calls.push(href) } });
+      const buttons = nodes(tree).filter(node => node.props.accessibilityLabel === orderLabel);
+      assert.equal(buttons.length, 1);
+      const [action] = buttons;
+      const style = flatten(action.props.style);
+      assert.ok(style.minHeight >= 64);
+      assert.equal(style.height, undefined);
+      assert.deepEqual(nodes(action).filter(node => node.type === 'Text').map(text),
+        ['Où allez-vous ?', 'Commander un trajet']);
+      const icons = nodes(action).filter(node => node.type === 'Icon');
+      assert.deepEqual(icons.map(node => node.props.name), scale === 1 ? ['search', 'arrow-forward'] : ['search']);
+      assert.ok(icons.every(icon => icon.props.accessible === false));
+      action.props.onPress();
+      assert.deepEqual(calls, [{ pathname: '/request-create', params: { entry: 'home' } }]);
+    }
+  }
+});
+
+test('passenger and driver primary actions have readable white labels on burnt orange', () => {
   const { HOME_DASHBOARD_COLORS: c } = load('features/home/homeDashboardTheme.ts');
   assert.equal(c.blue, '#1E2A4A');
   assert.equal(c.orange, '#D1430F');
@@ -194,10 +222,12 @@ test('option A uses midnight blue and burnt orange with readable white labels; s
       .map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
     return values[0] * 0.2126 + values[1] * 0.7152 + values[2] * 0.0722;
   };
-  for (const [label, color, foreground] of [['Publier un trajet', c.orange, '#FFFFFF']]) {
+  for (const [label, color, foreground] of [['Publier un trajet', c.orange, '#FFFFFF'], [orderLabel, c.orange, '#FFFFFF']]) {
     const action = button(label);
     assert.equal(flatten(action.props.style).backgroundColor, color);
-    assert.equal(flatten(nodes(action).find(node => node.type === 'Text').props.style).color, foreground);
+    for (const line of nodes(action).filter(node => node.type === 'Text')) {
+      assert.equal(flatten(line.props.style).color, foreground);
+    }
     const levels = [luminance(foreground), luminance(color)].sort((a, b) => b - a);
     assert.ok((levels[0] + 0.05) / (levels[1] + 0.05) >= 4.5, `${label}: normal-size text contrast`);
   }
@@ -205,7 +235,6 @@ test('option A uses midnight blue and burnt orange with readable white labels; s
   for (const node of nodes(passengerAction)) {
     if (node.type === 'Text') assert.equal(flatten(node.props.style).color, c.muted);
   }
-  assert.equal(flatten(button('Où allez-vous ?').props.style).backgroundColor, '#FFFFFF');
 });
 
 test('only one suggestion mounts, with reserved trips retained if no new trip is available', () => {

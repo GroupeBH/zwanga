@@ -8,11 +8,16 @@ import {
   getBookingPickupLabel,
   getBookingDropoffLabel,
   getBookingDropoffCoordinate,
+  possibleSharedMovement,
 } from '../../features/driver-navigation/navigationBooking';
 import { isCoordinateAllowedForNavigationRoute } from '../../features/driver-navigation/navigationMap';
 import { Waypoint } from '../../features/driver-navigation/navigationModel';
 import { normalizeTripMapCoordinate } from '@/utils/tripCoordinates';
-import { useEffect } from 'react';
+import { driverStopPlan, nearestDriverStop } from '@/features/driver-navigation/driverStopPlan';
+import { useDriverStopRoute } from './useDriverStopRoute';
+import { rideRecoveryApi } from '@/store/api/rideRecoveryApi';
+import { useAppSelector } from '@/store/hooks';
+import { useEffect, useMemo } from 'react';
 
 interface Params {
   passengers: ReturnType<typeof useDriverNavigationBookings>;
@@ -28,8 +33,13 @@ export function useDriverBookingProgressSync({
   mapState,
 }: Params) {
   const activeWaypoint = mapState.activeWaypoint;
-  useEffect(() => {
-    if (!passengers.visibleBookings || !data.trip) return;
+  const entries = useAppSelector(state => state.rideRecovery.userId === data.driverId ? state.rideRecovery.entries : undefined);
+  // Read the same data as the confirmation control without adding a network subscription.
+  const { currentData: snapshots } = rideRecoveryApi.endpoints.getRideDeclarations.useQueryState(
+    { tripId: data.tripId }, { skip: !data.isTripOngoing || !data.driverId || !data.tripId },
+  );
+  const basePoints = useMemo(() => {
+    if (!passengers.visibleBookings || !data.trip || data.trip.id !== data.tripId) return [];
 
     // Vérifier que les coordonnées du trip sont valides
     const hasDeparture = Boolean(data.tripDepartureCoordinate);
@@ -39,10 +49,10 @@ export function useDriverBookingProgressSync({
       if (__DEV__) {
         console.log('Coordonnées du trajet invalides');
       }
-      return;
+      return [];
     }
 
-    const acceptedBookings = passengers.visibleBookings.filter(b => b.status === 'accepted');
+    const acceptedBookings = passengers.visibleBookings.filter(b => b.tripId === data.tripId && b.status === 'accepted');
     const waypointsList: Waypoint[] = [];
 
     acceptedBookings.forEach((booking) => {
@@ -158,32 +168,56 @@ export function useDriverBookingProgressSync({
       });
     }
 
-    refs.waypointsRef.current = waypointsList;
-    mapState.setWaypoints(waypointsList);
-
-    // Trouver le prochain waypoint non complété
-    const nextIncompleteIndex = waypointsList.findIndex((wp) => {
-      const isSkippedPickupBooking =
-        mapState.skippedPickupBookingIds.has(wp.booking.id) &&
-        !hasBookingPickupCompleted(wp.booking);
-      return !wp.completed && !isSkippedPickupBooking;
-    });
-    if (nextIncompleteIndex !== -1) {
-      refs.currentWaypointIndexRef.current = nextIncompleteIndex;
-      mapState.setCurrentWaypointIndex(nextIncompleteIndex);
-    } else {
-      refs.currentWaypointIndexRef.current = waypointsList.length;
-      mapState.setCurrentWaypointIndex(waypointsList.length);
-    }
+    return waypointsList;
   }, [
     data.isKinshasaNavigationTrip,
-    mapState.skippedPickupBookingIds,
     data.trip,
     data.tripArrivalCoordinate,
     data.tripDepartureCoordinate,
     data.tripId,
     passengers.visibleBookings,
   ]);
+
+  const plan = useMemo(() => data.isTripOngoing && data.driverId && passengers.visibleBookings
+    ? driverStopPlan({ tripId: data.tripId, driverId: data.driverId, bookings: passengers.visibleBookings,
+      waypoints: basePoints, skipped: mapState.skippedPickupBookingIds, snapshots, entries: entries ?? [] })
+    : null, [basePoints, data.driverId, data.isTripOngoing, data.tripId, entries, mapState.skippedPickupBookingIds,
+    passengers.visibleBookings, snapshots]);
+  const stopRoute = useDriverStopRoute(data, basePoints, Boolean(plan?.candidates.length), mapState.currentLocation);
+  const previous = mapState.waypoints[mapState.currentWaypointIndex];
+  const choice = plan && nearestDriverStop(plan, mapState.currentLocation, previous, stopRoute);
+  const ranked = choice?.ranked ?? false;
+  const next = choice?.index ?? basePoints.findIndex(point => !point.completed &&
+      (!mapState.skippedPickupBookingIds.has(point.booking.id) || hasBookingPickupCompleted(point.booking)));
+  const index = next === -1 ? basePoints.length : next;
+  // Keep the waypoint array stable between fixes when only the distance changed.
+  const missedKey = choice?.missed?.filter(i => {
+    const point = plan!.points[i];
+    return point.type !== 'pickup' || !mapState.currentLocation ||
+      !possibleSharedMovement(point.booking, mapState.livePassengerLocations?.[point.booking.id], mapState.currentLocation.coords);
+  }).join(',') ?? '';
+  const groupKey = choice?.together && choice.together.length > 1 ? choice.together.join(',') : '';
+  const points = useMemo(() => {
+    if (!plan?.points[index]) return plan?.points ?? basePoints;
+    const missed = new Set(missedKey ? missedKey.split(',').map(Number) : []);
+    const together = new Set(groupKey ? groupKey.split(',').map(Number) : []);
+    return plan.points.map((point, i): Waypoint => {
+      const stopStatus = missed.has(i) ? 'missed' : together.size > 1 && together.has(i) ? 'together' : undefined;
+      if (i === index) return { ...point, stopStatus, driverStep: { ...plan.step, ranked } };
+      return stopStatus ? { ...point, stopStatus } : point;
+    });
+  }, [basePoints, index, plan, ranked, missedKey, groupKey]);
+  const { setWaypoints, setCurrentWaypointIndex, setSkippedPickupBookingIds, pickupNoticeRef,
+    setPickupNotice, setPickupNoticeCountdown, pickupBypassConfirmationRef, setPickupBypassConfirmation,
+    setPickupBypassAction, setWaypointModalVisible, setActiveWaypoint } = mapState;
+  const { waypointsRef, currentWaypointIndexRef, skippedPickupBookingIdsRef, pickupClosestDistanceMetersRef,
+    presentedPickupBypassBookingIdsRef, waypointModalVisibleRef } = refs;
+  useEffect(() => {
+    waypointsRef.current = points;
+    currentWaypointIndexRef.current = index;
+    setWaypoints(points);
+    setCurrentWaypointIndex(index);
+  }, [points, index, setWaypoints, setCurrentWaypointIndex, waypointsRef, currentWaypointIndexRef]);
 
   useEffect(() => {
     if (!passengers.visibleBookings) {
@@ -201,7 +235,7 @@ export function useDriverBookingProgressSync({
         .map((booking) => booking.id),
     );
 
-    mapState.setSkippedPickupBookingIds((current) => {
+    setSkippedPickupBookingIds((current) => {
       const next = new Set(
         Array.from(current).filter((bookingId) =>
           activeSkippedIds.has(bookingId),
@@ -215,27 +249,28 @@ export function useDriverBookingProgressSync({
         return current;
       }
 
-      refs.skippedPickupBookingIdsRef.current = next;
+      skippedPickupBookingIdsRef.current = next;
       return next;
     });
 
     const bookingIds = new Set(passengers.visibleBookings.map((booking) => booking.id));
-    Array.from(refs.pickupClosestDistanceMetersRef.current.keys()).forEach(
+    Array.from(pickupClosestDistanceMetersRef.current.keys()).forEach(
       (bookingId) => {
         if (!bookingIds.has(bookingId)) {
-          refs.pickupClosestDistanceMetersRef.current.delete(bookingId);
+          pickupClosestDistanceMetersRef.current.delete(bookingId);
         }
       },
     );
-    Array.from(refs.presentedPickupBypassBookingIdsRef.current).forEach((bookingId) => {
+    Array.from(presentedPickupBypassBookingIdsRef.current).forEach((bookingId) => {
       if (!bookingIds.has(bookingId)) {
-        refs.presentedPickupBypassBookingIdsRef.current.delete(bookingId);
+        presentedPickupBypassBookingIdsRef.current.delete(bookingId);
       }
     });
-  }, [passengers.visibleBookings]);
+  }, [passengers.visibleBookings, pickupClosestDistanceMetersRef, presentedPickupBypassBookingIdsRef,
+    setSkippedPickupBookingIds, skippedPickupBookingIdsRef]);
 
   useEffect(() => {
-    const currentNotice = mapState.pickupNoticeRef.current;
+    const currentNotice = pickupNoticeRef.current;
     if (currentNotice) {
       const latestBooking = passengers.visibleBookings?.find(
         (booking) => booking.id === currentNotice.waypoint.booking.id,
@@ -246,13 +281,13 @@ export function useDriverBookingProgressSync({
         hasBookingPickupCompleted(latestBooking) ||
         hasBookingDropoffCompleted(latestBooking)
       ) {
-        mapState.pickupNoticeRef.current = null;
-        mapState.setPickupNotice(null);
-        mapState.setPickupNoticeCountdown(null);
+        pickupNoticeRef.current = null;
+        setPickupNotice(null);
+        setPickupNoticeCountdown(null);
       }
     }
 
-    const currentBypassConfirmation = mapState.pickupBypassConfirmationRef.current;
+    const currentBypassConfirmation = pickupBypassConfirmationRef.current;
     if (currentBypassConfirmation) {
       const latestBooking = passengers.visibleBookings?.find(
         (booking) => booking.id === currentBypassConfirmation.waypoint.booking.id,
@@ -264,9 +299,9 @@ export function useDriverBookingProgressSync({
         hasBookingPickupCompleted(latestBooking) ||
         hasBookingDropoffCompleted(latestBooking)
       ) {
-        mapState.pickupBypassConfirmationRef.current = null;
-        mapState.setPickupBypassConfirmation(null);
-        mapState.setPickupBypassAction(null);
+        pickupBypassConfirmationRef.current = null;
+        setPickupBypassConfirmation(null);
+        setPickupBypassAction(null);
       }
     }
 
@@ -280,14 +315,14 @@ export function useDriverBookingProgressSync({
           : hasBookingDropoffCompleted(latestBooking);
 
       if (!latestBooking || isCompleted) {
-        refs.waypointModalVisibleRef.current = false;
-        mapState.setWaypointModalVisible(false);
-        mapState.setActiveWaypoint(null);
+        waypointModalVisibleRef.current = false;
+        setWaypointModalVisible(false);
+        setActiveWaypoint(null);
       }
     }
-  }, [activeWaypoint, passengers.visibleBookings]);
-
-  return {
-
-  };
+  }, [activeWaypoint, passengers.visibleBookings, pickupBypassConfirmationRef, pickupNoticeRef,
+    setActiveWaypoint, setPickupBypassAction, setPickupBypassConfirmation, setPickupNotice,
+    setPickupNoticeCountdown, setWaypointModalVisible, waypointModalVisibleRef]);
+  // Undefined means ordinary navigation. Null means the shared road is not available yet.
+  return plan?.candidates.length ? stopRoute : undefined;
 }

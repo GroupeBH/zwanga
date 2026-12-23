@@ -1,6 +1,6 @@
 import type { Href } from 'expo-router';
 
-type Tag = 'AccountActivity' | 'Wallet' | 'Referral' | 'DriverSettlement' | 'PaymentHistory' |
+type Tag = 'AccountActivity' | 'SupportTicket' | 'Wallet' | 'Referral' | 'DriverSettlement' | 'PaymentHistory' | 'MyTrips' |
   'Subscription' | 'Booking' | 'Trip' | 'MyTripRequests' | 'TripRequest' | 'User' | 'KycStatus' | 'Vehicle' | 'AppUpdate' | 'Notification' |
   { type: 'Message' | 'Conversation'; id: string };
 
@@ -11,11 +11,28 @@ export function notificationEffects(input: Record<string, unknown> | null | unde
   const data = { ...nested, ...input } as Record<string, unknown>;
   const type = typeof data.type === 'string' ? data.type.toLowerCase().replace(/-/g, '_') : '';
   const tags: Tag[] = ['AccountActivity'];
+  if ((type === 'trip_request_nearby' || type === 'driver_dispatch_offer') &&
+      (data.requestReissued === true || data.requestReissued === 'true')) {
+    tags.push('TripRequest');
+  }
   let href: Href | null = null;
+  if (type === 'ride_rescue_support_opened') {
+    tags.push('SupportTicket', 'Notification');
+    href = { pathname: '/notifications', params: { section: 'support' } };
+  }
+  if (type === 'ride_rescue_available' || type === 'guest_ride_linked') {
+    tags.push('Booking', 'Notification');
+    if (typeof data.bookingId === 'string' && /^[a-zA-Z0-9_-]+$/.test(data.bookingId)) {
+      href = type === 'ride_rescue_available'
+        ? { pathname: '/ride-rescue', params: { id: data.bookingId } }
+        : { pathname: '/booking/navigate/[id]', params: { id: data.bookingId } };
+    }
+  }
   if (['pickup_confirmed_automatically', 'dropoff_confirmed_automatically', 'ride_confirmation_required',
     'pickup_confirmed', 'dropoff_confirmed'].includes(type)) {
     // Delivery is only a refresh hint. Passenger modals require a confirmed REST state.
     tags.push('Booking', 'Trip', 'TripRequest', 'MyTripRequests', 'Notification');
+    if (type === 'dropoff_confirmed' || type === 'dropoff_confirmed_automatically') tags.push('MyTrips');
   }
   if (type === 'booking_payment_requested') {
     tags.push('Booking', 'Notification');

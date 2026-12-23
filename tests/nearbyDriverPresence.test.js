@@ -46,13 +46,13 @@ function fixture(t) {
     delivery: load('services/nearbyDriverPositionDelivery.ts') };
 }
 
-test('stationary foreground driver sends immediately and every three minutes even with a registered native task', async t => {
+test('stationary foreground driver sends immediately and every 45 seconds even with a registered native task', async t => {
   t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 1_000_000 });
   const f = fixture(t); f.render(); await tick();
   assert.equal(f.sent.length, 1); assert.equal(f.state.ensure, 1);
-  t.mock.timers.tick(179999); await tick(); assert.equal(f.sent.length, 1);
+  t.mock.timers.tick(44999); await tick(); assert.equal(f.sent.length, 1);
   t.mock.timers.tick(1); await tick(); assert.equal(f.sent.length, 2);
-  t.mock.timers.tick(180000); await tick(); assert.equal(f.sent.length, 3);
+  t.mock.timers.tick(45000); await tick(); assert.equal(f.sent.length, 3);
   assert.equal(f.sent[0].latitude, f.sent[2].latitude);
   assert.notEqual(f.sent[0].recordedAt, f.sent[2].recordedAt);
 });

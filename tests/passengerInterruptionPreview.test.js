@@ -206,6 +206,7 @@ test('urgent driver prompt stays outside the clipped route scroll and keeps assi
     '@/components/location/LocationAccessBanner': { LocationAccessBanner: 'LocationAccess' },
     react: { ...React, ...hooks.react },
     '@/features/request-detail/WithdrawRequestDriverButton': { TripDriverWithdrawal: 'DriverWithdrawal' },
+    '@/store/api/driverRideActionsApi': { useDriverRideActions: () => undefined },
     '@/features/destination-change/DriverDestinationChangeRequests': { DriverDestinationChangeRequests: 'DestinationChanges' }, '@/features/ride-waiting/DriverRideWaiting': { DriverRideWaiting: 'RideWaiting' },
     '@/features/navigation/NavigationAssistanceButtons': { NavigationAssistanceButtons: 'Assistance' },
     '@/features/ride-recovery/RideRecoveryControl': { RideRecoveryControl: 'Recovery' },

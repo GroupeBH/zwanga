@@ -40,6 +40,8 @@ export function ProtectedAppStack() {
         <Stack.Screen name="booking/navigate/[id]" />
         <Stack.Screen name="booking/payment" />
         <Stack.Screen name="bookings" />
+        <Stack.Screen name="guest-rides" />
+        <Stack.Screen name="ride-rescue" />
         <Stack.Screen name="chat/[id]" />
         <Stack.Screen name="driver/[id]" />
         <Stack.Screen name="driver-earnings" />

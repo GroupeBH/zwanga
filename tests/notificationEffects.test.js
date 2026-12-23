@@ -5,6 +5,17 @@ const load = loader();
 const { notificationEffects } = load('features/notifications/notificationEffects.ts');
 const { getNotificationHref } = load('utils/notificationNavigation.ts');
 
+test('a reissued driver push refreshes Home and its cached details without opening an unverified route', () => {
+  for (const type of ['trip_request_nearby', 'driver_dispatch_offer']) {
+    for (const requestReissued of [true, 'true']) {
+      const effect = notificationEffects({ type, requestReissued });
+      assert.ok(effect.tags.includes('TripRequest'));
+      assert.equal(effect.href, null);
+    }
+    assert.ok(!notificationEffects({ type, requestReissued: 'false' }).tags.includes('TripRequest'));
+  }
+});
+
 test('profile name reminder opens profile editing from push and inbox without trusting a supplied URL', () => {
   const payload = { type: 'profile_name_review', url: 'https://untrusted.invalid/', screen: '/wallet' };
   for (const data of [payload, { data: payload }]) {

@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useIsFocused } from '@react-navigation/native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef, useState } from 'react';
@@ -8,11 +9,11 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AuthWelcomeHero } from './AuthWelcomeHero';
 import { UpdateAnnouncementsChoice } from '@/components/UpdateAnnouncementsChoice';
 import { GuestUpdateNotice } from '@/components/GuestUpdateNotice';
-import { welcomeStyles as styles, WELCOME_COLORS as c } from './authWelcomeStyles';
+import { actionGradient, entryStyles, welcomeStyles as styles, WELCOME_COLORS as c } from './authWelcomeStyles';
 
 const BENEFITS = [
   { icon: 'search-outline', label: 'Trajets à proximité' },
-  { icon: 'shield-checkmark-outline', label: 'Profils vérifiés' },
+  { icon: 'checkmark-circle-outline', label: 'Profils vérifiés' },
   { icon: 'card-outline', label: 'Paiement flexible' },
   { icon: 'chatbubble-outline', label: 'Messagerie' },
 ] as const;
@@ -23,9 +24,12 @@ export function AuthWelcome() {
   const focused = useIsFocused();
   const { width, height, fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const compact = height < 700;
-  const stackBenefits = width < 350 || fontScale > 1.2;
-  const heroHeight = Math.max(250, Math.min(420, height - insets.top - insets.bottom - 475));
+  const contentWidth = Math.max(1, width - insets.left - insets.right);
+  const compact = height < 700 || contentWidth < 360;
+  const stackBenefits = contentWidth < 350 || fontScale > 1.2;
+  // Leave room for both account actions, legal access and announcement preferences.
+  const heroHeight = Math.max(230, Math.min(460, contentWidth * 1.05 - insets.top,
+    height - insets.top - insets.bottom - 450));
   const [showLocationDetail, setShowLocationDetail] = useState(false);
   const [showAnnouncements, setShowAnnouncements] = useState(false);
   const [pending, setPending] = useState<'login' | 'signup' | null>(null);
@@ -57,14 +61,14 @@ export function AuthWelcome() {
     {focused && <StatusBar style="light" />}
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content}
       bounces={false} showsVerticalScrollIndicator={false}>
-      <AuthWelcomeHero width={Math.max(1, width - insets.left - insets.right)} height={heroHeight} topInset={insets.top} />
+      <AuthWelcomeHero width={contentWidth} height={heroHeight} topInset={insets.top} />
       <View style={[styles.body, compact && styles.compactBody]}>
-        <Text style={styles.title} accessibilityRole="header">Trouvez ou proposez un trajet.</Text>
+        <Text style={[entryStyles.title, compact && entryStyles.compactTitle]} accessibilityRole="header">Trouvez ou proposez un trajet.</Text>
         <Text style={styles.subtitle}>Partagez la route à Kinshasa.</Text>
         <View style={styles.benefits} testID="auth-welcome-benefits">
           {BENEFITS.map(benefit => <View key={benefit.icon} style={[styles.benefit, stackBenefits && styles.stackedBenefit]}>
             <View style={styles.benefitIcon} accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-              <Ionicons name={benefit.icon} size={20} color={c.orange} />
+              <Ionicons name={benefit.icon} size={18} color={c.orange} />
             </View><Text style={styles.benefitText}>{benefit.label}</Text>
           </View>)}
         </View>
@@ -80,13 +84,15 @@ export function AuthWelcome() {
         </Text>}
         <View style={styles.actions}>
           {error && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
-          <TouchableOpacity style={[styles.primary, pending !== null && styles.disabled]} activeOpacity={0.8}
+          <TouchableOpacity style={pending !== null && styles.disabled} activeOpacity={0.8}
             onPress={() => enter('signup')} disabled={pending !== null} accessibilityRole="button"
             accessibilityLabel="Créer un compte" testID="auth-welcome-signup"
             accessibilityState={{ disabled: pending !== null, busy: pending === 'signup' }}>
-            {pending === 'signup' ? <ActivityIndicator color={c.white} /> : <>
-              <Text style={styles.primaryText}>Créer un compte</Text><Ionicons name="arrow-forward" size={20} color={c.white} />
-            </>}
+            <LinearGradient {...actionGradient} style={entryStyles.primary}>
+              {pending === 'signup' ? <ActivityIndicator color={c.white} /> : <>
+                <Text style={entryStyles.primaryText}>Créer un compte</Text><Ionicons name="arrow-forward" size={20} color={c.white} />
+              </>}
+            </LinearGradient>
           </TouchableOpacity>
           <TouchableOpacity style={[styles.secondary, pending !== null && styles.disabled]} activeOpacity={0.8}
             onPress={() => enter('login')} disabled={pending !== null} accessibilityRole="button"

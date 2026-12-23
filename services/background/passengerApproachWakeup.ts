@@ -7,7 +7,7 @@ import { getAccessToken } from '../tokenStorage';
 import { getUserIdFromToken } from '@/utils/jwt';
 import { boundedRideAudio } from '../rideAudioDiagnostics';
 import { announceBackgroundApproach } from '../foregroundRideAnnouncement';
-import { passengerApproachState } from '../passengerApproachSession';
+import { approachBoarded, passengerApproachState, updateApproachBoarding } from '../passengerApproachSession';
 import { observePassengerApproach, passengerApproachContext, passengerApproachMessage } from '@/features/notifications/passengerApproach';
 
 let flight = false;
@@ -17,8 +17,10 @@ let last: { bookingId: string; version: number; at: number } | undefined;
  * The OS can delay wakeups; never synthesize distance from the passenger's GPS. */
 export async function checkBackgroundPassengerApproach(tracking: PassengerTrackingSession) {
   const version = getTokenSessionVersion(), started = Date.now();
-  const current = () => version === getTokenSessionVersion() && AppState.currentState === 'background' && Date.now() - started < 12000;
-  if (!current() || flight || (last?.bookingId === tracking.bookingId && last.version === version && started - last.at < 5000)) return;
+  const current = () => version === getTokenSessionVersion() && AppState.currentState === 'background' &&
+    Date.now() - started < 12000 && !approachBoarded(tracking.bookingId, tracking.tripId);
+  if (!current() || flight ||
+      (last?.bookingId === tracking.bookingId && last.version === version && started - last.at < 5000)) return;
   flight = true; last = { bookingId: tracking.bookingId, version, at: started };
   try {
     const token = await boundedRideAudio(getAccessToken(), 1500);
@@ -28,11 +30,15 @@ export async function checkBackgroundPassengerApproach(tracking: PassengerTracki
     const bookingResult = await getBookingSnapshot(tracking.bookingId, 3000, false);
     if (!current() || bookingResult.error || !bookingResult.data) return;
     const booking = bookingResult.data;
-    if (booking.passengerId !== userId || booking.status !== 'accepted' || booking.pickedUp ||
-        booking.pickedUpAt || booking.pickedUpConfirmedByPassenger || booking.pickedUpConfirmedAt ||
+    if (booking.passengerId !== userId || booking.id !== tracking.bookingId || booking.status !== 'accepted' ||
+        !booking.tripId || (tracking.tripId && tracking.tripId !== booking.tripId)) return;
+    if (booking.pickedUp === true) {
+      if (current()) updateApproachBoarding(booking.id, booking.tripId, true);
+      return;
+    }
+    if (booking.pickedUpAt || booking.pickedUpConfirmedByPassenger || booking.pickedUpConfirmedAt ||
         booking.droppedOff || booking.droppedOffAt || booking.droppedOffConfirmedByPassenger || booking.droppedOffConfirmedAt) return;
     const tripId = booking.tripId;
-    if (!tripId || (tracking.tripId && tracking.tripId !== tripId)) return;
     const tripResult = await getTripSnapshot(tripId, 3000, false);
     if (!current() || tripResult.error || !tripResult.data) return;
     const active = await boundedRideAudio(getActiveTrackingSession(), 1500);

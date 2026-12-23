@@ -75,9 +75,10 @@ test('cache merge preserves identity, newer reads, closed rides and independent 
 
 test('progress push invalidates bookings, trip and requests without navigation or financial mutation', () => {
   const { notificationEffects } = loader()('features/notifications/notificationEffects.ts');
-  for (const type of ['pickup_confirmed_automatically', 'dropoff_confirmed_automatically', 'ride_confirmation_required']) {
+  for (const type of ['pickup_confirmed_automatically', 'dropoff_confirmed_automatically', 'dropoff_confirmed', 'ride_confirmation_required']) {
     const effect = notificationEffects({ data: { type, bookingId: 'booking' } });
     for (const tag of ['Booking', 'Trip', 'TripRequest', 'AccountActivity']) assert.ok(effect.tags.includes(tag));
+    assert.equal(effect.tags.includes('MyTrips'), type.startsWith('dropoff_confirmed'));
     assert.equal(effect.href, null);
     assert.ok(!effect.tags.includes('Wallet'));
   }

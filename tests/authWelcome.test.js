@@ -123,6 +123,17 @@ test('bundled hero overrides intrinsic image dimensions on native phones, rotati
   }
 });
 
+test('the signup label and arrow are drawn together above the darker centre of the primary action', t => {
+  const e = fixture(t);
+  const button = accountButtons(e.render())[0];
+  const gradient = nodes(button).find(n => n.type === 'Gradient');
+  assert.match(text(gradient), /Créer un compte/);
+  assert.ok(nodes(gradient).some(n => n.type === 'Icon' && n.props.name === 'arrow-forward'));
+  const { WELCOME_COLORS: c } = loader({ 'react-native': native })('features/auth/authWelcomeStyles.ts');
+  assert.equal(gradient.props.colors[1], c.action);
+  assert.equal(gradient.props.colors[2], c.action);
+});
+
 test('welcome action and text colors retain at least 4.5:1 contrast', () => {
   const { WELCOME_COLORS: c } = loader({ 'react-native': native })('features/auth/authWelcomeStyles.ts');
   const luminance = hex => hex.match(/[a-f0-9]{2}/gi).map(v => parseInt(v, 16) / 255)

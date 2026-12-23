@@ -52,6 +52,7 @@ export function useDriverNavigationPresentation({
         currentNavigationWaypoint.location?.lng,
       )
     : null;
+  const sharedStop = Boolean(currentNavigationWaypoint?.driverStep);
   const isCurrentWaypointAtTripArrival = Boolean(
     currentNavigationWaypointCoordinate &&
       data.tripArrivalCoordinate &&
@@ -80,6 +81,10 @@ export function useDriverNavigationPresentation({
         ? currentDriverCoordinate
         : mapState.routeCoordinates[0] ?? data.tripDepartureCoordinate;
       const safeRouteCoordinates = getSafePolylineCoordinates(mapState.routeCoordinates);
+      if (sharedStop) {
+        const road = trimPolylineFromCurrentPosition(routeOrigin, safeRouteCoordinates, activeRouteDestination);
+        return road.isRouteUsable && mapState.routeDurationSeconds != null ? road : null;
+      }
       const distanceToActiveDestinationMeters =
         routeOrigin && activeRouteDestination
           ? calculateDistanceMeters(routeOrigin, activeRouteDestination)
@@ -115,11 +120,13 @@ export function useDriverNavigationPresentation({
       currentDriverCoordinate,
       data.isTripOngoing,
       mapState.routeCoordinates,
+      mapState.routeDurationSeconds,
+      sharedStop,
       data.tripDepartureCoordinate,
     ],
   );
   const displayedRemainingDistanceMeters =
-    remainingRoute.remainingCoordinates.length > 1
+    !remainingRoute ? null : remainingRoute.remainingCoordinates.length > 1
       ? remainingRoute.distanceMeters
       : mapState.routeDistanceMeters;
   const displayedRemainingDurationSeconds =
@@ -130,27 +137,28 @@ export function useDriverNavigationPresentation({
       ? mapState.routeDurationSeconds * Math.min(1, displayedRemainingDistanceMeters / mapState.routeDistanceMeters)
       : mapState.routeDurationSeconds;
   const displayedDistanceText =
-    formatNavigationDistance(displayedRemainingDistanceMeters) ?? mapState.totalDistance;
+    remainingRoute ? formatNavigationDistance(displayedRemainingDistanceMeters) ?? mapState.totalDistance : '--';
   const displayedDurationText =
-    formatNavigationDuration(displayedRemainingDurationSeconds) ?? mapState.totalDuration;
+    remainingRoute ? formatNavigationDuration(displayedRemainingDurationSeconds) ?? mapState.totalDuration : '--';
   const displayedEtaText = formatNavigationEta(displayedRemainingDurationSeconds);
 
   const routeSectionCoordinates = useMemo(() => {
     return {
-      nextCoordinates: getSafePolylineCoordinates(remainingRoute.remainingCoordinates),
+      nextCoordinates: remainingRoute ? getSafePolylineCoordinates(remainingRoute.remainingCoordinates) : [],
       remainingCoordinates: [] as RouteCoordinate[],
     };
-  }, [remainingRoute.remainingCoordinates]);
+  }, [remainingRoute]);
 
   const canToggleRouteSections =
     routeSectionCoordinates.nextCoordinates.length > 1 &&
     routeSectionCoordinates.remainingCoordinates.length > 1;
 
+  const { routeSectionFocus, setRouteSectionFocus } = mapState;
   useEffect(() => {
-    if (!canToggleRouteSections && mapState.routeSectionFocus === 'remaining') {
-      mapState.setRouteSectionFocus('next');
+    if (!canToggleRouteSections && routeSectionFocus === 'remaining') {
+      setRouteSectionFocus('next');
     }
-  }, [canToggleRouteSections, mapState.routeSectionFocus]);
+  }, [canToggleRouteSections, routeSectionFocus, setRouteSectionFocus]);
 
   return {
     hasValidTripCoordinates,

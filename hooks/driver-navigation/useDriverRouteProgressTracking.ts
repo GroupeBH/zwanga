@@ -9,10 +9,11 @@ import {
   hasBookingDropoffCompleted,
   isFreshLivePassengerLocation,
 } from '../../features/driver-navigation/navigationBooking';
-import { RouteCoordinate, DRIVER_DROPOFF_APPROACH_DISTANCE_KM } from '../../features/driver-navigation/navigationModel';
+import { DRIVER_DROPOFF_APPROACH_DISTANCE_KM } from '../../features/driver-navigation/navigationModel';
 import { DRIVER_NEAR_PICKUP_DISTANCE_KM, DRIVER_PICKUP_ARRIVAL_DISTANCE_KM, PASSENGER_READY_DISTANCE_KM } from '@/constants/rideProgress';
 import { calculateDistance } from '@/utils/routeHelpers';
 import { calculateDistanceMeters } from '@/utils/navigation/routeProgress';
+import { driverStopDistance, type DriverStopRoute } from '@/features/driver-navigation/driverStopPlan';
 import {
   DRIVER_TRIP_END_APPROACH_DISTANCE_METERS,
   DRIVER_TRIP_END_DIRECT_COMPLETE_DISTANCE_METERS,
@@ -24,6 +25,7 @@ import { useEffect, useRef } from 'react';
 import { isTripCompletionLocation, isTripCompletionTimestamp } from '@/utils/navigation/tripCompletionObservation';
 
 interface Params {
+  stopRoute?: DriverStopRoute;
   data: ReturnType<typeof useDriverNavigationData>;
   refs: ReturnType<typeof useDriverNavigationRefs>;
   mapState: ReturnType<typeof useDriverNavigationMapState>;
@@ -33,6 +35,7 @@ interface Params {
 }
 
 export function useDriverRouteProgressTracking({
+  stopRoute,
   data,
   refs,
   mapState,
@@ -42,8 +45,8 @@ export function useDriverRouteProgressTracking({
 }: Params) {
   const previousFix = useRef<{ tripId: string; timestamp: number } | null>(null);
   const { getTripDestinationReferenceRoute, presentTripDestinationNotice, tryCompleteTripFromNavigation } = completion;
-  const { presentPassengerDestinationApproachNotice, presentPassengerDestinationNotice, presentPickupNotice } = notices;
-  const { currentLocationRef, routeCoordinatesRef, tripDestinationNearSinceMsRef } = refs;
+  const { presentPassengerDestinationApproachNotice, presentPickupNotice } = notices;
+  const { currentLocationRef, tripDestinationNearSinceMsRef } = refs;
   const { lastTripCompletionCheckCoordinateRef } = mapState;
   useEffect(() => {
     if (!data.isTripOngoing || !data.tripId) {
@@ -66,7 +69,12 @@ export function useDriverRouteProgressTracking({
       ? lastTripCompletionCheckCoordinateRef.current : null;
     const detectedAt = new Date().toISOString();
 
+    const shared = stopRoute !== undefined;
     mapState.waypoints.forEach((waypoint) => {
+      // Other passengers can be on a parallel road that is reached much later.
+      if (waypoint.driverRecorded || (shared && !waypoint.driverStep)) return;
+      const remaining = shared ? driverStopDistance(waypoint, latestDriverLocation, stopRoute) : null;
+      if (shared && remaining == null) return;
       const booking = waypoint.booking;
 
       if (waypoint.type === 'dropoff') {
@@ -78,22 +86,7 @@ export function useDriverRouteProgressTracking({
           latitude: waypoint.location.lat,
           longitude: waypoint.location.lng,
         };
-        const driverDropoffDistanceKm = calculateDistance(driverCoordinate, dropoffCoordinate);
-        const dropoffPassage = evaluateDestinationPassage({
-          destinationCoordinate: dropoffCoordinate,
-          driverCoordinate,
-          previousDriverCoordinate,
-          routeCoordinates:
-            activeNavigationDestination?.id === waypoint.id
-              ? routeCoordinatesRef.current
-              : [data.tripDepartureCoordinate, dropoffCoordinate].filter(
-                  (coordinate): coordinate is RouteCoordinate => Boolean(coordinate),
-                ),
-          directDistanceThresholdMeters:
-            DRIVER_TRIP_END_DIRECT_COMPLETE_DISTANCE_METERS,
-          parallelDistanceThresholdMeters:
-            DRIVER_TRIP_END_PARALLEL_COMPLETE_DISTANCE_METERS,
-        });
+        const driverDropoffDistanceKm = remaining == null ? calculateDistance(driverCoordinate, dropoffCoordinate) : remaining / 1000;
 
         if (driverDropoffDistanceKm <= DRIVER_DROPOFF_APPROACH_DISTANCE_KM) {
           presentPassengerDestinationApproachNotice(
@@ -109,20 +102,7 @@ export function useDriverRouteProgressTracking({
           );
         }
 
-        if (dropoffPassage.shouldComplete) {
-          presentPassengerDestinationNotice(
-            {
-              type: 'dropoff_confirmed',
-              bookingId: booking.id,
-              tripId: data.tripId,
-              passengerId: waypoint.passenger.id,
-              distanceMeters: Math.round(dropoffPassage.distanceMeters ?? 0),
-              detectedAt,
-            },
-            waypoint,
-          );
-        }
-
+        // Only a committed server event can report a passenger's drop-off.
         return;
       }
 
@@ -141,7 +121,7 @@ export function useDriverRouteProgressTracking({
         latitude: waypoint.location.lat,
         longitude: waypoint.location.lng,
       };
-      const driverPickupDistanceKm = calculateDistance(driverCoordinate, pickupCoordinate);
+      const driverPickupDistanceKm = remaining == null ? calculateDistance(driverCoordinate, pickupCoordinate) : remaining / 1000;
 
       if (driverPickupDistanceKm <= DRIVER_NEAR_PICKUP_DISTANCE_KM) {
         presentPickupNotice(
@@ -158,6 +138,7 @@ export function useDriverRouteProgressTracking({
         );
       }
 
+      if (shared && driverPickupDistanceKm > DRIVER_NEAR_PICKUP_DISTANCE_KM) return;
       const passengerLiveLocation = mapState.livePassengerLocations[booking.id];
       if (!isFreshLivePassengerLocation(passengerLiveLocation)) {
         return;
@@ -188,18 +169,22 @@ export function useDriverRouteProgressTracking({
       // La confirmation pickup est decidee par le backend a partir de l'historique Redis.
     });
 
-    if (data.tripArrivalCoordinate && canDetectArrival) {
+    const toEnd = shared ? stopRoute?.project(driverCoordinate)?.distanceToEndMeters : null;
+    const canCheckTerminus = !shared || (toEnd != null && toEnd <= DRIVER_TRIP_END_PARALLEL_COMPLETE_DISTANCE_METERS);
+    if (!canCheckTerminus) tripDestinationNearSinceMsRef.current = null;
+    if (data.tripArrivalCoordinate && canDetectArrival && canCheckTerminus) {
       const driverTripEndDistanceMeters = calculateDistanceMeters(
         driverCoordinate,
         data.tripArrivalCoordinate,
       );
       const roundedTripEndDistanceMeters = Math.round(driverTripEndDistanceMeters);
 
-      if (driverTripEndDistanceMeters <= DRIVER_TRIP_END_APPROACH_DISTANCE_METERS) {
+      const remainingToEnd = toEnd ?? driverTripEndDistanceMeters;
+      if (remainingToEnd <= DRIVER_TRIP_END_APPROACH_DISTANCE_METERS) {
         presentTripDestinationNotice({
           type: 'driver_near_destination',
           tripId: data.tripId,
-          distanceMeters: roundedTripEndDistanceMeters,
+          distanceMeters: Math.round(remainingToEnd),
           detectedAt,
         });
       }
@@ -238,12 +223,12 @@ export function useDriverRouteProgressTracking({
     }
   }, [
     activeNavigationDestination?.id,
+    stopRoute,
     mapState.currentLocation,
     getTripDestinationReferenceRoute,
     data.isTripOngoing,
     mapState.livePassengerLocations,
     presentPassengerDestinationApproachNotice,
-    presentPassengerDestinationNotice,
     presentPickupNotice,
     presentTripDestinationNotice,
     data.tripDepartureCoordinate,
@@ -253,7 +238,6 @@ export function useDriverRouteProgressTracking({
     tryCompleteTripFromNavigation,
     mapState.waypoints,
     currentLocationRef,
-    routeCoordinatesRef,
     tripDestinationNearSinceMsRef,
     lastTripCompletionCheckCoordinateRef,
   ]);

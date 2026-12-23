@@ -3,10 +3,23 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StatusBar, StyleSheet, Text, View } from 'react-native';
 import type { usePassengerNavigationController } from '@/hooks/passenger-navigation/usePassengerNavigationController';
 import { NavigationLoading } from '@/features/navigation/NavigationLoading';
+import { useRescueOffersQuery } from '@/store/api/guestRidesApi';
 import { PassengerNavigationMap } from './PassengerNavigationMap';
 import { DRIVER_FIX_TTL, recentDriverFix, remoteRideState } from './remoteRideState';
 
 type Model = ReturnType<typeof usePassengerNavigationController>;
+
+function GuestRescueLink({ data }: { data: Model['data'] }) {
+  const { currentData, isError } = useRescueOffersQuery(data.passengerId ?? '', {
+    skip: !data.passengerId || !data.isScreenActive || !data.isOnline, refetchOnMountOrArgChange: true,
+  });
+  const offer = currentData?.find(item => item.guest && item.bookingId === data.booking?.id);
+  if (isError || !offer) return null;
+  return <Pressable accessibilityRole="button" style={s.details}
+    onPress={() => data.router.push({ pathname: '/ride-rescue', params: { id: offer.bookingId } })}>
+    <Text style={s.link}>Véhicule de secours · Voir le prix</Text>
+  </Pressable>;
+}
 
 export function GuestRideMonitor({ model, onLayout }: { model: Model; onLayout: () => void }) {
   const { data, state, driverCamera } = model;
@@ -24,6 +37,8 @@ export function GuestRideMonitor({ model, onLayout }: { model: Model; onLayout: 
   const hint = !ride.owner ? 'Ouvrez le trajet depuis vos réservations.'
     : ride.ended ? 'Le suivi du véhicule est terminé.'
     : !data.isOnline || data.offlineBooking || data.offlineTrip ? 'Hors connexion · Suivi en pause'
+    : ride.pause === 'pending' ? 'Votre invité peut répondre à la demande du conducteur.'
+    : ride.pause === 'confirmed' ? 'Votre invité peut attendre la reprise ou confirmer sa descente.'
     : !ride.live ? 'Le suivi commence au démarrage du trajet.'
     : fresh ? 'Position du conducteur · ' + state.lastUpdate!.toLocaleTimeString('fr-FR')
     : timestamp ? 'Signal GPS en attente de mise à jour' : 'En attente de la position du conducteur';
@@ -67,6 +82,7 @@ export function GuestRideMonitor({ model, onLayout }: { model: Model; onLayout: 
       {ride.owner && !!next && <Text style={s.next} numberOfLines={2}>
         {ride.onboard || ride.ended ? 'Arrivée' : 'Prise en charge'} · {next}
       </Text>}
+      {ride.owner && ride.ended && <GuestRescueLink data={data} />}
       {ride.owner && ride.ended && <Pressable accessibilityRole="button" style={s.details}
         onPress={() => data.router.push(`/trip/${trip.id}`)}><Text style={s.link}>Détails et paiement</Text></Pressable>}
     </ScrollView>

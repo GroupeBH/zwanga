@@ -120,6 +120,18 @@ for (const [label, timestamp] of [['stale', 60_000], ['before start', 98_000], [
   });
 }
 
+test('shared trip recovery keeps the ride active when a nearby terminus is still far by road', async t => {
+  const f = fixture(t);
+  f.params.isScreenActive = true;
+  f.params.stopRoute = { project: () => ({ distanceToEndMeters: 1400 }) };
+  const near = { ...f.params.tripArrivalCoordinate, latitude: f.params.tripArrivalCoordinate.latitude + .0001 };
+  f.state.snapshot = { coordinates: [near.longitude, near.latitude], updatedAt: new Date(Date.now()).toISOString() };
+  f.state.deviceLocation = { timestamp: Date.now(), coords: { ...near, accuracy: 5 } };
+  f.render(); await flush();
+  assert.equal(f.completions.length, 0);
+  assert.equal(f.counts.writes, 1);
+});
+
 test('foreground recovery never interprets an extrapolated route as arrival', async t => {
   const f = fixture(t); f.params.isScreenActive = true;
   const destination = f.params.tripArrivalCoordinate;

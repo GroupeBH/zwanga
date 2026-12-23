@@ -7,6 +7,8 @@ import { bindSocketRestartRecovery } from './socketRestartRecovery';
 import { subscribeConnectionRecovery } from './networkRecovery';
 import { deliverSocketEvent, isChatMessage } from './socketPayloads';
 import { parseRideRealtimeEvent, type RideRealtimeEvent } from '@/features/notifications/rideRealtime';
+import type { RequestSearchSnapshot } from '@/features/request-detail/requestSearchModel';
+import type { DriverDispatchStatus } from '@/store/api/driverDispatchApi';
 
 type MessageListener = (message: Message) => void;
 
@@ -16,9 +18,13 @@ class ChatSocketClient {
   private reconnectListeners = new Set<() => void>();
   private stopRestartRecovery: (() => void) | null = null;
   private rideListeners = new Set<(event: RideRealtimeEvent) => void>();
+  private readonly mapListeners = new Set<(event: RequestSearchSnapshot) => void>();
+  private readonly mapSubscriptions = new Set<() => void>();
+  private discoveryReady = false;
   // Passive observers never open or retain a second socket connection.
   private connectionListeners = new Set<(connected: boolean) => void>();
   private notifyConnection(connected: boolean) {
+    if (!connected) this.discoveryReady = false;
     this.connectionListeners.forEach(listener => { try { listener(connected); } catch { /* Isolate observers. */ } });
   }
   subscribeToConnectionState(listener: (connected: boolean) => void) {
@@ -64,6 +70,17 @@ class ChatSocketClient {
         socket.on('ride_alert', (raw: unknown) => {
           const event = parseRideRealtimeEvent(raw);
           if (event) deliverSocketEvent(this.rideListeners, event);
+        });
+        socket.on('discovery_ready', () => {
+          if (this.socket !== socket || !socket.connected || this.discoveryReady) return;
+          this.discoveryReady = true;
+          this.mapSubscriptions.forEach(renew => renew());
+        });
+        socket.on('request_map', (data: RequestSearchSnapshot) => {
+          if (this.socket !== socket || !data || !Array.isArray(data.vehicles) || data.vehicles.length > 500 ||
+              typeof data.requestId !== 'string' || typeof data.searching !== 'boolean' ||
+              !Number.isFinite(Date.parse(data.generatedAt))) return;
+          deliverSocketEvent(this.mapListeners, data);
         });
         socket.on('new_message', (message: Message) => {
           if (isChatMessage(message)) deliverSocketEvent(this.listeners, message);
@@ -126,6 +143,37 @@ class ChatSocketClient {
     socket.emit('get_messages', { bookingId });
   }
 
+  /** Existing foreground connection only. Never buffer a position for reconnection. */
+  async sendDiscoveryPosition(fix: { latitude: number; longitude: number; accuracy: number; recordedAt: string }) {
+    const socket = this.socket;
+    if (!socket?.connected || !this.discoveryReady || !this.rideListeners.size) return undefined;
+    const result = await socket.volatile.timeout(4000).emitWithAck('discovery_position', fix);
+    if (this.socket !== socket || typeof result?.enabled !== 'boolean') return null;
+    return result as DriverDispatchStatus;
+  }
+
+  watchRequestMap(requestId: string, receive: (data: RequestSearchSnapshot | null) => void) {
+    const listener = (snapshot: RequestSearchSnapshot) => {
+      if (snapshot.requestId === requestId) receive(snapshot);
+    };
+    this.mapListeners.add(listener);
+    const renew = () => {
+      if (this.mapListeners.has(listener) && this.discoveryReady && this.socket?.connected)
+        this.socket.volatile.emit('watch_request_map', { requestId });
+    };
+    this.mapSubscriptions.add(renew);
+    const stop = this.subscribeToConnectionState(connected => { if (!connected) receive(null); });
+    renew();
+    const timer = setInterval(renew, 50_000);
+    return () => {
+      clearInterval(timer);
+      this.mapSubscriptions.delete(renew);
+      stop();
+      if (this.mapListeners.delete(listener) && this.discoveryReady && this.socket?.connected)
+        this.socket.volatile.emit('leave_request_map', { requestId });
+    };
+  }
+
   subscribeToMessages(listener: MessageListener) {
     this.listeners.add(listener);
     void this.connect().catch(error => {
@@ -162,7 +210,10 @@ class ChatSocketClient {
     this.notifyConnection(false);
     this.connecting = null;
     this.rooms.clear();
-    if (clearListeners) { this.listeners.clear(); this.rideListeners.clear(); this.reconnectListeners.clear(); }
+    if (clearListeners) {
+      this.listeners.clear(); this.rideListeners.clear(); this.reconnectListeners.clear();
+      this.mapListeners.clear(); this.mapSubscriptions.clear();
+    }
   }
 
   refreshAuthentication() {

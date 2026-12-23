@@ -25,9 +25,47 @@ function fixture(t) {
   });
   const run = load('services/background/passengerApproachWakeup.ts').checkBackgroundPassengerApproach;
   return { io, run: () => run({ bookingId: 'b', tripId: 't', waitForActiveTrip: false }),
+    sync: load('services/passengerApproachSession.ts').updateApproachBoarding,
     advance: (ms = 5000) => t.mock.timers.tick(ms),
     fix: distance => { io.trip.currentLocation = { coordinates: [15.3, -4.3 + distance / 111195] }; io.trip.lastLocationUpdateAt = new Date().toISOString(); } };
 }
+
+test('boarding stops approach reads for this booking only until correction or session change', async t => {
+  const f = fixture(t);
+  f.io.booking.pickedUp = true;
+  for (let i = 0; i < 12; i++) { await f.run(); f.advance(); }
+  assert.equal(f.io.calls.length, 1);
+  f.io.version++;
+  await f.run();
+  assert.equal(f.io.calls.length, 2);
+  f.advance();
+  f.sync('b', 'other-trip', true);
+  await f.run();
+  assert.equal(f.io.calls.length, 3);
+  f.advance();
+  f.sync('b', 't', false);
+  f.io.booking.pickedUp = false;
+  f.fix(90);
+  await f.run();
+  assert.equal(f.io.calls.at(-1)[0], 'trip');
+  assert.match(f.io.spoken[0].key, /:started$/);
+});
+
+test('boarding already known by the foreground needs no approach read', async t => {
+  const f = fixture(t);
+  f.sync('b', 't', true);
+  await f.run();
+  assert.equal(f.io.calls.length, 0);
+});
+
+test('a late pre-boarding response cannot announce approach after a boarding update', async t => {
+  const f = fixture(t);
+  f.fix(90);
+  f.io.onRead = async () => f.sync('b', 't', true);
+  await f.run();
+  assert.equal(f.io.calls.length, 1);
+  assert.equal(f.io.spoken.length, 0);
+});
 
 test('GPS wakeup reads live server state with deadlines, throttles and confirms proximity using two fixes', async t => {
   const f = fixture(t); f.fix(90); await f.run();

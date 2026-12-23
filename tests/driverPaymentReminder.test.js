@@ -8,6 +8,15 @@ const booking = { id: 'b', tripId: 't', passengerId: 'p', status: 'accepted', pi
 const stop = { id: 's', type: 'dropoff', location: { lat: -4.32, lng: 15.3 }, booking };
 const fix = distance => ({ timestamp: now, coords: { latitude: -4.32 + distance / 6371000 * 180 / Math.PI, longitude: 15.3, accuracy: 10 } });
 const trip = { id: 't', driverId: 'd', status: 'ongoing' };
+test('a shared dropoff across a bend waits for the last 500 road metres', () => {
+  const shared = { ...stop, driverStep: { number: 3, total: 4, ranked: true } };
+  const reminder = route => driverPaymentReminder(trip, 'd', [booking], shared, fix(20), now, route);
+  const road = { positions: new Map([['s', 1200]]), project: () => ({ distanceFromStartMeters: 699 }) };
+  assert.equal(reminder(null), null);
+  assert.equal(reminder(road), null);
+  road.project = () => ({ distanceFromStartMeters: 700 });
+  assert.equal(reminder(road), booking);
+});
 test('500m driver reminder covers requested and published trips and both digital modes', () => {
   for (const tripRequestId of [undefined, 'r']) for (const paymentMode of ['electronic', 'points']) {
     const row = { ...booking, paymentMode };

@@ -1,3 +1,4 @@
+import type { DriverRideAction, DriverRideActions } from '@/features/driver-navigation/driverRideActions';
 import { Colors } from '@/constants/styles';
 import { displayReadOptions, useDisplayReadsEnabled } from '@/hooks/useDisplayReads';
 import { getTokenSessionVersion } from '@/services/tokenSession';
@@ -13,6 +14,7 @@ import {
 } from './destinationChangeModel';
 
 interface Props {
+  actions?: DriverRideActions;
   bookings: Booking[] | undefined;
   /** Ongoing trip, focused screen and live data. */
   active: boolean;
@@ -20,7 +22,7 @@ interface Props {
 }
 
 /** One watcher per onboard passenger: a request can only come from someone already in the vehicle. */
-export function DriverDestinationChangeRequests({ bookings, active, onPendingChange }: Props) {
+export function DriverDestinationChangeRequests({ actions, bookings, active, onPendingChange }: Props) {
   const onboard = useMemo(() => (bookings ?? []).filter(isOnboardBooking), [bookings]);
   const pollMs = driverDestinationChangePollMs(onboard.length);
   const [pending, setPending] = useState<string[]>([]);
@@ -31,15 +33,17 @@ export function DriverDestinationChangeRequests({ bookings, active, onPendingCha
   useEffect(() => () => report.current?.(false), []);
   if (!active || !onboard.length) return null;
   return <View testID="driver-destination-changes" style={hasPending ? styles.list : undefined}>
-    {onboard.map(booking => <DriverDestinationChangeCard key={booking.id} booking={booking} pollMs={pollMs}
+    {onboard.map(booking => <DriverDestinationChangeCard key={booking.id} action={actions?.[booking.id]} booking={booking} pollMs={pollMs}
       onPending={value => setPending(current => value === current.includes(booking.id) ? current
         : value ? [...current, booking.id] : current.filter(id => id !== booking.id))} />)}
   </View>;
 }
 
-function DriverDestinationChangeCard({ booking, pollMs, onPending }: { booking: Booking; pollMs: number; onPending: (pending: boolean) => void }) {
+function DriverDestinationChangeCard({ action, booking, pollMs, onPending }: { action?: DriverRideAction; booking: Booking; pollMs: number; onPending: (pending: boolean) => void }) {
   const enabled = useDisplayReadsEnabled(true);
-  const { currentData, isError } = useGetBookingDestinationChangeQuery(booking.id, displayReadOptions(enabled, pollMs));
+  const legacy = useGetBookingDestinationChangeQuery(booking.id, displayReadOptions(enabled && !action, pollMs));
+  const currentData = action ? action.destinationChange : legacy.currentData;
+  const isError = !action && legacy.isError;
   const [decide] = useDecideBookingDestinationChangeMutation();
   const [now, setNow] = useState(() => Date.now());
   const [busy, setBusy] = useState<'accept' | 'reject' | null>(null);

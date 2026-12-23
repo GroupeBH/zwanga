@@ -91,6 +91,7 @@ rejectDriverTripInterruption: builder.mutation<
               { type: 'Trip' as const, id: tripId },
               { type: 'Trip' as const, id: 'LIST' },
               { type: 'Booking' as const, id: 'LIST' },
+              ...(result.autoProgress.events.some(event => event.type === 'dropoff_confirmed') ? [myTripsListTag] : []),
               ...result.autoProgress.events
                 .filter((event) => Boolean(event.bookingId))
                 .map((event) => ({ type: 'Booking' as const, id: event.bookingId! })),

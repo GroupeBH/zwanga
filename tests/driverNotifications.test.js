@@ -115,13 +115,14 @@ test('a decision before alert hydration prevents a late REST snapshot from start
   assert.deepEqual(f.session.pendingRideAlerts(driverId), []);
 });
 
-for (const state of ['active', 'background']) test(`a map-selected driver can ring again in ${state}, with one stable native card and no old replay`, async () => {
+for (const field of ['mapDriverPriority', 'requestReissued'])
+for (const state of ['active', 'background']) test(`${field} can ring again in ${state}, with one stable native card and no old replay`, async () => {
   const f = service(); f.appState.currentState = state;
   const old = { type: 'trip_request_nearby', ringAlert: 'nearby-request-v1', delivery: 'driver-phone-v3', driverId, tripRequestId: id,
     ringUntil: new Date(Date.now() + 60000).toISOString(), alertExpiresAt: new Date(Date.now() + 40000).toISOString() };
   await f.loaded.displayDriverInvitation(old);
   await f.loaded.dismissDriverDecision(driverId, 'nearby', id);
-  const fresh = { ...old, mapDriverPriority: state === 'active' ? true : 'true', offerId: '00000000-0000-4000-8000-000000000003',
+  const fresh = { ...old, [field]: state === 'active' ? true : 'true', offerId: '00000000-0000-4000-8000-000000000003',
     alertExpiresAt: new Date(Date.now() + 180000).toISOString() };
   await f.loaded.displayDriverInvitation(fresh);
   await f.loaded.displayDriverInvitation(old);
@@ -129,7 +130,8 @@ for (const state of ['active', 'background']) test(`a map-selected driver can ri
   assert.equal(f.displays.length, 2);
   assert.equal(f.displays[0].id, f.displays[1].id, 'native audio handoff keeps the same card identifier');
   assert.equal(f.displays[1].data.offerId, fresh.offerId);
-  assert.equal(f.displays[1].data.mapDriverPriority, 'true', 'socket booleans survive Notifee restoration');
+  assert.equal(f.displays[1].data[field], 'true', 'socket booleans survive Notifee restoration');
+  if (field === 'requestReissued') assert.equal(f.displays[1].data.mapDriverPriority, undefined);
   if (state === 'active') assert.equal(f.session.pendingRideAlerts(driverId)[0].data.offerId, fresh.offerId);
   await f.loaded.dismissDriverDecision(driverId, 'nearby', id);
   await f.loaded.displayDriverInvitation(fresh);

@@ -113,6 +113,17 @@ test('presence never navigates on its own, even with a cached offer offline or a
   }
 });
 
+test('network reconnection cannot start discovery while the driver opted out', async t => {
+  const app = coordinator(); t.after(() => app.hooks.unmount());
+  app.state.driverOnline = false;
+  for (const connected of [true, false, true]) {
+    app.setOnline(connected); app.render(); await tick();
+    assert.deepEqual(app.calls, []);
+  }
+  app.state.driverOnline = true; app.render(); await tick();
+  assert.deepEqual(app.calls.slice(0, 2), ['permission', 'gps']);
+});
+
 test('fresh authorized GPS is sent automatically, without a vehicle selection or permission prompt', async () => {
   const app = coordinator(); app.render(); await tick();
   assert.deepEqual(app.calls.slice(0, 2), ['permission', 'gps']);
@@ -131,11 +142,11 @@ test('automatic discovery never runs for a passenger, logged-out session or disa
   }
 });
 
-test('foreground discovery can send an old valid fix with its real timestamp', async () => {
+test('foreground discovery never advertises an old cached fix as live', async () => {
   const timestamp = Date.now() - 86400000;
   const app = coordinator({ position: async () => ({ timestamp, coords: { latitude: 1, longitude: 2, accuracy: 20 } }) });
   app.render(); await tick();
-  assert.equal(app.calls[2].recordedAt, new Date(timestamp).toISOString());
+  assert.deepEqual(app.calls, ['permission', 'gps']);
   app.hooks.unmount();
 });
 
@@ -165,7 +176,18 @@ test('foreground GPS is aborted on background and cannot publish a delayed fix',
   app.hooks.unmount();
 });
 
-test('3-minute foreground refreshes stop when the app leaves the foreground', async t => {
+test('a missing signal backs off and never escalates periodic reads to high accuracy', async t => {
+  t.mock.timers.enable({ apis: ['setInterval', 'Date'] });
+  const options = [];
+  const app = coordinator({ position: async (_, signal, opts) => { options.push(opts); return null; } });
+  t.after(() => app.hooks.unmount());
+  app.render(); await tick();
+  for (let i = 0; i < 5; i++) { t.mock.timers.tick(15000); await tick(); }
+  assert.equal(options.length, 2);
+  assert.equal(options[0].allowHighAccuracyFallback, false);
+});
+
+test('foreground refreshes stop when the app leaves the foreground', async t => {
   t.mock.timers.enable({ apis: ['setInterval', 'Date'] });
   const app = coordinator(); app.render(); await tick();
   t.mock.timers.tick(180000); await tick();
@@ -206,6 +228,7 @@ test('settings explain last-known positions while remaining compatible with lega
   const status = { enabled: true, automatic: true, positionFreshSeconds: 300 };
   const Screen = loader({ ...mocks, react: hooks.react,
     '@/store/hooks': { useAppSelector: select => select({ zwangaApi: { config: { online: true } } }) },
+    '@/components/home/DriverAvailabilitySwitch': { DriverAvailabilitySwitch: 'DriverSwitch' },
     '@/components/profile/NearbyDriverLocationPermission': { NearbyDriverLocationPermission: 'LocationPermission' },
     '@/services/driverAlertChannel': { openDriverAlertSettings: async () => calls.push('alert-settings') },
     'expo-router': { useRouter: () => ({ back() {} }) },
@@ -224,9 +247,7 @@ test('settings explain last-known positions while remaining compatible with lega
   assert.deepEqual(calls, ['alert-settings']);
   nodes(tree).find(node => node.type === 'Button' && /Comprendre les alertes/.test(text(node))).props.onPress();
   tree = hooks.render(Screen);
-  assert.match(text(tree), /dès la connexion/);
-  assert.match(text(tree), /après votre autorisation/);
-  assert.match(text(tree), /Aucune disponibilité à activer/);
+  assert.match(text(tree), /Hors ligne, les nouvelles demandes sont suspendues/);
   assert.match(text(tree), /5 minute/);
   assert.match(text(tree), /position trop ancienne/);
   status.locationPolicy = 'last_known'; status.positionExpires = true;

@@ -100,7 +100,7 @@ export async function configureDriverNotifications() {
 export async function displayDriverInvitation(data: Record<string, unknown>): Promise<boolean> {
   const invitation = parseDriverInvitation(data) ?? parseNearbyPhoneAlert(data);
   if (!invitation) return false;
-  if (invitation.kind === 'nearby' && invitation.priority) data = { ...data, mapDriverPriority: 'true' };
+  if (invitation.kind === 'nearby' && invitation.priority) data = { ...data, [invitation.priority.field]: 'true' };
   void reportRideNotificationReceipt(data, 'received');
   if (!await admitDriverAlert(data, invitation.driverId)) return true;
   // A quiet banner is paired with the single foreground audio player.

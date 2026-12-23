@@ -4,7 +4,7 @@ const { loader } = require('./helpers/loadTypeScript.cjs');
 
 const builder = { mutation: value => value, query: value => value };
 const load = loader({
-  './contracts': {},
+  './contracts': { myTripsListTag: { type: 'MyTrips', id: 'LIST' } },
   './tripMapper': {},
   './bookingMapper': {},
 });
@@ -64,6 +64,12 @@ test('driver: confirmed automatic progress refreshes only the existing related c
     { type: 'Booking', id: 'LIST' },
     { type: 'Booking', id: 'booking-test' },
   ]);
+});
+
+test('confirmed automatic dropoff also refreshes the driver’s available seats', () => {
+  const result = { autoProgress: { events: [{ bookingId: 'b', type: 'dropoff_confirmed' }] } };
+  const tags = driver.invalidatesTags(result, undefined, { tripId: 'trip-test' });
+  for (const type of ['Trip', 'MyTrips']) assert.ok(tags.some(tag => tag.type === type && tag.id === 'LIST'));
 });
 
 test('passenger: confirmed automatic progress refreshes only the existing related caches', () => {

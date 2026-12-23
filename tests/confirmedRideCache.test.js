@@ -4,6 +4,31 @@ const { configureStore } = require('@reduxjs/toolkit');
 const { createApi } = require('@reduxjs/toolkit/query');
 const { loader } = require('./helpers/loadTypeScript.cjs');
 
+test('only a confirmed dropoff refreshes capacity lists, including trips absent from discovery', () => {
+  const builder = { mutation: value => value, query: value => value };
+  const baseApi = { injectEndpoints: ({ endpoints }) => ({ endpoints: endpoints(builder) }) };
+  const { rideRecoveryApi } = loader({ './baseApi': { baseApi } })('store/api/rideRecoveryApi.ts');
+  const invalidate = rideRecoveryApi.endpoints.declareRideStage.invalidatesTags;
+  for (const status of ['none', 'awaiting_other', 'disputed', 'ready', 'confirmed']) {
+    const tags = invalidate({ bookingId: 'b', tripId: 't', pickup: { status: 'confirmed' }, dropoff: { status } });
+    for (const type of ['Trip', 'MyTrips']) {
+      assert.equal(tags.some(tag => tag.type === type && tag.id === 'LIST'), status === 'confirmed');
+    }
+  }
+  assert.deepEqual(invalidate(undefined), []);
+});
+
+test('legacy capacity counts active reservations once and never adds completed seats to the total', () => {
+  const { mapServerTripToClient } = loader()('store/api/trip/tripMapper.ts');
+  const trip = { id: 't', availableSeats: 1, bookings: [
+    { status: 'accepted', numberOfSeats: 2 }, { status: 'accepted', seats: 1 },
+    { status: 'completed', numberOfSeats: 2, seats: 2 }, { status: 'pending', seats: 1 },
+  ] };
+  assert.equal(mapServerTripToClient(trip).totalSeats, 4);
+  assert.equal(mapServerTripToClient(trip).availableSeats, 1);
+  assert.equal(mapServerTripToClient({ ...trip, totalSeats: 5 }).totalSeats, 5);
+});
+
 function setup(t) {
   let session = 1, complete;
   const baseApi = createApi({

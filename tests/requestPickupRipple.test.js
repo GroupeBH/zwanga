@@ -56,6 +56,7 @@ const nodes = tree => Array.isArray(tree) ? tree.flatMap(nodes) : React.isValidE
 test('waves expand and fade around the same icon without capturing map gestures', t => {
   const hooks = hookHarness(); t.after(() => hooks.unmount());
   const offsets = [], enabled = [];
+  let reduceMotion = false;
   const progress = { interpolate: config => ({ config, phase: 0 }) };
   const delayed = { interpolate: config => ({ config, phase: 0.5 }) };
   const { RequestPickupBeacon } = loader({ react: { ...React, ...hooks.react },
@@ -64,6 +65,7 @@ test('waves expand and fade around the same icon without capturing map gestures'
       modulo: (value, modulus) => { assert.equal(value, 'offset'); assert.equal(modulus, 1); return delayed; },
     } }, '@expo/vector-icons': { Ionicons: 'Icon' },
     '@/hooks/request-detail/useRequestPickupRipple': { useRequestPickupRipple: value => { enabled.push(value); return progress; } },
+    '@/hooks/useEnergyPolicy': { useEnergyPolicy: () => ({ reduceMotion }) },
   })('features/request-detail/RequestPickupBeacon.tsx');
   const render = value => hooks.render(() => RequestPickupBeacon.type({ point: { x: 120, y: 230 }, enabled: value }));
   const tree = render(true), all = nodes(tree);
@@ -80,4 +82,11 @@ test('waves expand and fade around the same icon without capturing map gestures'
   }
   assert.deepEqual(waves.map(node => node.props.style[1].opacity.phase), [0, 0.5]);
   render(false); assert.equal(enabled.at(-1), false); assert.deepEqual(offsets, [0.5], 'stable native nodes across renders');
+  reduceMotion = true;
+  const quiet = nodes(render(true));
+  assert.equal(enabled.at(-1), false);
+  assert.equal(quiet.filter(node => node.type === 'Wave').length, 0);
+  assert.ok(quiet.some(node => node.type === 'Icon' && node.props.name === 'person'));
+  reduceMotion = false;
+  assert.equal(nodes(render(true)).filter(node => node.type === 'Wave').length, 2);
 });

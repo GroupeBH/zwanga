@@ -17,6 +17,7 @@ import React, { useRef } from 'react';
 import type { MapCoordinate } from '@/utils/tripCoordinates';
 
 interface Params {
+  sharedStop?: boolean;
   trip: Trip | undefined;
   tripDepartureCoordinate: MapCoordinate | null;
   activeRouteDestination: NavigationCoordinate | null;
@@ -51,6 +52,7 @@ interface Params {
 }
 
 export function useDriverNavigationRoute({
+  sharedStop,
   trip,
   tripDepartureCoordinate,
   activeRouteDestination,
@@ -146,11 +148,11 @@ export function useDriverNavigationRoute({
       return getSafeMapCoordinateList([routeOrigin, routeDestination]);
     };
     const applyFallbackRoute = () => {
-      const points = buildFallbackRoute();
+      const points = sharedStop ? [] : buildFallbackRoute();
       displayedSignature.current = routeSignature;
       routeCoordinatesRef.current = points;
       setRouteCoordinates(points);
-      setRouteDistanceMeters(calculatePolylineDistanceMeters(points));
+      setRouteDistanceMeters(sharedStop ? null : calculatePolylineDistanceMeters(points));
       setRouteDurationSeconds(null);
       setTotalDistance('--');
       setTotalDuration('--');
@@ -207,11 +209,15 @@ export function useDriverNavigationRoute({
           safeDecodedPoints.length > 1
             ? trimPolylineFromCurrentPosition(routeOrigin, safeDecodedPoints, routeDestination)
             : null;
+        if (sharedStop && !routeCheck?.isRouteUsable) {
+          applyFallbackRoute();
+          return;
+        }
         const detailedRoutePoints =
           routeCheck?.isRouteUsable && safeDecodedPoints.length > 1
             ? safeDecodedPoints
             : buildFallbackRoute();
-        const shouldSimplifyNearWaypointRoute = shouldUseDirectNearWaypointRoute({
+        const shouldSimplifyNearWaypointRoute = !sharedStop && shouldUseDirectNearWaypointRoute({
           activeDestinationKind: activeNavigationDestination?.kind,
           directDistanceMeters,
           isTripOngoing,
@@ -311,7 +317,7 @@ export function useDriverNavigationRoute({
         applyFallbackRoute();
         if (options.announceReroute) {
           void speakNavigationMessage(
-            'Guidage indisponible. Le tracé indique seulement la direction de la destination.',
+            sharedStop ? 'Guidage indisponible.' : 'Guidage indisponible. Le tracé indique seulement la direction de la destination.',
             { force: true },
           );
         }
@@ -323,6 +329,11 @@ export function useDriverNavigationRoute({
       const isNetworkError = error?.status === 'FETCH_ERROR' || error?.error?.includes?.('Network');
       
       if (isNoRouteError) {
+        if (sharedStop) {
+          applyFallbackRoute();
+          void speakNavigationMessage('Guidage indisponible.', { force: true });
+          return;
+        }
         // Fallback: utiliser une ligne droite entre les points
         console.warn('[Navigation] Pas de route trouvée, utilisation de ligne droite');
         

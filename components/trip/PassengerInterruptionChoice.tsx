@@ -15,11 +15,13 @@ import {
 } from "@/store/api/tripApi";
 import { isMatchingInterruptionQuote } from "@/features/trip/interruptionChoice";
 import { getApiErrorMessage } from "@/utils/errorHelpers";
+import { useRouter } from "expo-router";
 
 type Props = {
   tripId: string;
   bookingId: string;
   requestId: string;
+  emergency?: boolean;
   onResolved: () => void;
 };
 const numbers = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
@@ -30,8 +32,10 @@ export function PassengerInterruptionChoice({
   tripId,
   bookingId,
   requestId,
+  emergency,
   onResolved,
 }: Props) {
+  const router = useRouter();
   const {
     currentData: quote,
     isFetching,
@@ -48,7 +52,7 @@ export function PassengerInterruptionChoice({
     isMatchingInterruptionQuote(quote, bookingId, requestId) &&
     !isFetching &&
     !isError;
-  const choose = async (decision: "wait" | "stop") => {
+  const choose = async (decision: "wait" | "stop", rescue = false) => {
     if (inFlight.current || (decision === "stop" && !hasQuote)) return;
     inFlight.current = true;
     setError("");
@@ -61,6 +65,7 @@ export function PassengerInterruptionChoice({
         ...(decision === "stop" ? { quoteId: quote!.id } : {}),
       }).unwrap();
       onResolved();
+      if (rescue) router.push({ pathname: "/ride-rescue", params: { id: bookingId } });
     } catch (failure) {
       setError(
         getApiErrorMessage(
@@ -86,8 +91,8 @@ export function PassengerInterruptionChoice({
           </View>
         </View>
         <Text style={styles.description}>
-          Vous pouvez garder votre place et attendre le redémarrage, ou terminer
-          votre trajet ici.
+          {emergency ? "Pour changer de véhicule, confirmez la descente. Vous validerez ensuite le nouveau prix." :
+            "Attendez la reprise ou terminez votre trajet ici."}
         </Text>
         <View style={styles.fare}>
           <Text style={styles.label}>Si vous vous arrêtez ici</Text>
@@ -172,9 +177,12 @@ export function PassengerInterruptionChoice({
               : "M’arrêter ici et payer"}
           </Text>
         </TouchableOpacity>
-        <Text style={styles.footnote}>
-          Attendre ne déclenche aucun paiement.
-        </Text>
+        {emergency && <TouchableOpacity accessibilityRole="button"
+          disabled={isLoading || !hasQuote} onPress={() => void choose("stop", true)}
+          style={[styles.stop, (isLoading || !hasQuote) && styles.disabled]}>
+          <Ionicons name="car-outline" size={22} color={Colors.primary} />
+          <Text style={styles.stopText}>Descendre et voir le tarif de secours</Text>
+        </TouchableOpacity>}
       </View>
     </>
   );

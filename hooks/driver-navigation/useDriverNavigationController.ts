@@ -50,6 +50,7 @@ export function useDriverNavigationController() {
   });
 
   const routeQuery = useDriverNavigationRoute({
+    sharedStop: Boolean(session.foundation.mapState.waypoints?.[session.foundation.mapState.currentWaypointIndex]?.driverStep),
     trip: session.foundation.data.trip,
     tripDepartureCoordinate: session.foundation.data.tripDepartureCoordinate,
     activeRouteDestination: session.foundation.destination.activeRouteDestination,
@@ -97,6 +98,7 @@ export function useDriverNavigationController() {
   };
 
   const stepProgress = useDriverNavigationStepProgress({
+    stopRoute: session.stopRoute,
     stepsRef: session.foundation.refs.stepsRef,
     waypointsRef: session.foundation.refs.waypointsRef,
     currentWaypointIndexRef: session.foundation.refs.currentWaypointIndexRef,
@@ -115,6 +117,7 @@ export function useDriverNavigationController() {
 
 
   useDriverRouteProgressTracking({
+    stopRoute: session.stopRoute,
     data: session.foundation.data,
     refs: session.foundation.refs,
     mapState: session.foundation.mapState,

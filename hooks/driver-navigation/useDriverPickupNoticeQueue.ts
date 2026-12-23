@@ -45,6 +45,10 @@ export function useDriverPickupNoticeQueue(params: Params) {
     if (!p.isScreenActive || !p.isMountedRef.current || event.bookingId !== waypoint.booking.id ||
       !['driver_near_pickup', 'driver_arrived_pickup', 'parties_nearby', 'passenger_ready_pickup'].includes(event.type)) return;
     const type = event.type as PickupNotice['type'];
+    // The active shared-ride step already shows proximity. Preserve passenger
+    // readiness signals and any server notice with a waiting deadline.
+    if (waypoint.driverStep && !event.expiresAt && event.pickupWaitSeconds == null &&
+      (type === 'driver_near_pickup' || type === 'driver_arrived_pickup')) return;
     const notice: PickupNotice = { type, waypoint, distanceMeters: event.distanceMeters, detectedAt: event.detectedAt,
       expiresAt: event.expiresAt, pickupWaitSeconds: event.pickupWaitSeconds };
     if (waypoint.completed || !eligible(notice)) return;

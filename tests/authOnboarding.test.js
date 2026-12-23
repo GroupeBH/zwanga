@@ -78,6 +78,21 @@ test('a failed completion remains retryable without exposing technical errors', 
   e.state.fail = false; find(e.render(), 'onboarding-skip').props.onPress(); assert.equal(e.state.completions, 1);
 });
 
+test('the brand overlays the portrait sky only when there is space and stays clear of enlarged text', t => {
+  const e = screenFixture(t);
+  for (const [width, height, fontScale, overlay] of [
+    [390, 844, 1, true], [360, 900, 1, true], [320, 568, 1, false], [844, 390, 1, false], [390, 844, 2, false],
+  ]) {
+    Object.assign(e.state, { width, height, fontScale });
+    const tree = e.render();
+    const logos = nodes(tree).filter(n => n.type === 'Image' && n.props.source === 'logo');
+    assert.equal(logos.length, 1);
+    assert.equal(nodes(find(tree, 'onboarding-content')).includes(logos[0]), overlay);
+    const { width: w, height: h } = find(tree, 'onboarding-image').props.style;
+    if (overlay) assert.ok(h <= w * 1.08, 'keep the destination marker inside the photo on tall phones');
+  }
+});
+
 test('all text scales; explicit image sizes and pinned actions survive compact, rotated and large-text layouts', t => {
   const e = screenFixture(t);
   for (const [width, height, fontScale] of [[320, 568, 1], [390, 844, 2], [844, 390, 1], [768, 1024, 1]]) {

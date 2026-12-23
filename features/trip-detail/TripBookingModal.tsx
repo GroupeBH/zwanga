@@ -96,7 +96,8 @@ export function TripBookingModal({
   const { fontScale } = useWindowDimensions();
   const confirmingRef = useRef(false);
   const busy = confirming || isBooking || isValidatingDestination;
-  const confirmationLabel = bookingProposedPrice.trim() ? 'Envoyer mon prix' : 'Confirmer la réservation';
+  const confirmationLabel = bookingProposedPrice.trim() ? 'Envoyer mon prix'
+    : guest ? 'Réserver pour l’invité' : 'Confirmer la réservation';
   const amount = estimatedTotal === 0 ? 'Gratuit' : `${estimatedTotal.toLocaleString('fr-FR')} FC`;
   const compact = fontScale > 1.3 || viewportHeight < 650;
   const payment = <BookingPaymentChoices trip={trip} seats={bookingSeats} total={estimatedTotal} value={bookingPaymentMode}
@@ -120,7 +121,7 @@ export function TripBookingModal({
       <KeyboardAvoidingView style={styles.bookingModalOverlay} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <View style={[s.card, { paddingBottom: Math.max(insets.bottom, 16), maxHeight: '95%', flexShrink: 1 }]}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-            <Text style={s.title}>Réserver ce trajet</Text>
+            <Text style={s.title}>{guest ? 'Réserver pour un invité' : 'Réserver ce trajet'}</Text>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel="Fermer la réservation"
               disabled={busy} onPress={close} style={s.close}>
               <Ionicons name="close" size={24} color={Colors.gray[700]} />
@@ -133,10 +134,10 @@ export function TripBookingModal({
             bookingReferences={bookingReferences}
             bookingLocationLabels={bookingLocationLabels}
             header={<>
-              {compact && payment}
               {trip?.requiresPassengerKyc && !guest
-                ? <Text style={s.hint}>Compte passager vérifié requis</Text>
-                : <PassengerChoice draft={guest} change={changeGuest} locked={busy} />}
+                ? <Text style={s.hint}>Compte vérifié requis. Les invités ne sont pas admis sur ce trajet.</Text>
+                : <PassengerChoice draft={guest} change={changeGuest} locked={busy} free={estimatedTotal === 0} />}
+              {compact && payment}
             </>}
             footer={compact && estimatedTotal > 0 ? <Text style={s.hint}>Aucun paiement maintenant</Text> : undefined}
             viewportHeight={viewportHeight}
@@ -180,7 +181,7 @@ export function TripBookingModal({
               onPress={() => { void confirm(); }} disabled={busy} accessibilityState={{ disabled: busy, busy }}>
               {busy ? <ActivityIndicator color={Colors.white} />
                 : <Text style={s.buttonText}>
-                    {compact ? `${bookingProposedPrice.trim() ? 'Proposer' : 'Réserver'} · ${amount}` : confirmationLabel}
+                    {compact ? `${bookingProposedPrice.trim() ? 'Proposer' : guest ? 'Pour l’invité' : 'Réserver'} · ${amount}` : confirmationLabel}
                   </Text>}
             </TouchableOpacity>
           </View>

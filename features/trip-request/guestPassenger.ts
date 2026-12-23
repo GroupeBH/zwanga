@@ -2,6 +2,10 @@ export interface GuestContact { name: string; phone: string }
 export interface GuestDraft extends GuestContact { consent: boolean }
 export type GuestPayload = GuestContact & { consent: true };
 
+export function newGuestDraft(): GuestDraft {
+  return { name: '', phone: '', consent: false };
+}
+
 export function guestPhone(input: string) {
   const number = input.trim().replace(/[\s().-]/g, '');
   const phone = /^(?:0|243)?[1-9]\d{8}$/.test(number) ? '+243' + number.slice(-9) : number.replace(/^00/, '+');

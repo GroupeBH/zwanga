@@ -12,6 +12,8 @@ import { getTokenSessionVersion } from '../tokenSession';
 const BACKGROUND_LOCATION_FETCH_TIMEOUT_MS = 18_000;
 const BACKGROUND_COMPLETE_FAILURE_BACKOFF_MS = 45_000;
 export const TRIP_END_LOCATION_MAX_AGE_MS = 30_000;
+// Evaluate every fix. Space writes only while cruising far from the terminus.
+const CRUISING_CHECKPOINT_MS = 10_000;
 let completeTripRequestInFlight = false;
 let completeTripBackoffUntil = 0;
 let lastTrustedFix: { scope: string; timestamp: number; coordinate: { latitude: number; longitude: number } } | null = null;
@@ -116,6 +118,7 @@ export async function evaluateBackgroundTripEnd(
     session.pendingCompletionAt <= Date.now() && Date.now()-session.pendingCompletionAt<=90_000
     ? session.pendingCompletionAt : null;
   let lastDistanceMeters: number | null = null;
+  let observedAt: number | null = null;
   const sortedLocations = locations
     .filter((location) => location?.mocked !== true &&
       isLocationAccurateEnoughForTripEnd(location) &&
@@ -125,6 +128,7 @@ export async function evaluateBackgroundTripEnd(
 
   for (const location of sortedLocations) {
     if (lastTrustedFix?.scope === scope && location.timestamp <= lastTrustedFix.timestamp) continue;
+    if (durableFixAt != null && durableFixAt <= Date.now() && location.timestamp <= durableFixAt) continue;
     const driverCoordinate = normalizeTripMapCoordinate(
       location.coords.latitude,
       location.coords.longitude,
@@ -132,7 +136,8 @@ export async function evaluateBackgroundTripEnd(
     if (!driverCoordinate) {
       continue;
     }
-    lastTrustedFix = { scope, timestamp: location.timestamp, coordinate: driverCoordinate };
+    observedAt = location.timestamp;
+    lastTrustedFix = { scope, timestamp: observedAt, coordinate: driverCoordinate };
 
     const évaluation = evaluateDestinationAutoComplete({
       destinationCoordinate: session.arrivalCoordinate,
@@ -177,17 +182,28 @@ export async function evaluateBackgroundTripEnd(
     }
   }
 
+  if (observedAt === null) return false;
+  const latestAt = observedAt;
   await updateActiveDriverBackgroundTripSession((currentSession) => {
-    if (currentSession.tripId !== tripId) {
+    if (currentSession.tripId !== tripId ||
+        lastTrustedFix?.scope !== scope || lastTrustedFix.timestamp !== latestAt ||
+        currentSession.arrivalCoordinate?.latitude !== session.arrivalCoordinate?.latitude ||
+        currentSession.arrivalCoordinate?.longitude !== session.arrivalCoordinate?.longitude) {
       return currentSession;
     }
+    const savedAt = currentSession.lastDriverFixAt;
+    if (savedAt != null && latestAt >= savedAt &&
+        latestAt - savedAt < CRUISING_CHECKPOINT_MS &&
+        lastDistanceMeters != null && lastDistanceMeters > Math.max(500, currentSession.autoCompleteDistanceMeters ?? 0) &&
+        nearDestinationSinceMs == null && currentSession.nearDestinationSinceMs == null &&
+        pendingCompletionAt == null && currentSession.pendingCompletionAt == null) return currentSession;
 
     return {
       ...currentSession,
       lastDriverCoordinate: previousDriverCoordinate,
       lastDriverFixAt: previousDriverCoordinate?.latitude !== currentSession.lastDriverCoordinate?.latitude ||
         previousDriverCoordinate?.longitude !== currentSession.lastDriverCoordinate?.longitude
-        ? lastTrustedFix?.scope === scope ? lastTrustedFix.timestamp : null : currentSession.lastDriverFixAt,
+        ? latestAt : currentSession.lastDriverFixAt,
       pendingCompletionAt,
       nearDestinationSinceMs,
     };

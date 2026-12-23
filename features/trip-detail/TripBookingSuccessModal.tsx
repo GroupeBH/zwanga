@@ -5,9 +5,10 @@ import React from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { RideModal as Modal } from '@/features/navigation/RideModal';
 import type { EdgeInsets } from 'react-native-safe-area-context';
+import type { BookingSuccess } from '@/hooks/trip-detail/useTripDetailBookingState';
 
 interface TripBookingSuccessModalProps {
-  bookingSuccess: { visible: boolean; seats: number; };
+  bookingSuccess: BookingSuccess;
   insets: EdgeInsets;
   closeBookingSuccessModal: () => void;
   handleViewBookings: () => void;
@@ -26,9 +27,10 @@ export function TripBookingSuccessModal({
           <View style={styles.feedbackModalIcon}>
             <Ionicons name="checkmark-circle" size={32} color={Colors.white} />
           </View>
-          <Text style={styles.feedbackModalTitle}>Réservation envoyée</Text>
+          <Text style={styles.feedbackModalTitle}>{bookingSuccess.forGuest ? 'Réservation pour votre invité' : 'Réservation envoyée'}</Text>
           <Text style={styles.feedbackModalText}>
             {bookingSuccess.seats} place{bookingSuccess.seats > 1 ? 's' : ''} · En attente du conducteur
+            {bookingSuccess.forGuest && '\nVous pourrez suivre le trajet à distance.'}
           </Text>
           <View style={styles.feedbackModalActions}>
             <TouchableOpacity

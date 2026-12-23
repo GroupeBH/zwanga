@@ -4,7 +4,7 @@ import { RideRecoveryControl } from '@/features/ride-recovery/RideRecoveryContro
 import type { useNavigationAssistance } from '@/hooks/navigation/useNavigationAssistance';
 import type { useDriverNavigationController } from '@/hooks/driver-navigation/useDriverNavigationController';
 import { Ionicons } from '@expo/vector-icons';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { DriverNavigationPassengersBar } from './DriverNavigationPassengersBar';
 import { DriverDropoffReceipts } from './DriverDropoffReceipts';
@@ -19,6 +19,7 @@ import { ConfirmCashReceipt } from '@/features/driver-payments/ConfirmCashReceip
 import { RidePaymentNotice } from '@/features/ride-payment/RidePaymentNotice';
 import { DriverDestinationChangeRequests } from '@/features/destination-change/DriverDestinationChangeRequests';
 import { DriverRideWaiting } from '@/features/ride-waiting/DriverRideWaiting';
+import { useDriverRideActions } from '@/store/api/driverRideActionsApi';
 
 const EMPTY_BOOKINGS: NonNullable<Props['model']['session']['foundation']['data']['bookings']> = [];
 
@@ -36,20 +37,32 @@ export function DriverNavigationTopPanel({ model, assistance, onCompleteTrip, do
   const offline = data.offlineTrip || data.offlineBookings;
   const [destinationChangePending, setDestinationChangePending] = useState(false);
   const [stopOpen, setStopOpen] = useState(false);
+  const actionsActive = data.isTripOngoing && data.isScreenActive && !offline;
+  const actions = useDriverRideActions(data.trip, data.bookings, actionsActive, stopOpen);
   const hasUrgentDropoff = Boolean(passengers.activePassengerInterruptionBooking);
   const hasPendingBooking = data.isTripOngoing && !hasUrgentDropoff && Boolean(passengers.activePendingBooking);
   const pendingLayout = getDriverPendingBookingLayout(height, data.insets.top, data.insets.bottom, fontScale, dockHeight);
   const layout = getDriverNavigationLayout(height, data.insets.top, data.insets.bottom, fontScale, dockHeight);
   const nextStop = mapState.waypoints[mapState.currentWaypointIndex];
+  const passengerAt = nextStop && (mapState.livePassengerLocations?.[nextStop.booking.id]?.updatedAt ??
+    nextStop.booking.passengerLocationUpdatedAt);
+  const body = useRef<ScrollView>(null);
+  const stepId = nextStop?.driverStep ? nextStop.id : undefined;
+  useEffect(() => {
+    if (stepId) body.current?.scrollTo({ y: 0, animated: false });
+  }, [stepId]);
   const nextPaymentBooking = !nextStop?.completed && nextStop?.booking
     ? data.bookings?.find(booking => booking.id === nextStop.booking!.id) : undefined;
   const cashToCollect = requestCashToCollect(data.trip, data.driverId, data.bookings);
   // A decision or the end of the trip gets the room it needs; ordinary driving keeps a clear band of map.
+  const normalHeight = stepId ? Math.max(layout.panelMaxHeight,
+    Math.min(layout.priorityPanelMaxHeight, fontScale > 1.15 ? 226 : 195)) : layout.panelMaxHeight;
   const panelMaxHeight = hasPendingBooking || hasUrgentDropoff || destinationChangePending || stopOpen || cashToCollect ||
-    (data.isTripOngoing && onCompleteTrip) ? pendingLayout.panelMaxHeight : layout.panelMaxHeight;
-  const hidePassengerPanel = usePassengerPanelVisibility(data.tripId, nextStop, mapState.currentLocation,
+    (data.isTripOngoing && onCompleteTrip) ? pendingLayout.panelMaxHeight : normalHeight;
+  const cruising = usePassengerPanelVisibility(data.tripId, nextStop, mapState.currentLocation,
     data.isTripOngoing && data.isScreenActive && !offline && !hasPendingBooking && !hasUrgentDropoff &&
-    !passengers.activeDriverInterruptionRequest);
+    !passengers.activeDriverInterruptionRequest && !nextStop?.driverStep);
+  const hidePassengerPanel = cruising && !nextStop?.driverStep;
   // The fixed dock opens the full contact list during the ride. Keep the named shortcut for shared rides.
   const contactActions = !data.isTripOngoing && <NavigationAssistanceButtons inline showSos={false} role="driver"
     onContact={assistance.openContacts} onSos={assistance.openSos} disabled={!assistance.enabled} />;
@@ -58,12 +71,17 @@ export function DriverNavigationTopPanel({ model, assistance, onCompleteTrip, do
       condensed driverNavigation mapCompact hideWhenCruising={hidePassengerPanel} driverOverviewOnly={hasPendingBooking}
       preferredBookingId={!nextStop?.completed ? nextStop?.booking?.id : undefined}
       preferredStage={!nextStop?.completed ? nextStop?.type : undefined}
+      counterpartFixAt={passengerAt ? new Date(passengerAt).getTime() : undefined}
+      missedBookingId={mapState.waypoints.find(point => point.stopStatus === 'missed')?.booking.id}
       fix={mapState.currentLocation ? { ...mapState.currentLocation.coords, recordedAt: mapState.currentLocation.timestamp, accuracy: mapState.currentLocation.coords.accuracy ?? undefined } : null}
       destination={data.tripArrivalCoordinate} />
   </View> : null;
   const paymentNamed = hidePassengerPanel || !data.isTripOngoing;
   const paymentNotice = nextPaymentBooking ? <RidePaymentNotice compact warningsOnly={nextStop?.type === 'pickup'}
     booking={nextPaymentBooking} active={data.isScreenActive} offline={Boolean(offline)} /> : null;
+  const reminder = <DriverNearArrivalPaymentNotice key="payment-reminder"
+    booking={driverPaymentReminder(data.trip, data.driverId, data.bookings, nextStop, mapState.currentLocation, Date.now(), model.session.stopRoute)}
+    active={data.isScreenActive && !offline && !hasUrgentDropoff && !hasPendingBooking} />;
   const urgent = data.isTripOngoing && (hasUrgentDropoff || hasPendingBooking) ? <DriverNavigationPassengersBar
     onContact={assistance.openContact} foundation={model.session.foundation}
     passengerPresentation={model.passengerPresentation} bookingActions={model.bookingActions} /> : null;
@@ -74,25 +92,24 @@ export function DriverNavigationTopPanel({ model, assistance, onCompleteTrip, do
     <View style={[styles.journey, { maxHeight: panelMaxHeight }]}>
     <LocationAccessBanner active={data.isScreenActive && data.isTripOngoing} background="ride" />
     {urgent && (fontScale > 1.3 ? <ScrollView style={styles.urgentScroll} bounces={false} showsVerticalScrollIndicator>{urgent}</ScrollView> : urgent)}
-    <ScrollView style={[styles.bodyScroll, (hasUrgentDropoff || hasPendingBooking) && styles.priorityFooter]}
+    <ScrollView ref={body} style={[styles.bodyScroll, (hasUrgentDropoff || hasPendingBooking) && styles.priorityFooter]}
       contentContainerStyle={styles.journeyContent} showsVerticalScrollIndicator bounces={false}>
     {/* The passenger's request expires after three minutes: it comes first, with room for both answers. */}
     <DriverDestinationChangeRequests bookings={data.bookings} onPendingChange={setDestinationChangePending}
-      active={data.isTripOngoing && data.isScreenActive && !offline} />
+      actions={actions} active={actionsActive} />
     {/* Stop requests (10 minutes to answer), running stops and paid waiting at a pickup point. */}
     <DriverRideWaiting bookings={data.bookings} trip={data.trip} onPendingChange={setStopOpen}
-      active={data.isTripOngoing && data.isScreenActive && !offline} />
+      actions={actions} active={actionsActive} />
     {cashToCollect && data.isScreenActive && !offline && !hasUrgentDropoff && !hasPendingBooking && <View>
       <Text style={styles.collectionTitle}>Arrivée confirmée · règlement en attente</Text>
       <ConfirmCashReceipt booking={cashToCollect} />
     </View>}
-    <DriverNearArrivalPaymentNotice booking={driverPaymentReminder(data.trip, data.driverId, data.bookings, nextStop, mapState.currentLocation)}
-      active={data.isScreenActive && !offline && !hasUrgentDropoff && !hasPendingBooking} />
+    {!stepId && reminder}
     {/* Who is next and where, then the action to take: never below reminders that need no answer. */}
     {(data.isTripOngoing || data.trip?.status === 'completed') && !hasUrgentDropoff && !hasPendingBooking && <View style={styles.details}>
       {data.trip?.status === 'completed' && <DriverDropoffReceipts bookings={data.bookings ?? EMPTY_BOOKINGS} tripId={data.tripId} active={data.isScreenActive} />}
       {data.isTripOngoing && !hidePassengerPanel && !(cashToCollect && mapState.waypoints.every(point => point.completed)) && <DriverNavigationPassengersBar
-        compact showContactShortcut={assistance.contactCount > 1} contactDisabled={!assistance.enabled}
+        compact stopRoute={model.session.stopRoute} showContactShortcut={assistance.contactCount > 1} contactDisabled={!assistance.enabled}
         onContact={assistance.openContact}
         foundation={model.session.foundation} passengerPresentation={model.passengerPresentation} bookingActions={model.bookingActions} />}
       {data.isTripOngoing && onCompleteTrip && <TouchableOpacity testID="driver-finish-trip" style={styles.finish}
@@ -105,6 +122,7 @@ export function DriverNavigationTopPanel({ model, assistance, onCompleteTrip, do
       </TouchableOpacity>}
     </View>}
     {recovery}
+    {stepId && reminder}
     {contactActions && <View style={styles.actions}>{contactActions}</View>}
     {/* One line while driving; a payment problem keeps its full explanation. The fare is settled at the dropoff:
         on the way to a pickup, only a payment problem is shown (and no empty space is left when there is none). */}

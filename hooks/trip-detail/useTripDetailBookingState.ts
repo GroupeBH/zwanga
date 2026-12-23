@@ -8,11 +8,12 @@ import {
 import { useGetAverageRatingQuery, useGetReviewPageQuery } from '@/store/api/reviewApi';
 import { useCreateTripShareLinkMutation } from '@/store/api/trackingApi';
 import { useGetKycStatusQuery } from '@/store/api/userApi';
-import type { TripPaymentMode } from '@/types';
+import type { Trip, TripPaymentMode } from '@/types';
 import { type RouteInfo } from '@/utils/routeApi';
 import { useEffect, useRef, useState } from 'react';
 import { InteractionManager, Platform } from 'react-native';
-import type { Trip } from '@/types';
+
+export type BookingSuccess = { visible: boolean; seats: number; forGuest: boolean };
 
 interface Params {
   trip: Trip | undefined;
@@ -48,19 +49,18 @@ export function useTripDetailBookingState({
   const [showDestinationPicker, setShowDestinationPicker] = useState(false);
   const [shouldAutofillPassengerOrigin, setShouldAutofillPassengerOrigin] = useState(false);
   const [isValidatingDestination, setIsValidatingDestination] = useState(false);
-  const [bookingSuccess, setBookingSuccess] = useState<{ visible: boolean; seats: number }>({
+  const [bookingSuccess, setBookingSuccess] = useState<BookingSuccess>({
     visible: false,
     seats: 0,
+    forGuest: false,
   });
   const [mapModalVisible, setMapModalVisible] = useState(false);
   const [isDetailMapReady, setIsDetailMapReady] = useState(false);
   const [reviewsModalVisible, setReviewsModalVisible] = useState(false);
-  const [selectedReviewUserId, setSelectedReviewUserId] = useState<string | null>(null);
-  const [selectedReviewUserName, setSelectedReviewUserName] = useState<string | null>(null);
   const { shouldShow: shouldShowTripGuide, complete: completeTripGuide } =
     useTutorialGuide('trip_detail_screen');
   const [tripGuideVisible, setTripGuideVisible] = useState(false);
-  const [routeCoordinates, setRouteCoordinates] = useState<Array<{ latitude: number; longitude: number }> | null>(null);
+  const [routeCoordinates, setRouteCoordinates] = useState<{ latitude: number; longitude: number }[] | null>(null);
   const [isLoadingRoute, setIsLoadingRoute] = useState(false);
   const [routeInfo, setRouteInfo] = useState<RouteInfo | null>(null);
   const [estimatedArrivalTime, setEstimatedArrivalTime] = useState<Date | null>(null);

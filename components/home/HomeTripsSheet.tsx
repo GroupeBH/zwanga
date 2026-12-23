@@ -110,16 +110,19 @@ export const HomeTripsSheet = React.memo(function HomeTripsSheet({
               </View>
             </>
           ) : (
-            <>
-              <TouchableOpacity activeOpacity={0.8} accessibilityRole="button"
-                accessibilityLabel="Où allez-vous ?" accessibilityHint="Ouvrir le formulaire de commande de trajet."
-                style={styles.searchBar} onPress={() => router.push(getTripRequestCreateHref({ entry: 'home' }))}>
-                <Ionicons name="search-outline" size={24} color={HOME_DASHBOARD_COLORS.rust} accessible={false} />
-                <View style={styles.searchCopy}>
-                  <Text style={styles.searchPlaceholder}>Où allez-vous ?</Text>
-                </View>
-              </TouchableOpacity>
-            </>
+            <TouchableOpacity activeOpacity={0.8} accessibilityRole="button"
+              accessibilityLabel="Où allez-vous ? Commander un trajet"
+              accessibilityHint="Ouvre le choix de la destination."
+              style={styles.searchBar} onPress={() => router.push(getTripRequestCreateHref({ entry: 'home' }))}>
+              <View style={styles.searchIcon}>
+                <Ionicons name="search" size={23} color={HOME_DASHBOARD_COLORS.orange} accessible={false} />
+              </View>
+              <View style={styles.searchCopy}>
+                <Text style={styles.searchTitle}>Où allez-vous ?</Text>
+                <Text style={styles.searchHint}>Commander un trajet</Text>
+              </View>
+              {fontScale <= 1.3 && <Ionicons name="arrow-forward" size={24} color="#FFFFFF" accessible={false} />}
+            </TouchableOpacity>
           )}
           <View testID="home-discovery-actions" style={styles.feedSection}>
             <View style={styles.feedHeading}>

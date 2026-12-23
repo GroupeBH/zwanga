@@ -22,6 +22,15 @@ test('driver tracking follows the single guest booking, including on a shared tr
   for (const value of [null, undefined, NaN, 100_000, 226_000]) assert.equal(recentDriverFix(value, 220_000), false);
 });
 
+test('a guest driver interruption is not mistaken for an upcoming departure', () => {
+  const aboard = { ...booking, pickedUp: true };
+  const paused = { ...trip, status: 'upcoming', interruptionRequest: { status: 'confirmed' } };
+  assert.equal(remoteRideState(aboard, paused, 'owner').status, 'Trajet en pause');
+  assert.equal(remoteRideState(aboard, paused, 'other').pause, null);
+  assert.equal(remoteRideState({ ...aboard, droppedOff: true }, paused, 'owner').pause, null);
+  assert.equal(remoteRideState(aboard, { ...trip, interruptionRequest: { status: 'pending' } }, 'owner').status, 'Arrêt demandé');
+});
+
 test('guest stages remain driver-only offline, including a stale passenger arrival prompt', () => {
   const snapshot = { confirmationMode: 'shared', arrivalAssistance: { id: 'old', canAccept: true, expiresAt: '2099-01-01' } };
   const stages = rideBookingStages({ ...booking, pickedUp: true }, snapshot, [], 'passenger', null, true);
@@ -81,6 +90,7 @@ test('remote screen shows only a fresh driver fix and switches to details at dro
       ScrollView: 'ScrollView', StyleSheet: { create: styles => styles } },
     '@expo/vector-icons': { Ionicons: 'Icon' },
     '@/features/navigation/NavigationLoading': { NavigationLoading: 'Loading' },
+    '@/store/api/guestRidesApi': {},
     './PassengerNavigationMap': { PassengerNavigationMap: 'Map' },
   })('features/passenger-navigation/GuestRideMonitor.tsx');
   const point = { latitude: -4.3, longitude: 15.3 };

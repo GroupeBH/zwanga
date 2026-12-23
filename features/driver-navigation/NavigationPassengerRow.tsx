@@ -17,7 +17,9 @@ export const NavigationPassengerRow = memo(function NavigationPassengerRow({ ite
   const canOpen = item.status !== 'droppedOff' && !item.waypoint.completed;
   return (
     <View style={[styles.row, item.isNext && styles.nextRow]}>
-      {item.isNext ? <Text style={styles.nextLabel}>PROCHAIN ARRÊT</Text> : null}
+      {item.waypoint.stopStatus === 'missed' ? <Text style={styles.nextLabel}>ARRÊT DÉPASSÉ · À VÉRIFIER</Text>
+        : item.isNext ? <Text style={styles.nextLabel}>PROCHAIN ARRÊT</Text>
+        : item.waypoint.stopStatus === 'together' ? <Text style={styles.nextLabel}>AU MÊME ARRÊT</Text> : null}
       <Text style={styles.name}>{item.name}</Text>
       <Text style={styles.status}>{labels.status} · {labels.seats}</Text>
       <Text style={styles.locationLabel}>{labels.location}</Text>

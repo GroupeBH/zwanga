@@ -42,9 +42,9 @@ const previews = samples.map(sample => {
     },
     '@react-navigation/native': { useIsFocused: () => true }, 'expo-router': { useRouter: () => ({ push() {} }) },
     'expo-status-bar': { StatusBar: () => null },
-    'expo-linear-gradient': { LinearGradient: ({ colors, locations, style }) => h(native.View, {
-      style: [style, { backgroundImage: `linear-gradient(to bottom, ${colors.map((color, i) => `${color} ${locations[i] * 100}%`).join(',')})` }],
-    }) },
+    'expo-linear-gradient': { LinearGradient: ({ colors, locations, style, end, children }) => h(native.View, {
+      style: [style, { backgroundImage: `linear-gradient(to ${end?.x === 1 ? 'right' : 'bottom'}, ${colors.map((color, i) => `${color} ${locations[i] * 100}%`).join(',')})` }],
+    }, children) },
     '@/components/UpdateAnnouncementsChoice': { UpdateAnnouncementsChoice: () => null },
     '@/components/GuestUpdateNotice': { GuestUpdateNotice: () => null },
     '@/assets/images/zwanga-transparent.png': { uri: logo },

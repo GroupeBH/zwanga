@@ -23,30 +23,23 @@ test('GPS policy still rejects inaccurate, future, mocked and malformed fixes', 
     }))]) assert.equal(policy.isUsableNearbyDriverPosition(value, now), false);
 });
 
-test('moving and stationary drivers update every 3 minutes, only with a newer fix', () => {
+test('drivers publish at 15s in motion and 45s while stationary, with a recent accurate fix', () => {
   const start = 100000, previous = fix(start);
-  assert.equal(policy.shouldSendNearbyDriverPosition(null, previous, 0, start), true);
-  assert.equal(policy.shouldSendNearbyDriverPosition(previous, fix(start + 59999, 1), start, start + 59999), false);
-  assert.equal(policy.shouldSendNearbyDriverPosition(previous, fix(start + 60000, 0.002), start, start + 60000), false);
-  assert.equal(policy.shouldSendNearbyDriverPosition(previous, fix(start + 60000, 0.0001), start, start + 60000), false);
-  assert.equal(policy.shouldSendNearbyDriverPosition(previous, fix(start + 179999), start, start + 179999), false);
-  assert.equal(policy.shouldSendNearbyDriverPosition(previous, fix(start + 180000), start, start + 180000), true);
-  assert.equal(policy.shouldSendNearbyDriverPosition(previous, fix(start + 180000), start + 20000, start + 180000), true, 'HTTP response latency does not double the period');
+  const canSend = (age, distance = 0) => policy.shouldSendNearbyDriverPosition(previous, fix(start + age, distance), start, start + age);
+  assert.equal(canSend(14999, 0.001), false);
+  assert.equal(canSend(15000, 0.001), true);
+  assert.equal(canSend(15000, 0.00005), false);
+  assert.equal(canSend(44999), false);
+  assert.equal(canSend(45000), true);
+  assert.equal(policy.shouldSendNearbyDriverPosition(null, previous, 0, start + 31000), false);
   assert.equal(policy.shouldSendNearbyDriverPosition(previous, previous, start, start + 120000), false);
-});
-
-test('old discovery fixes keep ordering and the 3-minute upload cadence', () => {
-  const now = Date.now(), previous = fix(now - 86400000);
-  assert.equal(policy.shouldSendNearbyDriverPosition(null, previous, 0, now), true);
-  assert.equal(policy.shouldSendNearbyDriverPosition(previous, fix(previous.timestamp + 1000), now, now + 1000), false);
-  assert.equal(policy.shouldSendNearbyDriverPosition(previous, fix(previous.timestamp + 1000), now, now + 180000), true);
-  assert.equal(policy.shouldSendNearbyDriverPosition(previous, previous, now, now + 180000), false);
-  assert.equal(policy.shouldSendNearbyDriverPosition(previous, fix(previous.timestamp - 1), now, now + 180000), false);
+  const poor = fix(start); poor.coords.accuracy = 101;
+  assert.equal(policy.shouldSendNearbyDriverPosition(null, poor, 0, start), false);
 });
 
 const OWNER_KEY = 'zwanga.nearbyDriverLocationConsent.v1';
 const disabledKey = id => `zwanga.nearbyDriverLocationDisabled.v1:${id}`;
-function fixture({ savedOwner = 'driver', platform = 'android', disk = new Map(), initialRunning = false, interval = 180000 } = {}) {
+function fixture({ savedOwner = 'driver', platform = 'android', disk = new Map(), initialRunning = false, interval = 15000 } = {}) {
   if (savedOwner && !disk.has(OWNER_KEY)) disk.set(OWNER_KEY, savedOwner);
   let version = 0, trip = null, passenger = null, running = initialRunning, permission = true;
   let waitStart, waitPermission, waitRead, waitRemove, account = 'driver';
@@ -160,20 +153,20 @@ test('balanced profile is started once, with visible indicator and Android foreg
   assert.equal(await f.api.ensureNearbyDriverLocation('driver'), true);
   assert.equal(f.starts.length, 1);
   const options = f.starts[0].options;
-  assert.equal(options.accuracy, 3); assert.equal(options.timeInterval, 180000);
-  assert.equal(options.deferredUpdatesInterval, 180000); assert.equal(options.showsBackgroundLocationIndicator, true);
+  assert.equal(options.accuracy, 3); assert.equal(options.timeInterval, 15000);
+  assert.equal(options.deferredUpdatesInterval, 15000); assert.equal(options.showsBackgroundLocationIndicator, true);
   assert.equal(options.foregroundService.killServiceOnDestroy, false);
   assert.equal(options.distanceInterval, 0); assert.equal(options.pausesUpdatesAutomatically, false);
   const ios = fixture({ platform: 'ios' }); await ios.api.ensureNearbyDriverLocation('driver');
   assert.equal(ios.starts[0].options.foregroundService, undefined);
 });
 
-test('an existing native registration adopts the 3-minute cadence once on foreground return', async () => {
+test('an existing native registration adopts the 15-second cadence once on foreground return', async () => {
   const f = fixture({ initialRunning: true, interval: 60000 });
   await f.api.ensureNearbyDriverLocation('driver');
   await f.api.ensureNearbyDriverLocation('driver');
   assert.equal(f.stops.length, 1); assert.equal(f.starts.length, 1);
-  assert.equal(f.starts[0].options.timeInterval, 180000);
+  assert.equal(f.starts[0].options.timeInterval, 15000);
 });
 
 test('iOS migrates stationary discovery to a 50m filter once without pausing availability or altering Android', async () => {
@@ -184,7 +177,7 @@ test('iOS migrates stationary discovery to a 50m filter once without pausing ava
   assert.equal(f.starts[0].options.distanceInterval, 50);
   assert.equal(f.starts[0].options.pausesUpdatesAutomatically, false);
   assert.equal(f.starts[0].options.accuracy, 3);
-  assert.equal(f.starts[0].options.timeInterval, 180000);
+  assert.equal(f.starts[0].options.timeInterval, 15000);
 });
 
 test('iOS discovery batches foreground processing but preserves timestamps, opt-out and ride takeover', async t => {
@@ -219,15 +212,14 @@ test('a registered task delivers a fresh position while the app is backgrounded 
   assert.equal(f.sends.length, 1); assert.equal(f.running(), true);
 });
 
-test('a delayed native batch sends only the newest position, even older than 30 seconds', async () => {
+test('a delayed native batch skips all stale positions, even the newest one', async () => {
   const f = fixture(); await f.api.ensureNearbyDriverLocation('driver');
   f.appState.currentState = 'background';
   const newest = fix(Date.now() - 86400000, 1);
   await f.definitions[0].handler({ data: { locations: [
     fix(newest.timestamp - 180000), newest, fix(newest.timestamp - 60000),
   ] } });
-  assert.equal(f.sends.length, 1);
-  assert.equal(f.sends[0][1], newest, 'preserve the native timestamp, never pretend it is current');
+  assert.equal(f.sends.length, 0);
 });
 
 test('starting a ride pauses discovery before precise GPS; no second reader or upload during rides', async () => {

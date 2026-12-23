@@ -10,6 +10,35 @@ const trip = Object.freeze({ id: 'trip', departure: Object.freeze({ name: 'Dépa
 const gps = Object.freeze({ coords: Object.freeze({ latitude: -4.31, longitude: 15.28 }), timestamp: 1000 });
 const response = Object.freeze({ formattedAddress: '12 Avenue de Démonstration, Kinshasa', lat: -4.3101, lng: 15.2801 });
 
+test('direct guest entry starts at the published pickup, clears past consent and never requests the organizer’s location', t => {
+  const f = fixture(t);
+  f.render().openBookingModal('guest');
+  const first = f.render();
+  assert.equal(f.params.bookingModalVisible, true);
+  assert.deepEqual(first.guest, { name: '', phone: '', consent: false });
+  assert.equal(f.params.passengerOrigin.latitude, trip.departure.lat);
+  assert.equal(f.params.passengerDestination.longitude, trip.arrival.lng);
+  assert.equal(f.params.shouldAutofillPassengerOrigin, false);
+  assert.equal(f.reads.some(read => read.args?.lat === gps.coords.latitude), false);
+  first.changeGuest({ name: 'Invité Test', phone: '0810000000', consent: true });
+  f.render().openBookingModal('guest');
+  assert.deepEqual(f.render().guest, { name: '', phone: '', consent: false });
+  f.render().openBookingModal();
+  assert.equal(f.render().guest, null);
+  assert.equal(f.params.passengerOrigin.latitude, gps.coords.latitude);
+  assert.equal(f.writes.includes('permission'), false);
+});
+
+test('a guest shortcut cannot open a personal booking for a verified-only trip', t => {
+  const f = fixture(t);
+  f.params.trip = { ...trip, requiresPassengerKyc: true };
+  f.render().openBookingModal('guest');
+  assert.equal(f.params.bookingModalVisible, false);
+  f.render().openBookingModal();
+  assert.equal(f.params.bookingModalVisible, true);
+  assert.equal(f.render().guest, null);
+});
+
 test('booking for a guest uses the published pickup and never auto-fills the organizer GPS after switching', t => {
   const f = fixture(t);
   f.render().openBookingModal();

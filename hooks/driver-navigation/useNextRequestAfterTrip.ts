@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Trip, TripRequest } from '@/types';
 import type { MapCoordinate } from '@/utils/tripCoordinates';
 import { ownsTrip } from '@/features/activity/tripParticipation';
-import { homePriorityKeys } from '@/features/home/homePriorityDismissal';
+import { canHighlightRequest, homePriorityKeys } from '@/features/home/homePriorityDismissal';
 import { HOME_ACTIVITY_POLL_MS } from '@/features/home/homeModel';
 import { isTripRequestWithinAcceptanceWindow } from '@/features/trip-request/requestExpiration';
 import { isRequestUnassigned, rankRequestsByProximity } from '@/features/trip-request/requestPriority';
@@ -40,7 +40,7 @@ export function useNextRequestAfterTrip({ trip, active, blocked, coordinate }: P
   // Never use a cached list while the post-completion refresh is still pending or failed.
   const eligible = readsEnabled && isSuccess && !isFetching && !isError ? (currentData ?? []).filter(request =>
     request.passengerId !== user?.id && request.tripId !== trip?.id && isRequestUnassigned(request)
-    && isTripRequestWithinAcceptanceWindow(request)
+    && isTripRequestWithinAcceptanceWindow(request) && canHighlightRequest(request)
     && !hiddenHomePriorities[homePriorityKeys.nearbyRequest(request)]
     && !request.offers?.some(offer => offer.driverId === user?.id && offer.status === 'pending')) : [];
   if (readsEnabled && !isFetching) {
@@ -50,7 +50,7 @@ export function useNextRequestAfterTrip({ trip, active, blocked, coordinate }: P
       ?? rankRequestsByProximity(eligible, coordinate)[0] ?? null;
   }
   const selected = shown.current.request;
-  const request = selected && isTripRequestWithinAcceptanceWindow(selected) ? selected : null;
+  const request = selected && isTripRequestWithinAcceptanceWindow(selected) && canHighlightRequest(selected) ? selected : null;
   return { request, enabled, userId: user?.id, dismissPriority: (key: string) => {
     dismissPriority(key);
     setHandledScope(scope);

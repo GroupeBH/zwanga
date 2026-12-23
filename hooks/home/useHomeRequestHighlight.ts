@@ -6,7 +6,7 @@ import { startHomeRequestHighlight } from '@/store/slices/homeRequestHighlightsS
 import type { TripRequest } from '@/types';
 import type { MapCoordinate } from '@/utils/tripCoordinates';
 import { useEffect, useState } from 'react';
-import { EMPTY_HIDDEN_HOME_PRIORITIES, homePriorityKeys, type HiddenHomePriorities } from '@/features/home/homePriorityDismissal';
+import { canHighlightRequest, EMPTY_HIDDEN_HOME_PRIORITIES, homePriorityKeys, homeRequestHighlightKey, type HiddenHomePriorities } from '@/features/home/homePriorityDismissal';
 
 type Props = {
   enabled: boolean;
@@ -24,17 +24,24 @@ export function useHomeRequestHighlight({ enabled, userId, requests, driverCoord
   const deadlines = highlights.userId === userId ? highlights.expiresAtById : undefined;
   const [, forceUpdate] = useState(0);
   const now = Date.now();
-  const candidate = requests.find(request => request.passengerId !== userId && isRequestUnassigned(request)
-    && isTripRequestWithinAcceptanceWindow(request, now)
-    && !hiddenHomePriorities[homePriorityKeys.nearbyRequest(request)]
-    // A spent highlight must not occupy the queue ahead of unseen commands.
-    // This affects presentation only; the original request stays in the list.
-    && (deadlines?.[request.id] === undefined || deadlines[request.id] > now)) ?? null;
+  const eligible = (request: TripRequest) => {
+    const deadline = deadlines?.[homeRequestHighlightKey(request)];
+    return request.passengerId !== userId && isRequestUnassigned(request)
+      && isTripRequestWithinAcceptanceWindow(request, now)
+      && !hiddenHomePriorities[homePriorityKeys.nearbyRequest(request)]
+      && (deadline === undefined || deadline > now);
+  };
+  // The list remains browsable. Only a fresh invitation can bring an edited
+  // request back into the decision modal, ahead of ordinary suggestions.
+  const candidate = requests.find(request => request.renewedInvitation && canHighlightRequest(request, now) && eligible(request))
+    ?? requests.find(request => request.renewedInvitation === undefined && eligible(request)) ?? null;
   const canShow = enabled && appActive && Boolean(userId && userId === authenticatedUserId)
     && candidate !== null && candidate.passengerId !== userId
     && isRequestUnassigned(candidate) && isTripRequestWithinAcceptanceWindow(candidate, now);
-  const requestId = canShow ? candidate?.id : undefined;
-  const expiresAt = requestId ? deadlines?.[requestId] : undefined;
+  const requestId = canShow && candidate ? homeRequestHighlightKey(candidate) : undefined;
+  const highlightEnd = requestId ? deadlines?.[requestId] : undefined;
+  const expiresAt = highlightEnd !== undefined && candidate?.renewedInvitation
+    ? Math.min(highlightEnd, Date.parse(candidate.renewedInvitation.expiresAt)) : highlightEnd;
 
   useEffect(() => {
     if (requestId && userId && expiresAt === undefined) {

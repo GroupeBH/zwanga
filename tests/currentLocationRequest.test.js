@@ -27,6 +27,18 @@ test('concurrent callers share a cancellable GPS watch; aborting one does not ca
   assert.equal(f.watches[0].removed, 1);
 });
 
+test('discovery watchdog never starts a high accuracy watch after a missing fix', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = fixture();
+  const result = f.requestCurrentLocation(true, new AbortController().signal,
+    { fallback: false, allowHighAccuracyFallback: false });
+  await tick();
+  t.mock.timers.tick(f.CURRENT_POSITION_TIMEOUT_MS); await tick();
+  assert.deepEqual(f.watches.map(w => w.options.accuracy), [3]);
+  assert.equal(await result, null);
+  assert.equal(f.watches[0].removed, 1);
+});
+
 test('no fix stops GPS at the deadline and subsequent requests can recover', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const f = fixture(), a = f.read(); await tick();

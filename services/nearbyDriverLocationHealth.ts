@@ -1,18 +1,18 @@
 import { getTokenSessionVersion } from './tokenSession';
-import { NEARBY_DRIVER_INTERVAL_MS } from './nearbyDriverLocationPolicy';
 
 type Health = {
   nativeStartedAt: number | null;
   lastFixAt: number | null;
   lastSentAt: number | null;
   lastSentFixAt: number | null;
+  stationary?: boolean;
 };
 const empty = (): Health => ({ nativeStartedAt: null, lastFixAt: null, lastSentAt: null, lastSentFixAt: null });
 let scope = '';
 let health = empty();
 const listeners = new Set<() => void>();
 
-// Diagnostics contain timestamps only, never coordinates or credentials.
+// Only timing and motion state, never coordinates or credentials.
 export function getNearbyDriverLocationHealth(userId: string): Health {
   return scope === `${getTokenSessionVersion()}:${userId}` ? { ...health } : empty();
 }
@@ -35,8 +35,14 @@ export function subscribeNearbyDriverHealth(listener: () => void) {
   return () => { listeners.delete(listener); };
 }
 
-export function needsNearbyDriverNativeRecovery(userId: string, now = Date.now()) {
+export function needsNearbyDriverNativeRecovery(userId: string, now = Date.now(), distanceFiltered = false) {
   const state = getNearbyDriverLocationHealth(userId);
-  return state.nativeStartedAt !== null &&
-    now - Math.max(state.nativeStartedAt, state.lastFixAt ?? 0) >= 2 * NEARBY_DRIVER_INTERVAL_MS;
+  if (state.nativeStartedAt === null) return false;
+  const silence = now - Math.max(state.nativeStartedAt, state.lastFixAt ?? 0);
+  // With the iOS 50 m filter, stationary drivers may have only foreground fixes.
+  // Require fresh acknowledged evidence and keep a hard limit for a stuck task.
+  const stationary = distanceFiltered && state.stationary && state.lastSentFixAt !== null &&
+    state.lastSentFixAt >= state.nativeStartedAt && state.lastSentFixAt <= now &&
+    now - state.lastSentFixAt <= 60_000;
+  return silence >= (stationary ? 720_000 : 360_000);
 }

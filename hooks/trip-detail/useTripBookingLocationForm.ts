@@ -8,7 +8,7 @@ import { type MapLocationSelection } from '@/components/LocationPickerModal';
 import type { Trip, TripPaymentMode } from '@/types';
 import type { useIdentityCheck } from '@/hooks/useIdentityCheck';
 import { normalizeTripMapCoordinate } from '@/utils/tripCoordinates';
-import type { GuestDraft } from '@/features/trip-request/guestPassenger';
+import { newGuestDraft, type GuestDraft } from '@/features/trip-request/guestPassenger';
 import React, { useEffect, useMemo, useState } from 'react';
 
 interface Params {
@@ -113,39 +113,41 @@ export function useTripBookingLocationForm({
     if (obsolete(bookingModalError)) setBookingModalError(previous => obsolete(previous) ? '' : previous);
   }, [bookingModalVisible, bookingModalError, originMissing, destinationMissing, setBookingModalError]);
   const passengerDestinationDisplay = bookingLocationLabels.destination.text;
-  function changeGuest(next: GuestDraft | null) {
-    setBookingModalError('');
-    setGuest(next);
-    if (!!next === !!guest) return;
-    // Never inherit the organizer's GPS fix or their pickup instructions.
-    setShouldAutofillPassengerOrigin(!next && !defaultPassengerOriginSelection);
+  function resetPickup(forGuest: boolean) {
+    // Both guest entry points start at the published pickup, even if GPS arrives later.
+    setShouldAutofillPassengerOrigin(!forGuest && !defaultPassengerOriginSelection);
     setPassengerOriginManualAddress('');
-    bookingReferences.origin.onChangeText('');
     const start = trip?.departure;
     const point = start && getRouteLocationCoordinates(start);
-    setPassengerOrigin(!next ? defaultPassengerOriginSelection : point ? {
+    setPassengerOrigin(!forGuest ? defaultPassengerOriginSelection : point ? {
       title: start?.name || start?.address || 'Départ du trajet',
       address: start?.address || start?.name || 'Départ du trajet',
       latitude: point.lat, longitude: point.lng,
     } : null);
   }
-  const openBookingModal = () => {
+  function changeGuest(next: GuestDraft | null) {
+    setBookingModalError('');
+    setGuest(next);
+    if (!!next === !!guest) return;
+    bookingReferences.origin.onChangeText('');
+    resetPickup(!!next);
+  }
+  const openBookingModal = (recipient: 'self' | 'guest' = 'self') => {
+    const forGuest = recipient === 'guest';
+    if (forGuest && (!trip || trip.requiresPassengerKyc)) return;
     if (trip?.requiresPassengerKyc && !isIdentityVerified) {
       checkIdentity('book');
       return;
     }
 
-    setGuest(null);
-    const autoOrigin = defaultPassengerOriginSelection;
+    setGuest(forGuest ? newGuestDraft() : null);
     bookingReferences.reset();
     setBookingSeats('1');
     setBookingPaymentMode('cash');
     setBookingModalError('');
-    setPassengerOrigin(autoOrigin);
-    setPassengerOriginManualAddress('');
+    resetPickup(forGuest);
     setPassengerDestination(defaultPassengerDestinationSelection);
     setPassengerDestinationManualAddress('');
-    setShouldAutofillPassengerOrigin(!autoOrigin);
     setBookingStep(1);
     setBookingModalVisible(true);
     // GPS permission is optional and requested explicitly in the point picker.

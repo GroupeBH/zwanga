@@ -53,7 +53,9 @@ export function useHomeRequestDecision({ request, userId, enabled, dismissPriori
   const vehiclesQuery = useGetVehiclesQuery(undefined, displayReadOptions(readsEnabled));
   const { isIdentityVerified } = useIdentityCheck();
   const [acceptRequest] = useAcceptTripRequestMutation();
-  const live = detail.currentData?.id === candidate?.id ? detail.currentData : undefined;
+  const stale = candidate?.renewedInvitation && detail.currentData &&
+    Date.parse(detail.currentData.updatedAt) < Date.parse(candidate.updatedAt);
+  const live = !stale && detail.currentData?.id === candidate?.id ? detail.currentData : undefined;
   const order = live ?? candidate;
   const vehicles = (vehiclesQuery.currentData ?? []).filter(vehicle => vehicle.ownerId === userId && vehicle.isActive !== false &&
     acceptedRequestVehicleTypes(order ?? {}).includes(normalizeTripRequestVehicleType(vehicle.type)));
@@ -68,7 +70,7 @@ export function useHomeRequestDecision({ request, userId, enabled, dismissPriori
     isIdentityVerified && Boolean(vehicle) && !loading && !readError && !flight;
   const current = () => session.mounted && getTokenSessionVersion() === version;
   const interactive = () => current() && session.active && AppState.currentState === 'active' && !session.leaving;
-  const decision = { canAccept, requestId: order?.id, conflict, ready: readsEnabled && !loading && !flight };
+  const decision = { canAccept, key, requestId: order?.id, conflict, ready: readsEnabled && !loading && !flight };
   const latest = useRef(decision);
   latest.current = decision;
 
@@ -97,9 +99,11 @@ export function useHomeRequestDecision({ request, userId, enabled, dismissPriori
 
   const accept = async () => {
     if (!interactive() || session.busy || !canAccept || !latest.current.canAccept ||
-      latest.current.requestId !== live?.id || !live || !vehicle || !isTripRequestWithinAcceptanceWindow(live)) return;
+      latest.current.key !== key || latest.current.requestId !== live?.id || !live || !vehicle ||
+      (candidate?.renewedInvitation && !(Date.parse(candidate.renewedInvitation.expiresAt) > Date.now())) ||
+      !isTripRequestWithinAcceptanceWindow(live)) return;
     session.busy = true; // Synchronous lock, including two taps before React commits.
-    setFlight(live);
+    setFlight({ ...live, renewedInvitation: candidate?.renewedInvitation });
     setFailure({ requestId: live.id, message: '' });
     try {
       // Same endpoint as the detail; backend remains authoritative for price, schedule and ownership.
@@ -109,9 +113,9 @@ export function useHomeRequestDecision({ request, userId, enabled, dismissPriori
       if (!current()) return;
       // The existing fulfilled-mutation middleware owns alert/audio cleanup.
       // Do not start a parallel native cleanup path from this modal.
-      dismissPriority(homePriorityKeys.nearbyRequest(live));
+      dismissPriority(key);
       session.leaving = session.active && AppState.currentState === 'active';
-      setClosedKey(homePriorityKeys.nearbyRequest(live));
+      setClosedKey(key);
       if (session.active && AppState.currentState === 'active') pendingRoute.current = { id: live.id };
     } catch (error) {
       if (current() && session.active && (error as { status?: number })?.status === 409) void detail.refetch().catch(() => {});

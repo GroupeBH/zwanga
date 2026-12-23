@@ -218,7 +218,8 @@ export function PassengerNavigationInfoCard({
   // Boarding and arrival confirmations: the main action near a stop, a quiet row while the destination is still far.
   const confirmation = data.isTripOngoing ? <View key="confirmation" style={compact.confirmation}>
     <RideRecoveryControl condensed subdued={quietConfirmation} tripId={data.tripId} tripRequestId={trip.tripRequestId} booking={booking}
-      actor="passenger" fix={state.recoveryFix} destination={booking.passengerDestinationCoordinates} />
+      actor="passenger" fix={state.recoveryFix} counterpartFixAt={state.lastUpdate?.getTime()}
+      destination={booking.passengerDestinationCoordinates} />
   </View> : null;
 
   // Every action is described once, in order of use during the ride. The first ones fill the row under the status;

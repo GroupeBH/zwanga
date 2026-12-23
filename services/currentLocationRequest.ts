@@ -101,7 +101,7 @@ function boundedRead(request: PositionRead, ms: number, signal: AbortSignal) {
 }
 
 export async function requestCurrentLocation(nearby: boolean, signal: AbortSignal,
-  options: { maxAge?: number; requiredAccuracy?: number; fallback?: boolean } = {}) {
+  options: { maxAge?: number; requiredAccuracy?: number; fallback?: boolean; allowHighAccuracyFallback?: boolean } = {}) {
   const cached = async (maxAge: number, requiredAccuracy: number) => {
     const location = await boundedRead(
       sharedRead(`cached:${maxAge}:${requiredAccuracy}`, () => Location.getLastKnownPositionAsync({ maxAge, requiredAccuracy })),
@@ -120,7 +120,7 @@ export async function requestCurrentLocation(nearby: boolean, signal: AbortSigna
   if (signal.aborted) return null;
   // Some devices/emulators have no network fix. Escalate once, never loop or keep high GPS running.
   // A hung native registration must settle before another watch can be started for this request.
-  if (!fresh && nearby && !startingWatches.has(freshKey(accuracy, requiredAccuracy))) {
+  if (!fresh && nearby && options.allowHighAccuracyFallback !== false && !startingWatches.has(freshKey(accuracy, requiredAccuracy))) {
     fresh = await boundedRead(sharedFreshRead(Location.Accuracy.High, requiredAccuracy),
       CURRENT_POSITION_TIMEOUT_MS - BALANCED_POSITION_TIMEOUT_MS, signal);
   }

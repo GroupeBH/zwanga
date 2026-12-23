@@ -1,6 +1,7 @@
 import type { TripRequest, TripPaymentMode, TripRequestVehicleType, UserGender } from '@/types';
 
 export type ServerTripRequest = {
+  renewedInvitation?: TripRequest['renewedInvitation'];
   isGuestRide?: boolean;
   guestPassenger?: import('@/features/trip-request/guestPassenger').GuestContact;
   driverScheduleConflict?: TripRequest['driverScheduleConflict'];

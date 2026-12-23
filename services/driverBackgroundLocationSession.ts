@@ -167,7 +167,9 @@ export async function updateActiveDriverBackgroundTripSession(
         return null;
       }
 
-      const nextSession = normalizeSession(updater(currentSession));
+      const updated = updater(currentSession);
+      if (updated === currentSession) return currentSession;
+      const nextSession = normalizeSession(updated);
       if (!nextSession) {
         await persistSession(null);
         return null;

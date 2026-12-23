@@ -1,7 +1,7 @@
 /* global __dirname */
 // Driver navigation during an ongoing trip, before (HEAD) and after this change, with React Native Web and synthetic data:
 // no map SDK, API, GPS, socket, voice or payment. Conditional cards that need the store are left out (listed in `standIns`).
-// Web layout is not native validation. Usage: node scripts/preview-driver-ride-panel.cjs "<path to chrome.exe>"
+// Web layout is not native validation. Usage: node scripts/preview-driver-ride-panel.cjs "<path to chrome.exe>" [--shared]
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
@@ -65,6 +65,13 @@ function scenario(sample) {
     address: pickupBooking.passengerOrigin, location: { lat: -4.33, lng: 15.31 } };
   const fix = latitude => ({ timestamp: now, coords: { latitude, longitude: 15.3, accuracy: 10 } });
   const state = { bookings: [pickupBooking, onboard], waypoints: [pickupStop, dropoffStop], currentWaypointIndex: 0, currentLocation: null, passengers: {} };
+  if (sample.mode.startsWith('shared-')) {
+    state.currentWaypointIndex = sample.mode === 'shared-pickup' ? 0 : 1;
+    const stop = state.waypoints[state.currentWaypointIndex];
+    stop.driverStep = { number: 2, total: 4, ranked: true };
+    state.stopRoute = { positions: new Map([[stop.id, 620]]), project: () => ({ distanceFromStartMeters: 600 }) };
+    state.currentLocation = { timestamp: now, coords: { latitude: stop.location.lat + 0.0002, longitude: stop.location.lng, accuracy: 10 } };
+  }
   if (sample.mode === 'cruising' || sample.mode === 'dropoff') {
     Object.assign(state, { bookings: [onboard], waypoints: [dropoffStop], currentLocation: fix(sample.mode === 'cruising' ? -4.34 : -4.3015) });
   }
@@ -93,7 +100,6 @@ function renderScreen(sample, version, head) {
     '@/store/api/rideRecoveryApi': { useGetRideDeclarationsQuery: () => ({ refetch: noop }) },
     '@/services/rideOutbox': { rideOutbox: { subscribe: () => noop } },
     '@/features/driver-payments/DriverBookingRevenue': { DriverBookingRevenue: () => null },
-    './navigationBooking': { normalizeDriverLocationObject: value => value },
     '@/assets/images/map-markers/trip-detail-marker-departure.png': 1,
     '@/assets/images/map-markers/trip-detail-marker-passenger.png': 2,
     '@/assets/images/map-markers/trip-detail-marker-arrival.png': 3,
@@ -102,6 +108,7 @@ function renderScreen(sample, version, head) {
   const child = loader(shared);
   // The HEAD copies live outside the source tree: their relative imports point back to the unchanged modules.
   const childMocks = { ...shared, './driverNavigationLayout': child(after ? files.layout : head.layout),
+    './navigationBooking': child('features/driver-navigation/navigationBooking.ts'),
     '../screen-styles/app/trip/navigate/detail/index': child('features/screen-styles/app/trip/navigate/detail/index.ts'),
     './navigationPresentation': child('features/driver-navigation/navigationPresentation.ts'),
     './driverDropoffReceiptsModel': child('features/driver-navigation/driverDropoffReceiptsModel.ts'),
@@ -151,9 +158,9 @@ function renderScreen(sample, version, head) {
   };
   const passengerPresentation = { passengerStats: { totalPassengers: 2, inVehicle: 1, pendingPickups: 1, pendingDropoffs: 1, passengers: [] },
     fitVehicleAndPassengers: noop };
-  const model = { session: { foundation, locationTracking: {} }, presentation: {}, passengerPresentation,
+  const model = { session: { foundation, stopRoute: s.stopRoute, locationTracking: {} }, presentation: {}, passengerPresentation,
     bookingActions: { handleAcceptPendingBooking: noop, handleRejectPendingBooking: noop }, tripActions: {} };
-  const assistance = { enabled: true, openContact: noop, openContacts: noop, openSos: noop };
+  const assistance = { enabled: true, contactCount: sample.mode.startsWith('shared-') ? 2 : 1, openContact: noop, openContacts: noop, openSos: noop };
   const controlsProps = { foundation, passengerPresentation, forceRecalculateRoute: noop, canToggleRouteSections: true,
     voice: { toggleVoiceGuidance: noop }, onCompleteTrip: completion,
     tripActions: { handleShareTrip: async () => {}, handleEditTripFromNavigation: noop, handlePauseTripFromNavigation: noop } };
@@ -218,16 +225,21 @@ function renderScreen(sample, version, head) {
 
 async function main() {
   fs.mkdirSync(directory, { recursive: true });
-  const head = headSources();
+  const sharedOnly = process.argv.includes('--shared');
+  const head = sharedOnly ? null : headSources();
   const samples = [];
   for (const [width, height, scale] of [[320, 568, 1], [320, 568, 1.3], [360, 640, 1], [390, 844, 1], [390, 844, 1.3]]) {
+    if (sharedOnly) {
+      for (const mode of ['shared-pickup', 'shared-dropoff']) samples.push({ name: `${mode}-${width}x${height}${scale > 1 ? '-text130' : ''}`, width, height, scale, mode });
+      continue;
+    }
     for (const mode of ['pickup', 'cruising', 'dropoff', 'pending', 'done']) samples.push({ name: `${mode}-${width}x${height}${scale > 1 ? '-text130' : ''}`, width, height, scale, mode });
     samples.push({ name: `menu-${width}x${height}${scale > 1 ? '-text130' : ''}`, width, height, scale, mode: 'cruising', menu: true });
   }
   const browser = await chromium(process.argv[2], fs.mkdtempSync(path.join(directory, 'capture-')));
   const reports = [];
   try {
-    for (const sample of samples) for (const version of ['before', 'after']) {
+    for (const sample of samples) for (const version of sharedOnly ? ['after'] : ['before', 'after']) {
       const name = `${sample.name}-${version}`;
       const file = path.join(directory, `${name}.html`);
       fs.writeFileSync(file, renderScreen(sample, version, head));
@@ -250,7 +262,7 @@ async function main() {
       await browser.send('Target.closeTarget', { targetId });
     }
   } finally {
-    fs.writeFileSync(path.join(directory, 'measurements.json'), JSON.stringify({ standIns, reports }, null, 2));
+    fs.writeFileSync(path.join(directory, sharedOnly ? 'shared-measurements.json' : 'measurements.json'), JSON.stringify({ standIns, reports }, null, 2));
     await browser.close();
   }
   console.table(reports.map(({ visible, ...rest }) => ({ ...rest, atRest: Object.entries(visible).filter(([, v]) => v).map(([k]) => k).join(' ') })));

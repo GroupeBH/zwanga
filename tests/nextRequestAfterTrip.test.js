@@ -44,6 +44,15 @@ function fixture(t) {
   return { state, props, render, complete, load };
 }
 
+test('post-trip suggestions skip revised orders outside the driver invitation window', t => {
+  const f = fixture(t);
+  f.state.feed.currentData = [order('someone-else', { renewedInvitation: null }),
+    order('elapsed', { renewedInvitation: { id: 'expired', expiresAt: later(-1000) } })];
+  assert.equal(f.complete().decision.visible, false);
+  f.state.feed.currentData.push(order('mine', { renewedInvitation: { id: 'fresh', expiresAt: later(40000) } }));
+  assert.equal(f.render().request.id, 'mine');
+});
+
 test('a confirmed completion opens the existing accept/ignore modal, not while the ride is ongoing', t => {
   const f = fixture(t);
   assert.equal(f.render().decision.visible, false);

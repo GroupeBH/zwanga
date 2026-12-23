@@ -64,6 +64,7 @@ export const mapServerTripRequestToClient = (request: ServerTripRequest): TripRe
     driverScheduleConflict: request.driverScheduleConflict,
     ...guestInfo(request),
     responseWindow: request.responseWindow,
+    renewedInvitation: request.renewedInvitation,
     targetDriverId: request.targetDriverId ?? null,
     targetDriverName: request.targetDriverName ?? null,
     targetDriverPriorityUntil: request.targetDriverPriorityUntil ?? null,

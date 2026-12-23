@@ -60,6 +60,19 @@ function notices() {
   render(); return { hooks, props, render, emit, close, shown, spoken };
 }
 
+test('the active shared pickup keeps its action visible without obscuring it with duplicate proximity notices', () => {
+  for (const event of [{ type: 'driver_arrived_pickup', pickupWaitSeconds: 60 }, { type: 'passenger_ready_pickup' }]) {
+    const h = notices();
+    const point = { id: 'pickup-a', type: 'pickup', driverStep: { number: 2, total: 4 },
+      booking: booking('a'), passenger: { name: 'Test' } };
+    for (const type of ['driver_near_pickup', 'driver_arrived_pickup']) h.render()({ bookingId: 'a', type }, point);
+    assert.equal(h.shown.length, 0);
+    h.render()({ bookingId: 'a', ...event }, point);
+    assert.equal(h.shown[0].type, event.type);
+    h.hooks.unmount();
+  }
+});
+
 test('simultaneous pickup notices remain FIFO by booking and keep only its highest stage', async () => {
   const h = notices();
   h.emit('a'); h.emit('b'); h.emit('b', 'parties_nearby'); h.emit('c'); h.render();

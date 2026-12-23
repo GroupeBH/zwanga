@@ -26,6 +26,7 @@ function fixture() {
   });
   const delivery = load('services/nearbyDriverPositionDelivery.ts');
   return { send: delivery.sendNearbyDriverPosition, needsFix: delivery.needsNearbyDriverPosition,
+    acknowledge: delivery.acknowledgeDiscoveryPosition, monitor: load('services/nearbyDriverLocationHealth.ts'),
     health: load('services/nearbyDriverLocationHealth.ts').getNearbyDriverLocationHealth, calls, resets,
     account: value => { account = value; version++; }, fail: value => { fail = value; },
     wait: value => { wait = value; }, waitTokens: value => { waitTokens = value; },
@@ -34,6 +35,39 @@ function fixture() {
     localEnabled: value => { localEnabled = value; },
   };
 }
+
+test('only recent stationary ACKs defer a distance-filtered task restart, with a hard limit', t => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  const f = fixture();
+  const recover = (filtered = true) => f.monitor.needsNearbyDriverNativeRecovery('driver', Date.now(), filtered);
+  const ack = (speed, latitude = 0) => {
+    const position = fix(latitude);
+    position.coords.speed = speed;
+    f.acknowledge('driver', position);
+  };
+  f.monitor.recordNearbyDriverHealth('driver', { nativeStartedAt: Date.now() });
+  t.mock.timers.tick(315000);
+  ack(0);
+  t.mock.timers.tick(45000);
+  ack(0);
+  assert.equal(recover(), false);
+  assert.equal(recover(false), true);
+  t.mock.timers.tick(61000);
+  assert.equal(recover(), true);
+  ack(null);
+  assert.equal(recover(), true);
+  t.mock.timers.tick(15000);
+  ack(0, 0.001);
+  assert.equal(recover(), true, 'actual displacement wins over speed');
+  t.mock.timers.tick(15000);
+  ack(4);
+  assert.equal(recover(), true);
+  t.mock.timers.tick(224000);
+  ack(0);
+  t.mock.timers.tick(45000);
+  ack(0);
+  assert.equal(recover(), true, '12 minutes without a native callback');
+});
 
 test('delivery enforces local opt-out even when credentials were already being read', async () => {
   const f = fixture(); let release;
@@ -50,9 +84,9 @@ test('foreground/background delivery is single flight and resets RTK mutation en
   resolve(); assert.equal(await first, 'sent');
   assert.equal(f.calls.length, 1); assert.equal(f.resets.length, 1);
   assert.deepEqual(Object.keys(f.calls[0]).sort(), ['latitude', 'longitude', 'accuracy', 'recordedAt'].sort());
-  t.mock.timers.tick(60000); assert.equal(await f.send('driver', fix()), 'skipped');
-  t.mock.timers.tick(60000); assert.equal(await f.send('driver', fix()), 'skipped');
-  t.mock.timers.tick(60000); assert.equal(await f.send('driver', fix()), 'sent');
+  t.mock.timers.tick(15000); assert.equal(await f.send('driver', fix()), 'skipped');
+  t.mock.timers.tick(15000); assert.equal(await f.send('driver', fix()), 'skipped');
+  t.mock.timers.tick(15000); assert.equal(await f.send('driver', fix()), 'sent');
   assert.equal(f.calls.length, 2);
 });
 
@@ -63,7 +97,7 @@ test('foreground recovery observes successful delivery, backoff and session isol
   await f.send('driver', fix());
   assert.equal(f.needsFix('driver'), false);
   assert.equal(f.health('driver').lastSentAt, Date.now());
-  t.mock.timers.tick(179999); assert.equal(f.needsFix('driver'), false);
+  t.mock.timers.tick(44999); assert.equal(f.needsFix('driver'), false);
   t.mock.timers.tick(1); assert.equal(f.needsFix('driver'), true);
   f.fail({ status: 'FETCH_ERROR' }); await f.send('driver', fix());
   assert.equal(f.needsFix('driver'), false, 'no one-shot GPS storm during network backoff');
@@ -72,13 +106,13 @@ test('foreground recovery observes successful delivery, backoff and session isol
   assert.equal(f.needsFix('other'), true);
 });
 
-test('HTTP acknowledgement latency does not postpone the foreground watchdog for another three minutes', async t => {
+test('HTTP acknowledgement latency does not postpone the foreground watchdog for another 45 seconds', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
   const f = fixture(); let release; f.wait(new Promise(resolve => { release = resolve; }));
   const sending = f.send('driver', fix()); await tick();
   assert.equal(f.needsFix('driver'), false, 'no duplicate while the request is pending');
   t.mock.timers.tick(10000); release(); await sending;
-  t.mock.timers.tick(170000); assert.equal(f.needsFix('driver'), true);
+  t.mock.timers.tick(35000); assert.equal(f.needsFix('driver'), true);
 });
 
 test('network errors back off exponentially with no queued coordinates or replay', async t => {
@@ -102,27 +136,16 @@ test('invalid fixes are never submitted and unsupported/server-disabled accounts
   }
 });
 
-test('old fixes are sent with their real timestamp, without duplicate or out-of-order replay', async t => {
-  t.mock.timers.enable({ apis: ['Date'], now: 1800000000000 });
-  const f = fixture(), old = { ...fix(), timestamp: Date.now() - 90 * 86400000 };
-  assert.equal(await f.send('driver', old), 'sent');
-  assert.equal(f.calls[0].recordedAt, new Date(old.timestamp).toISOString());
-  t.mock.timers.tick(180000);
-  assert.equal(await f.send('driver', old), 'skipped');
-  assert.equal(await f.send('driver', { ...old, timestamp: old.timestamp - 1 }), 'skipped');
-  assert.equal(await f.send('driver', { ...old, timestamp: old.timestamp + 1 }), 'sent');
-  assert.equal(f.calls.length, 2);
-});
-
-test('a failed old fix can be retried on a later callback without changing its timestamp', async t => {
+test('old fixes are excluded, including after a retry delay', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: 1800000000000 });
   const f = fixture(), old = { ...fix(), timestamp: Date.now() - 86400000 };
-  f.fail({ status: 'FETCH_ERROR' });
   assert.equal(await f.send('driver', old), 'skipped');
-  f.fail(null); t.mock.timers.tick(30000);
-  assert.equal(f.calls.length, 1, 'no automatic history replay');
-  assert.equal(await f.send('driver', old), 'sent');
-  assert.equal(f.calls[0].recordedAt, f.calls[1].recordedAt);
+  const recent = fix(); f.fail({ status: 'FETCH_ERROR' });
+  assert.equal(await f.send('driver', recent), 'skipped');
+  f.fail(null); t.mock.timers.tick(31000);
+  assert.equal(await f.send('driver', recent), 'skipped');
+  assert.equal(f.calls.length, 1);
+  assert.equal(await f.send('driver', fix()), 'sent');
 });
 
 test('discovery does not upload fresh or old positions during a driver or passenger ride', async () => {
@@ -140,7 +163,7 @@ test('a ride starting while credentials load blocks delayed discovery delivery',
   for (const kind of ['driverRide', 'passengerRide']) {
     const f = fixture(); let resolve;
     f.waitTokens(new Promise(done => { resolve = done; }));
-    const sending = f.send('driver', { ...fix(), timestamp: Date.now() - 60000 });
+    const sending = f.send('driver', fix());
     await tick(); f[kind]({ id: 'ride' }); resolve();
     assert.equal(await sending, 'skipped'); assert.equal(f.calls.length, 0);
   }

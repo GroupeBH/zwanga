@@ -22,6 +22,8 @@ function screenFixture() {
     'expo-router': { useRouter: () => ({ push: route => routes.push(route) }) },
     'react-native-safe-area-context': { SafeAreaView: 'SafeArea' },
     '@/store/hooks': { useAppSelector: fn => fn({ zwangaApi: { config: { online: state.online } } }) },
+    '@/hooks/request-detail/useLiveRequestMap': { useLiveRequestMap: (id, enabled) =>
+      enabled && state.frame?.snapshot.requestId === id ? state.frame : null },
     '@/hooks/useUserLocation': { useUserLocation: options => { gps.push(options); return { lastKnownLocation: null }; } },
     '@/store/api/requestSearchApi': { useGetRequestSearchMapQuery: (id, options) => { reads.push({ id, options });
       return { currentData: options.skip ? undefined : state.data, fulfilledTimeStamp: now, isError: state.error, refetch: async () => ({ data: state.data }) }; } },
@@ -39,7 +41,7 @@ function screenFixture() {
 test('search screen exposes real drivers, route, price and existing actions outside the scrolling panel', t => {
   const app = screenFixture(); t.after(() => app.hooks.unmount());
   const tree = app.render();
-  assert.match(words(tree), /3 véhicules · positions connues · 5 km/);
+  assert.match(words(tree), /3 véhicules en ligne · 5 km/);
   assert.match(words(tree), /2 500 FC pour le trajet/);
   assert.doesNotMatch(words(tree), /Touchez une voiture/);
   assert.equal(elements(tree).find(node => node.type === 'Map').props.vehicles.length, 3);
@@ -49,6 +51,21 @@ test('search screen exposes real drivers, route, price and existing actions outs
   assert.equal(elements(scroll).some(node => node.type === 'Actions'), false);
   assert.ok(elements(tree).some(node => node.type === 'Actions'));
   assert.equal(app.reads.at(-1).options.pollingInterval, 30000);
+});
+
+test('live snapshots stop HTTP polling and an old HTTP cache cannot undo an opt-out', t => {
+  const app = screenFixture(); t.after(() => app.hooks.unmount());
+  const count = () => elements(app.render()).find(node => node.type === 'Map').props.vehicles.length;
+  assert.equal(count(), 3);
+  app.state.frame = { receivedAt: Date.now(), snapshot: { ...app.state.data,
+    generatedAt: new Date(Date.now() + 1000).toISOString(), vehicles: [] } };
+  assert.equal(count(), 0);
+  assert.equal(app.reads.at(-1).options.pollingInterval, 0);
+  app.state.frame = null;
+  assert.equal(count(), 0);
+  assert.equal(app.reads.at(-1).options.pollingInterval, 30000);
+  app.state.data.generatedAt = new Date(Date.now() + 2000).toISOString();
+  assert.equal(count(), 3);
 });
 
 test('offer and targeting siblings have distinct stable keys, reset only for a different request', t => {
@@ -75,6 +92,10 @@ test('a guest label keeps price decisions first and hides the organizer position
   const tree = app.render(), list = elements(tree);
   assert.equal(list.find(node => node.type === 'ScrollView').props.children[0].type, 'PriceOffers');
   assert.equal(list.find(node => 'vehicles' in node.props && 'position' in node.props).props.position, null);
+  assert.equal(app.gps.at(-1).autoRequest, false);
+  app.model.tripRequest.isGuestRide = false;
+  app.render();
+  assert.equal(app.gps.at(-1).autoRequest, true);
   assert.match(words(tree), /Invité Test/);
 });
 
@@ -122,14 +143,14 @@ test('a map tap opens the scoped profile, while offline or priority searches can
   assert.equal(app.routes.length, 1);
 });
 
-test('older positions and rendering limits are explained without claiming live availability', t => {
+test('older positions disappear while rendering limits remain explained', t => {
   const app = screenFixture(); t.after(() => app.hooks.unmount());
   app.state.data.vehicles[0].positionUpdatedAt = new Date(Date.now() - 3600000).toISOString();
   app.state.data.truncated = true;
   elements(app.render()).find(node => node.props.accessibilityLabel === 'Voir les détails de la recherche').props.onPress();
   const tree = app.render();
   assert.match(words(tree), /les plus proches/);
-  assert.match(words(tree), /Les véhicules plus pâles ont une position ancienne/);
+  assert.equal(elements(tree).find(node => node.type === 'Map').props.vehicles.length, 2);
 });
 
 test('old backend grid-only responses never fabricate individual vehicle positions', t => {
@@ -192,7 +213,7 @@ test('compact search keeps essential facts and offers visible, with optional det
   assert.equal(expand.props.accessibilityState.expanded, false);
   assert.ok(expand.props.style.minHeight >= 44);
   expand.props.onPress(); tree = app.render();
-  assert.equal(style().maxHeight, '48%'); assert.match(words(tree), /Dernières positions connues/);
+  assert.equal(style().maxHeight, '48%'); assert.match(words(tree), /Conducteurs en ligne/);
   assert.equal(elements(tree).find(node => node.props.accessibilityLabel === 'Départ : Départ de test').props.numberOfLines, undefined);
   elements(tree).find(node => node.props.accessibilityLabel === 'Réduire les détails de la recherche').props.onPress();
   tree = app.render(); assert.equal(style().maxHeight, '34%');

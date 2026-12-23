@@ -210,6 +210,59 @@ for (const actor of ['driver', 'passenger']) {
   }
 }
 
+test('paired GPS shows automatic detection with a manual fallback, never fabricates driver consent', t => {
+  const h = setup();
+  t.after(() => h.hooks.unmount());
+  h.state.auth.user.id = 'driver';
+  h.state.rideRecovery.userId = 'driver';
+  h.state.zwangaApi.config.online = true;
+  const now = Date.now();
+  const show = (booking, passengerFixAt = now) => {
+    h.props({ tripId: 'trip', bookings: [booking], actor: 'driver', driverNavigation: true, mapCompact: true,
+      preferredBookingId: booking.id, preferredStage: booking.pickedUp ? 'dropoff' : 'pickup',
+      counterpartFixAt: passengerFixAt, fix: { latitude: -4.3, longitude: 15.3, recordedAt: now, accuracy: 10 } });
+    h.render(); h.render();
+  };
+  show(h.booking);
+  assert.equal(words(h.question()), 'Détection GPS automatique');
+  assert.equal(words(h.trigger()), 'Confirmer à la main');
+  show(h.booking, now - 60_000);
+  assert.equal(words(h.trigger()), 'Confirmer : passager à bord');
+  show({ ...h.booking, isGuestRide: true });
+  assert.equal(words(h.trigger()), 'Confirmer : passager à bord');
+  assert.equal(h.sent.length, 0);
+});
+
+test('a missed stop opens that reservation for review without changing the current driver action', t => {
+  const h = setup();
+  t.after(() => h.hooks.unmount());
+  h.state.auth.user.id = 'driver';
+  h.state.rideRecovery.userId = 'driver';
+  h.props({ tripId: 'trip', bookings: [h.booking, { ...h.booking, id: 'late', pickedUp: true }], actor: 'driver',
+    driverNavigation: true, mapCompact: true, preferredBookingId: h.booking.id, preferredStage: 'pickup', missedBookingId: 'late' });
+  h.render(); h.render();
+  all(h.tree()).find(node => node.type === 'Button' && words(node) === 'Arrêt dépassé · Vérifier').props.onPress();
+  h.render(); h.render();
+  assert.equal(all(h.tree()).find(node => node.type === 'List').props.data[0].item.id, 'late');
+  assert.equal(words(h.trigger()), 'Confirmer l’embarquement');
+  assert.deepEqual(h.sent, []);
+});
+
+test('a passenger sees automatic detection with recent GPS, and can still confirm when offline', t => {
+  const h = setup();
+  t.after(() => h.hooks.unmount());
+  h.state.zwangaApi.config.online = true;
+  const now = Date.now();
+  h.props({ tripId: 'trip', booking: h.booking, actor: 'passenger', condensed: true, counterpartFixAt: now,
+    fix: { latitude: -4.3, longitude: 15.3, accuracy: 10, recordedAt: now } });
+  h.render();
+  assert.equal(words(h.question()), 'Détection GPS automatique');
+  h.state.zwangaApi.config.online = false;
+  h.render();
+  assert.equal(words(h.trigger()), 'Oui, confirmer');
+  assert.equal(h.sent.length, 0);
+});
+
 test('one passenger tap saves pickup directly, then reports its result without an intermediate modal', async () => {
   const h = setup();
   h.snapshots([{ bookingId: 'booking', pickup: { status: 'none' }, dropoff: { status: 'none' } }]); h.render();
@@ -246,6 +299,40 @@ test('driver navigation names its next action and keeps contact actions beside t
     assert.equal(all(h.tree()).find(node => node.type === 'Modal').props.visible, false);
     h.hooks.unmount();
   }
+});
+
+test('shared map promotes the next guest and guards a passenger change against stale taps and double taps', async t => {
+  const h = setup(); h.state.auth.user.id = 'driver'; h.state.rideRecovery.userId = 'driver';
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  const guest = { ...h.booking, id: 'guest', pickedUp: true, isGuestRide: true, guestPassenger: { name: 'Invité test' } };
+  const show = (preferredBookingId, preferredStage) => {
+    h.props({ tripId: 'trip', bookings: [h.booking, guest], actor: 'driver',
+      driverNavigation: true, mapCompact: true, preferredBookingId, preferredStage });
+    h.render(); h.render();
+  };
+  show('booking', 'pickup');
+  assert.equal(words(h.trigger()), 'Confirmer l’embarquement');
+  const pressedKey = h.trigger().key;
+  const old = h.trigger().props.onPress;
+  show('guest', 'dropoff');
+  assert.notEqual(h.trigger().key, pressedKey);
+  old();
+  assert.equal(h.sent.length, 0);
+  assert.equal(words(h.trigger()), 'Confirmer la dépose');
+  assert.match(h.trigger().props.accessibilityLabel, /Invité test/);
+  assert.match(h.trigger().props.accessibilityHint, /Invité test/);
+  assert.equal(all(h.tree()).find(node => node.type === 'List').props.data[0].item.id, 'guest');
+  h.trigger().props.onPress();
+  await new Promise(resolve => setImmediate(resolve));
+  show('booking', 'pickup');
+  h.trigger().props.onPress();
+  assert.deepEqual(h.sent.map(event => event.bookingId), ['guest']);
+  now += 1000;
+  h.trigger().props.onPress();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(h.sent.map(event => event.bookingId), ['guest', 'booking']);
+  h.hooks.unmount();
 });
 
 test('an incoming reservation cannot label another passenger one-tap confirmation as its own', () => {

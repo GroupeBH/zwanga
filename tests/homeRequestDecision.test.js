@@ -56,6 +56,24 @@ test('multiple compatible vehicles require an explicit choice, with multi-type r
   assert.equal(d.vehicle.id, 'moto'); await d.accept(); assert.equal(f.state.accepts[0].payload.vehicleId, 'moto');
 });
 
+test('a revised invitation reopens the modal, while stale details and previous taps cannot accept it', async t => {
+  const f = fixture(t);
+  const previous = f.render();
+  previous.close();
+  assert.equal(f.render().visible, false);
+  f.state.detail.currentData = { ...f.props.request, updatedAt: later(-30000) };
+  f.props.request = { ...f.props.request, updatedAt: later(-1000), renewedInvitation: { id: 'renewed', expiresAt: later(30000) } };
+  assert.equal(f.render().visible, true);
+  assert.equal(f.render().canAccept, false);
+  f.state.detail.currentData = { ...f.state.detail.currentData, updatedAt: f.props.request.updatedAt };
+  const current = f.render();
+  assert.equal(current.canAccept, true);
+  await previous.accept();
+  assert.equal(f.state.accepts.length, 0);
+  current.close();
+  assert.equal(f.render().visible, false);
+});
+
 test('ignore closes locally without refusing, accepting, stopping audio or navigating, including refetches', t => {
   const f = fixture(t); f.render().close();
   f.props.request = { ...f.props.request }; f.state.detail.currentData = f.props.request;

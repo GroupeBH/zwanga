@@ -2,7 +2,6 @@ import { useRideNotice } from '@/hooks/navigation/useRideNotice';
 import { useDriverNavigationFoundation } from './useDriverNavigationFoundation';
 import { useDriverMapPerspective } from './useDriverMapPerspective';
 import { useDriverLocationEmission } from './useDriverLocationEmission';
-import { useDriverBookingProgressSync } from './useDriverBookingProgressSync';
 import { useDriverTrackingSocket } from './useDriverTrackingSocket';
 import { useDriverProgressLifecycle } from './useDriverProgressLifecycle';
 import { useDriverLocationTracking } from './useDriverLocationTracking';
@@ -64,7 +63,9 @@ export function useDriverNavigationSession() {
     refetchBookings: foundation.data.refetchBookings,
   });
 
+  const { stopRoute } = foundation;
   const foregroundCompletion = useDriverForegroundCompletion({
+    stopRoute,
     isScreenActive: foundation.data.isScreenActive,
     tripId: foundation.data.tripId,
     trip: foundation.data.trip,
@@ -106,14 +107,6 @@ export function useDriverNavigationSession() {
     notices,
     refs: foundation.refs,
   });
-  // Créer les waypoints à partir des bookings acceptés
-  useDriverBookingProgressSync({
-    passengers: foundation.passengers,
-    data: foundation.data,
-    refs: foundation.refs,
-    mapState: foundation.mapState,
-  });
-
   const locationEmission = useDriverLocationEmission({
     data: foundation.data,
     mapState: foundation.mapState,
@@ -139,6 +132,7 @@ export function useDriverNavigationSession() {
 
   return {
     foundation,
+    stopRoute,
     locationTracking,
     notices,
     completion,

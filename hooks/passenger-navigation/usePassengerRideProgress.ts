@@ -48,6 +48,7 @@ export function usePassengerRideProgress(userId: string) {
     dispatch(applyPassengerProgress(booking, userId));
     // Also refresh trip status/declarations; never invalidate this GET into a loop.
     dispatch(baseApi.util.invalidateTags([{ type: 'Trip', id: booking.tripId }, 'AccountActivity', 'MyTripRequests',
+      ...(next.stage === 'dropoff' ? [{ type: 'Trip' as const, id: 'LIST' }] : []),
       ...(booking.trip?.tripRequestId ? [{ type: 'TripRequest' as const, id: booking.trip.tripRequestId }] : [])]));
   }, [dispatch, session, userId]);
 

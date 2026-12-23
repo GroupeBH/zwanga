@@ -1,5 +1,6 @@
 import type { RideDeclaration, RideSnapshot } from '@/features/ride-recovery/rideRecoveryModel';
 import { baseApi } from './baseApi';
+import { myTripsListTag, tripListTag } from './booking/cachePolicy';
 
 export const rideRecoveryApi = baseApi.injectEndpoints({
   endpoints: builder => ({
@@ -19,7 +20,9 @@ export const rideRecoveryApi = baseApi.injectEndpoints({
         body: { eventId, actorUserId, stage, decision, occurredAt, latitude, longitude, accuracy, arrivalPromptId },
       }),
       invalidatesTags: result => result && (result.pickup.status === 'confirmed' || result.dropoff.status === 'confirmed')
-        ? [{ type: 'Booking', id: result.bookingId }, { type: 'Trip', id: result.tripId }, 'Booking'] : [],
+        ? [{ type: 'Booking', id: result.bookingId }, { type: 'Trip', id: result.tripId }, 'Booking',
+            // A full trip may be missing from the search cache entirely.
+            ...(result.dropoff.status === 'confirmed' ? [tripListTag, myTripsListTag] : [])] : [],
     }),
   }),
 });

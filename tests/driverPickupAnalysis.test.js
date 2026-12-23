@@ -26,15 +26,58 @@ function fixture() {
   };
   const data = { tripId: 'trip', isKinshasaNavigationTrip: true, tripArrivalCoordinate: point(-4.30) };
   let refs;
-  const render = () => hooks.render(() => {
+  const render = stopRoute => hooks.render(() => {
     refs = useDriverNavigationRefs({ trip: { id: data.tripId, status: 'ongoing' } });
-    return useDriverNavigationDestination({ refs, mapState: state, data,
+    return useDriverNavigationDestination({ refs, mapState: state, data, stopRoute,
       passengers: { visibleBookings: [booking], setPickupSkipped: (...args) => calls.skipped.push(args) } });
   });
   render();
   return { state, data, waypoint, booking, calls, refs, render, hooks, load,
     evaluate: (coordinate, heading = null) => refs.evaluatePickupBypassRef.current(coordinate, heading) };
 }
+
+test('a passenger travelling with the driver does not get a bypass prompt while automatic boarding is pending', t => {
+  const app = fixture();
+  t.after(() => app.hooks.unmount());
+  app.evaluate(pickup);
+  app.state.livePassengerLocations = { booking: { coordinate: point(-4.317), updatedAt: new Date().toISOString() } };
+  app.evaluate(point(-4.317), 0);
+  assert.equal(app.calls.confirmation.length, 0);
+  assert.deepEqual(app.calls.skipped, []);
+  app.state.livePassengerLocations.booking.updatedAt = new Date(Date.now() - 15000).toISOString();
+  app.evaluate(point(-4.317), 0);
+  assert.equal(app.calls.confirmation.length, 1);
+});
+
+test('a shared pickup on the return lane is not skipped while the driver heads away before the bend', t => {
+  const app = fixture();
+  t.after(() => app.hooks.unmount());
+  const { buildDriverStopRoute } = app.load('features/driver-navigation/driverStopPlan.ts');
+  const road = [point(-4.32, 15.2997), point(-4.31, 15.2997), point(-4.31), pickup, point(-4.325)];
+  app.waypoint.driverStep = { number: 2, total: 4, ranked: true };
+  app.render(buildDriverStopRoute(road, [app.waypoint], road.at(-1)));
+  app.evaluate(road[0], 0);
+  app.evaluate(point(-4.317, 15.2997), 0);
+  assert.ok(app.refs.pickupClosestDistanceMetersRef.current.get('booking') > 1800);
+  assert.equal(app.calls.confirmation.length, 0);
+  assert.deepEqual(app.calls.skipped, []);
+  app.evaluate(pickup, 180);
+  app.evaluate(point(-4.322), 180);
+  assert.equal(app.calls.confirmation.length, 1);
+  assert.equal(app.calls.confirmation[0].hasPassedPickupOnRoute, true);
+  assert.equal(app.calls.confirmation[0].distanceMeters, 222);
+});
+
+test('without shared geometry GPS heading alone cannot mark a shared pickup as passed', t => {
+  const app = fixture();
+  t.after(() => app.hooks.unmount());
+  app.waypoint.driverStep = { number: 1, total: 4, ranked: false };
+  app.render(null);
+  app.evaluate(pickup, 0);
+  app.evaluate(point(-4.316), 0);
+  assert.equal(app.calls.confirmation.length, 0);
+  assert.deepEqual(app.calls.skipped, []);
+});
 
 test('bypass skips all geometry without an eligible active pickup, or before approach/exit gates', () => {
   for (const kind of ['none', 'dropoff', 'picked-up', 'dropped-off', 'skipped', 'presented', 'confirmation']) {

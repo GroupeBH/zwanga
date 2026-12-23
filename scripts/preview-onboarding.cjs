@@ -43,9 +43,9 @@ const markup = samples.map(sample => {
       }] }),
       useSafeAreaInsets: () => ({ top: sample.top, bottom: sample.bottom, left: sample.left ?? 0, right: sample.right ?? 0 }),
     },
-    'expo-linear-gradient': { LinearGradient: ({ colors, locations, style }) => h(native.View, {
-      style: [style, { backgroundImage: `linear-gradient(to bottom, ${colors.map((color, i) => `${color} ${locations[i] * 100}%`).join(',')})` }],
-    }) },
+    'expo-linear-gradient': { LinearGradient: ({ colors, locations, style, end, children }) => h(native.View, {
+      style: [style, { backgroundImage: `linear-gradient(to ${end?.x === 1 ? 'right' : 'bottom'}, ${colors.map((color, i) => `${color} ${locations[i] * 100}%`).join(',')})` }],
+    }, children) },
     '@/assets/images/zwanga-transparent.png': image('zwanga-transparent.png', 'image/png'),
     '@expo/vector-icons': { Ionicons: ({ name, size, color }) => h('span', { 'aria-hidden': true,
       style: { fontFamily: 'Ionicons', fontSize: size, color, flexShrink: 0 } }, String.fromCodePoint(glyphs[name])) },

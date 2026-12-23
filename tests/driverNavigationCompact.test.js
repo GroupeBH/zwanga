@@ -11,6 +11,7 @@ const native = { View: 'View', Text: 'Text', TouchableOpacity: 'Button', ScrollV
   StyleSheet: { create: value => value }, useWindowDimensions: () => ({ width: 320, height: 640 }) };
 const base = { 'react-native': native, '@expo/vector-icons': { Ionicons: 'Icon' },
   '@/features/request-detail/WithdrawRequestDriverButton': { TripDriverWithdrawal: 'DriverWithdrawal' },
+  '@/store/api/driverRideActionsApi': { useDriverRideActions: () => undefined },
   '@/features/destination-change/DriverDestinationChangeRequests': { DriverDestinationChangeRequests: 'DestinationChanges' }, '@/features/ride-waiting/DriverRideWaiting': { DriverRideWaiting: 'RideWaiting' },
   '../screen-styles/app/trip/navigate/detail/index': { styles: {} },
   './DriverInterruptionPrompt': { DriverInterruptionPrompt: 'Interruption' },
@@ -188,6 +189,24 @@ test('compact passenger summary limits map coverage but full address remains acc
   assert.equal(disabled.props.disabled, true); assert.equal(disabled.props.accessibilityState.disabled, true);
 });
 
+test('shared stop summary identifies the action, group size, address and only recent proximity', () => {
+  const { DriverNavigationPassengersBar } = load('features/driver-navigation/DriverNavigationPassengersBar.tsx');
+  const next = { id: 'dropoff-b', type: 'dropoff', passenger: { name: 'Test B' }, booking: { numberOfSeats: 2 },
+    address: 'Arrêt B', location: { lat: -4.32, lng: 15.32 }, driverStep: { number: 3, total: 4, ranked: true } };
+  const fix = { coords: { latitude: -4.32, longitude: 15.32, accuracy: 10 }, timestamp: Date.now() };
+  const foundation = { data: { isScreenActive: true }, passengers: {},
+    mapState: { waypoints: [next], currentWaypointIndex: 0, currentLocation: fix } };
+  const stopRoute = { positions: new Map([[next.id, 1720]]), project: () => ({ distanceFromStartMeters: 420 }) };
+  const render = () => words(DriverNavigationPassengersBar({ foundation, stopRoute, compact: true }));
+  assert.match(render(), /Étape 3\/4 · Dépose.*Test B · 2 places.*Arrêt B.*≈ 1,3 km/);
+  fix.timestamp -= 60000;
+  assert.doesNotMatch(render(), /≈|< 10 m/);
+  next.driverStep.ranked = false;
+  assert.match(render(), /Ordre à vérifier/);
+  next.type = 'pickup';
+  assert.match(render(), /Embarquement/);
+});
+
 test('after continuing, the end of the trip is one visible tap in the panel, never hidden in Options', () => {
   const hooks = hookHarness(); let opens = 0;
   const { DriverNavigationTopPanel } = loader({ ...base,
@@ -322,6 +341,16 @@ test('the dock reads top-down: what is waiting, who is next, the action, then re
   assert.deepEqual(sequence(tree), ['DestinationChanges', 'RideWaiting', 'PaymentReminder', 'Recovery', 'PaymentNotice', 'GpsWarning']);
   assert.match(words(tree), /Passager test/, 'without the passenger row the payment reminder says whose it is');
   assert.equal(all(tree).find(node => node.type === 'Recovery').props.hideWhenCruising, true);
+  const stop = foundation.mapState.waypoints[0];
+  stop.id = 'dropoff-active'; stop.type = 'dropoff'; stop.driverStep = { number: 3, total: 4 };
+  tree = render();
+  const shared = all(tree).find(node => node.type === 'Recovery');
+  assert.equal(shared.props.hideWhenCruising, false);
+  assert.equal(shared.props.preferredStage, 'dropoff');
+  assert.equal(shared.props.preferredBookingId, 'active');
+  assert.ok(sequence(tree).includes('Passengers'));
+  assert.ok(sequence(tree).indexOf('Recovery') < sequence(tree).indexOf('PaymentReminder'));
+  delete stop.driverStep;
   // After dropoff, the payment form gets the safe expanded budget; no instruction to drive on.
   hidden = false;
   foundation.data.driverId = 'driver';

@@ -179,6 +179,15 @@ function driverFixture() {
     unmount: () => { harnesses.card.unmount(); harnesses.list.unmount(); } };
 }
 
+test('a grouped stop opens the same controls without individual polling', async t => {
+  const f = driverFixture();
+  t.after(f.unmount);
+  f.props.actions = { b1: { waiting: waiting({ stop: stop({ status: 'requested', startedAt: null }) }), destinationChange: null } };
+  await f.settled();
+  assert.equal(f.state.queries.at(-1).skip, true);
+  assert.equal(f.reports.at(-1), true);
+});
+
 test('the driver watches every passenger still in the ride, at a pace the server allows, and never off screen', async () => {
   const f = driverFixture();
   assert.deepEqual(f.cards().map(node => node.props.booking.id), ['b1']);

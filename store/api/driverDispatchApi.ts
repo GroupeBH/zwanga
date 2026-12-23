@@ -1,4 +1,5 @@
 import { baseApi } from './baseApi';
+import type { FetchBaseQueryError } from '@reduxjs/toolkit/query';
 import { getTokenSessionVersion } from '@/services/tokenSession';
 import { inviteAcceptedRequestContact } from '@/store/slices/rideEntrySlice';
 import type { RootState } from '@/store';
@@ -8,6 +9,8 @@ import { normalizeDemandZones, type DemandZones, type ZoneCoordinate } from '@/f
 
 export interface DriverDispatchStatus {
   enabled: boolean;
+  /** Driver's choice. Availability also accounts for schedule conflicts. */
+  driverOnline?: boolean;
   available: boolean;
   presence?: { vehicleId: string; leaseId: string; seats: number; expiresAt: string;
     updatedAt?: string; discoveryEnabled?: boolean | null } | null;
@@ -20,7 +23,9 @@ export interface DriverDispatchStatus {
   needsLocationRefresh?: boolean;
   alertLocationMaxAgeSeconds?: number;
 }
-export type PresenceInput = { available: false } | {
+type LiveDriverPosition = { latitude: number; longitude: number; accuracy: number; recordedAt: string };
+let presenceRevision = 0;
+export type PresenceInput = { available: false } | { available: true; position: LiveDriverPosition } | {
   available: true; vehicleId: string; seats: number; latitude: number; longitude: number; leaseId?: string;
 };
 export interface DispatchOffer {
@@ -71,23 +76,52 @@ export const driverDispatchApi = baseApi.injectEndpoints({
       query: (version = 2) => ({ url: '/driver-dispatch/notifications', method: 'POST', body: { version } }),
     }),
     setDriverPresence: builder.mutation<DriverDispatchStatus, PresenceInput>({
-      query: body => ({ url: '/driver-dispatch/presence', method: 'PUT', body, timeout: 10000 }),
-      async onQueryStarted(_body, { dispatch, queryFulfilled }) {
-        try {
-          const { data } = await queryFulfilled;
-          dispatch(driverDispatchApi.util.upsertQueryData('driverDispatchStatus', undefined, data));
-        } catch { /* Keep the last server deadline, never optimistic availability. */ }
-      },
-    }),
-    recordDriverPosition: builder.mutation<DriverDispatchStatus, {
-      latitude: number; longitude: number; accuracy: number; recordedAt: string;
-    }>({
-      query: body => ({ url: '/driver-dispatch/position', method: 'PUT', body, timeout: 10000 }),
+      query: body => 'position' in body
+        ? { url: '/driver-dispatch/online', method: 'PUT', body: body.position, timeout: 10000 }
+        : { url: '/driver-dispatch/presence', method: 'PUT', body, timeout: 10000 },
       async onQueryStarted(_body, { dispatch, queryFulfilled }) {
         const sessionVersion = getTokenSessionVersion();
+        const revision = ++presenceRevision;
         try {
           const { data } = await queryFulfilled;
-          if (sessionVersion !== getTokenSessionVersion()) return;
+          if (sessionVersion !== getTokenSessionVersion() || revision !== presenceRevision) return;
+          ++presenceRevision;
+          dispatch(driverDispatchApi.util.upsertQueryData('driverDispatchStatus', undefined, data));
+          dispatch(driverDispatchApi.util.invalidateTags(['Notification', { type: 'TripRequest', id: 'LIST' }]));
+        } catch {
+          if (sessionVersion === getTokenSessionVersion() && revision === presenceRevision)
+            dispatch(driverDispatchApi.util.invalidateTags(['DriverDispatch']));
+        }
+      },
+    }),
+    recordDriverPosition: builder.mutation<DriverDispatchStatus, LiveDriverPosition>({
+      async queryFn(body, api, _extra, baseQuery): Promise<{ data: DriverDispatchStatus } | { error: FetchBaseQueryError }> {
+        const state = api.getState() as RootState;
+        const version = getTokenSessionVersion();
+        const revision = presenceRevision;
+        const presence: DriverDispatchStatus | undefined = driverDispatchApi.endpoints.driverDispatchStatus.select()(state).data;
+        const interrupted = () => api.signal.aborted || revision !== presenceRevision || version !== getTokenSessionVersion();
+        const cancelled = { error: { status: 'CUSTOM_ERROR' as const, error: 'Envoi de position interrompu.' } };
+        if (presence?.driverOnline === false) return { data: presence };
+        if (presence?.driverOnline) {
+          const { chatSocket } = await import('@/services/chatSocket');
+          if (interrupted()) return cancelled;
+          const ack = await chatSocket.sendDiscoveryPosition(body).catch(() => undefined);
+          if (interrupted() || ack === null) return cancelled;
+          if (ack) return { data: ack };
+        }
+        // Headless task, socket unavailable or acknowledgement lost. Same fix, never replay a queue.
+        if (interrupted()) return cancelled;
+        const url = presence && presence.driverOnline === undefined ? '/driver-dispatch/position' : '/driver-dispatch/live-position';
+        const result = await baseQuery({ url, method: 'PUT', body, timeout: 10000 });
+        return result.error ? { error: result.error } : { data: result.data as DriverDispatchStatus };
+      },
+      async onQueryStarted(_body, { dispatch, queryFulfilled }) {
+        const sessionVersion = getTokenSessionVersion();
+        const revision = presenceRevision;
+        try {
+          const { data } = await queryFulfilled;
+          if (sessionVersion !== getTokenSessionVersion() || revision !== presenceRevision) return;
           dispatch(driverDispatchApi.util.upsertQueryData('driverDispatchStatus', undefined, data));
         } catch { /* A failed update never extends the last server deadline. */ }
       },
