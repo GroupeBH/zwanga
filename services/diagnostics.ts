@@ -43,6 +43,17 @@ export function recordDiagnosticScreen(screen: string) {
   } catch { /* best effort */ }
 }
 
+/** Only the target mode and number of discovery pins. Never include GPS, rides or user IDs. */
+export function recordHomeMapDiagnostic(driver: boolean, pinCount?: number) {
+  if (Platform.OS !== 'ios') return;
+  try {
+    const reporter = getReporter();
+    if (!reporter) return;
+    const phase = pinCount === undefined ? 'selected' : `rendered pins=${pinCount}`;
+    reporter.log(reporter.getCrashlytics(), `[HomeMap] ${driver ? 'driver' : 'passenger'} ${phase}`);
+  } catch { /* Optional even when switching with the native reporter unavailable. */ }
+}
+
 export function reportUnexpectedError(error: Error, componentStack?: string | null) {
   try {
     const reporter = getReporter();

@@ -74,6 +74,17 @@
     }
   },
   "submit": {
-    "production": {}
+    "production": {},
+    "beta": {
+      "android": {
+        "applicationId": "com.zwanga",
+        "track": "internal",
+        "releaseStatus": "completed"
+      },
+      "ios": {
+        "bundleIdentifier": "com.biso.zwanga",
+        "ascAppId": "6756211830"
+      }
+    }
   }
 }

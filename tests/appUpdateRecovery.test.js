@@ -22,6 +22,7 @@ test('Home mounts the update prompt only after activity is known and gives all r
     ...Object.fromEntries(parts.map(name => [`@/components/home/${name}`, { [name]: name }])),
     '@/components/AppUpdatePrompt': { AppUpdatePrompt: 'UpdatePrompt' },
     '@/hooks/home/useHomeController': { useHomeController: () => home },
+    '@/services/diagnostics': { recordHomeMapDiagnostic() {} },
     '@/features/home/HomeScreen.styles': { styles: {} },
     '@/features/navigation/homePreparationContext': { useReportHomePrepared: () => null },
     '@/hooks/useMainScreenReady': { useMainScreenReady: () => () => {} },

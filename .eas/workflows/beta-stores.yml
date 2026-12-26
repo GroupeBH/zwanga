@@ -1,0 +1,65 @@
+name: Zwanga · Google Play Internal et TestFlight
+
+on:
+  push:
+    branches: [release]
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Plateforme à livrer aux testeurs
+        type: choice
+        options: [all, android, ios]
+        default: all
+
+# Never interrupt an upload or let a newer build overtake one in progress.
+concurrency:
+  group: zwanga-beta-stores
+  cancel_in_progress: false
+  queue: max
+
+defaults:
+  tools:
+    node: '24.22.1'
+
+jobs:
+  quality:
+    name: Vérifier le code et les régressions
+    runs_on: linux-medium
+    steps:
+      - uses: eas/checkout
+      - uses: eas/install_node_modules
+      - name: Contrôles de publication
+        run: npm run check:release
+
+  build_android:
+    needs: [quality]
+    if: ${{ inputs.platform != 'ios' }}
+    type: build
+    params:
+      platform: android
+      profile: production
+
+  build_ios:
+    needs: [quality]
+    if: ${{ inputs.platform != 'android' }}
+    type: build
+    params:
+      platform: ios
+      profile: production
+
+  play_internal:
+    name: Google Play · Test interne
+    needs: [build_android]
+    type: submit
+    params:
+      build_id: ${{ needs.build_android.outputs.build_id }}
+      profile: beta
+
+  testflight:
+    name: Apple · Dépôt TestFlight sans attribution de groupe
+    needs: [build_ios]
+    # Only upload the IPA. Group assignment stays in App Store Connect.
+    type: submit
+    params:
+      build_id: ${{ needs.build_ios.outputs.build_id }}
+      profile: beta

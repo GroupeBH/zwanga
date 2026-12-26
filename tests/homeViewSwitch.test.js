@@ -8,7 +8,9 @@ const nodes = element => Array.isArray(element) ? element.flatMap(nodes)
 
 test('Home view defaults to the account role, preserves explicit choice on refresh and isolates accounts', t => {
   const h = hookHarness(); t.after(() => h.unmount());
-  const { useHomeViewMode } = loader({ react: h.react })('hooks/home/useHomeViewMode.ts');
+  const { useHomeViewMode } = loader({ react: h.react,
+    '@/services/diagnostics': { recordHomeMapDiagnostic() {} },
+  })('hooks/home/useHomeViewMode.ts');
   const draw = (id = 'passenger', driver = false) => h.render(() => useHomeViewMode(id, driver));
   assert.equal(draw().isDriverView, false); draw().selectMode('driver'); assert.equal(draw().isDriverView, true);
   draw().selectMode('passenger'); assert.equal(draw('passenger', true).isDriverView, false, 'profile refresh does not reset choice');
@@ -98,6 +100,7 @@ test('Home keeps both role tabs, the same map and active rides while changing vi
     '@/store/hooks': { useAppSelector: () => 0 },
     '@/components/AppUpdatePrompt': { AppUpdatePrompt: 'Update' },
     '@/hooks/home/useHomeController': { useHomeController: () => home },
+    '@/services/diagnostics': { recordHomeMapDiagnostic() {} },
   });
   const { HomeDashboard } = load('components/home/HomeDashboard.tsx');
   const { HomeTripsSheet } = load('components/home/HomeTripsSheet.tsx');

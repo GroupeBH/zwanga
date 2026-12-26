@@ -21,6 +21,7 @@ function runGate(run = spawnSync) {
     ['URI decoder compatibility', ['scripts/patch-query-string-decoder.cjs', '--check']],
     ['Metro image compatibility', ['scripts/patch-metro-image-size.cjs', '--check']],
     ['Dev launcher lifecycle', ['scripts/patch-expo-dev-launcher-lifecycle.cjs', '--check']],
+    ['iOS Apple Maps insertion', ['scripts/patch-ios-map-insertion.cjs', '--check']],
     ['Native source parity', ['scripts/check-native-sources.cjs']],
     ['TypeScript', ['node_modules/typescript/bin/tsc', '--noEmit']],
     ['ESLint (errors)', ['node_modules/eslint/bin/eslint.js', '.', '--quiet']],

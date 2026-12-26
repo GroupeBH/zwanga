@@ -210,6 +210,7 @@ test('Home composition puts private pickup ahead of suggestions and driver alert
     'react-native-safe-area-context': { SafeAreaView: 'SafeArea' },
     ...Object.fromEntries(parts.map(name => [`@/components/home/${name}`, { [name]: name }])),
     '@/hooks/home/useHomeController': { useHomeController: () => home },
+    '@/services/diagnostics': { recordHomeMapDiagnostic() {} },
     '@/components/AppUpdatePrompt': { AppUpdatePrompt: 'UpdatePrompt' },
     '@/features/home/HomeScreen.styles': { styles: {} },
     '@/features/navigation/homePreparationContext': { useReportHomePrepared: () => null },
@@ -228,18 +229,20 @@ test('Home composition puts private pickup ahead of suggestions and driver alert
 });
 
 test('the native map shows only the authorized pickup/driver pins and removes them with the stale model', () => {
-  const { HomeMap } = loader({ 'react-native': native,
+  const hooks = hookHarness();
+  const { HomeMap } = loader({ react: { ...React, ...hooks.react }, 'react-native': native,
     'react-native-maps': { __esModule: true, default: 'Map', Marker: 'Marker', PROVIDER_GOOGLE: 'google' },
     '@/components/maps/RoutePointMarker': { RoutePointMarker: 'Marker' },
     '@/assets/images/map-markers/home-position-dot.png': 'position-image',
   })('components/home/HomeMap.tsx');
   const props = { shouldRenderHomeMap: true, mapRef: { current: null }, mapBottomOffset: 390,
     pickupModel: present(summary, request, 'passenger', now), userLocationMarkerRef: { current: null } };
-  const markers = nodes(HomeMap.type(props)).filter(n => n.type === 'Marker');
+  const render = options => hooks.render(() => nodes(HomeMap.type(options)).filter(n => n.type === 'Marker'));
+  const markers = render(props);
   assert.equal(markers.length, 2);
   assert.deepEqual(markers.find(n => n.props.identifier === 'home-request-driver').props.coordinate, position);
   assert.equal(markers.find(n => n.props.identifier === 'home-request-driver').props.title, 'Conducteur Test');
   assert.equal(markers.find(n => n.props.identifier === 'home-request-pickup-point').props.kind, 'departure');
   assert.equal(markers.find(n => n.props.identifier === 'home-request-driver').props.tracksViewChanges, false);
-  assert.equal(nodes(HomeMap.type({ ...props, pickupModel: null })).some(n => n.type === 'Marker'), false);
+  assert.equal(render({ ...props, pickupModel: null }).length, 0);
 });

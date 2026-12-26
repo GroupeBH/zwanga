@@ -1,5 +1,5 @@
-import React from 'react';
-import { Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { Platform, Text, View } from 'react-native';
 import { normalizeTripMapCoordinate } from '@/utils/tripCoordinates';
 import MapView, { Marker } from 'react-native-maps';
 import { RoutePointMarker } from '@/components/maps/RoutePointMarker';
@@ -31,6 +31,31 @@ type Props =
 
 const NO_MARKERS: HomeMapMarker[] = [];
 
+// On iOS, inserting ahead of an existing annotation can defer its native mount.
+// Keep only the keys. Positions, labels and callbacks must come from this render.
+function useHomeMapPinOrder(pins: React.ReactElement[]) {
+  const [order, setOrder] = useState(() => Platform.OS === 'ios' ? pins.map(pin => pin.key) : []);
+  if (Platform.OS !== 'ios' || (pins.length === order.length && pins.every((pin, i) => pin.key === order[i]))) {
+    return pins;
+  }
+  const pending = new Map(pins.map(pin => [pin.key, pin]));
+  const ordered: React.ReactElement[] = [];
+  for (const key of order) {
+    const pin = pending.get(key);
+    if (pin) {
+      ordered.push(pin);
+      pending.delete(key);
+    }
+  }
+  // Adjust before mounting, only when membership changes. Reordering the feed
+  // or receiving a GPS fix for an existing pin needs no state update.
+  if (pending.size || ordered.length !== order.length) {
+    ordered.push(...pending.values());
+    setOrder(ordered.map(pin => pin.key));
+  }
+  return ordered;
+}
+
 // The user's location plus public departure points already listed on Home.
 // Static native markers, with a custom information bubble for the own location.
 // Private pickup positions come from the participant-only endpoint.
@@ -44,6 +69,40 @@ export const HomeMap = React.memo(function HomeMap({
   const coursePoints = acceptedCoursePoints(acceptedDriverCourse);
   const coordinate = normalizeTripMapCoordinate(liveUserCoordinate?.latitude, liveUserCoordinate?.longitude)
     ?? normalizeTripMapCoordinate(userLocationMarker?.coordinate.latitude, userLocationMarker?.coordinate.longitude);
+  const pins: React.ReactElement[] = [];
+  if (shouldRenderHomeMap) {
+    if (coordinate) pins.push(
+      <Marker key="home-user-location" identifier="home-user-location" coordinate={coordinate}
+        image={positionImage}
+        anchor={USER_LOCATION_MARKER_ANCHOR} accessibilityLabel={`Ma position. ${userLocationMarker?.address || ''}`}
+        onPress={showUserLocationCallout} stopPropagation
+        tracksViewChanges={false} zIndex={10} />
+    );
+    if (pickupModel?.pickupPosition) pins.push(
+      <RoutePointMarker key="home-request-pickup-point" kind="departure" identifier="home-request-pickup-point"
+        coordinate={pickupModel.pickupPosition} title="Votre point de récupération" />
+    );
+    if (pickupModel?.driverPosition) pins.push(
+      <Marker key="home-request-driver" identifier="home-request-driver" coordinate={pickupModel.driverPosition}
+        title={pickupModel.person.name} description="Position récente de votre conducteur"
+        pinColor="#E8490C" tracksViewChanges={false} zIndex={6} />
+    );
+    if (coursePoints.departure) pins.push(
+      <RoutePointMarker key="home-accepted-course-departure" kind="departure" identifier="home-accepted-course-departure"
+        coordinate={coursePoints.departure} title="Départ du passager" />
+    );
+    if (coursePoints.arrival) pins.push(
+      <RoutePointMarker key="home-accepted-course-arrival" kind="arrival" identifier="home-accepted-course-arrival"
+        coordinate={coursePoints.arrival} title="Arrivée du passager" />
+    );
+    for (const marker of markers) pins.push(
+      <Marker key={marker.key} identifier={marker.key} coordinate={marker.coordinate}
+        image={marker.image} title={marker.title} tracksViewChanges={false} zIndex={5}
+        onPress={marker.kind === 'trip' && onMarkerPress ? () => onMarkerPress(marker) : undefined}
+        onCalloutPress={onMarkerPress ? () => onMarkerPress(marker) : undefined} />
+    );
+  }
+  const orderedPins = useHomeMapPinOrder(pins);
   return (
     <View style={[styles.mapViewport, { bottom: mapBottomOffset }]}>
       {shouldRenderHomeMap && (
@@ -56,28 +115,7 @@ export const HomeMap = React.memo(function HomeMap({
           showsCompass={false} showsTraffic={false} showsBuildings={false} showsIndoors={false}
           showsPointsOfInterest={false} showsUserLocation={false} showsMyLocationButton={false}
           moveOnMarkerPress={false} toolbarEnabled={false}>
-          {markers.map(marker => (
-            <Marker key={marker.key} identifier={marker.key} coordinate={marker.coordinate}
-              image={marker.image} title={marker.title} tracksViewChanges={false} zIndex={5}
-              onPress={marker.kind === 'trip' && onMarkerPress ? () => onMarkerPress(marker) : undefined}
-              onCalloutPress={onMarkerPress ? () => onMarkerPress(marker) : undefined} />
-          ))}
-          {coordinate && (
-            <Marker identifier="home-user-location" coordinate={coordinate}
-              image={positionImage}
-              anchor={USER_LOCATION_MARKER_ANCHOR} accessibilityLabel={`Ma position. ${userLocationMarker?.address || ''}`}
-              onPress={showUserLocationCallout} stopPropagation
-              tracksViewChanges={false} zIndex={10} />
-          )}
-          {pickupModel?.pickupPosition && <RoutePointMarker kind="departure" identifier="home-request-pickup-point" coordinate={pickupModel.pickupPosition}
-            title="Votre point de récupération" />}
-          {pickupModel?.driverPosition && <Marker identifier="home-request-driver" coordinate={pickupModel.driverPosition}
-            title={pickupModel.person.name} description="Position récente de votre conducteur"
-            pinColor="#E8490C" tracksViewChanges={false} zIndex={6} />}
-          {coursePoints.departure && <RoutePointMarker kind="departure" identifier="home-accepted-course-departure" coordinate={coursePoints.departure}
-            title="Départ du passager" />}
-          {coursePoints.arrival && <RoutePointMarker kind="arrival" identifier="home-accepted-course-arrival" coordinate={coursePoints.arrival}
-            title="Arrivée du passager" />}
+          {orderedPins}
         </MapView>
       )}
       {shouldRenderHomeMap && coordinate && <HomeUserLocationOverlay mapRef={mapRef}
