@@ -93,7 +93,8 @@ for (const platform of ['ios', 'android']) {
 }
 
 test('HomeMap is shallow-memoized without a custom comparator that could suppress GPS or marker updates', () => {
-  const { HomeMap } = loader({ 'react-native': native,
+  const hooks = hookHarness();
+  const { HomeMap } = loader({ react: { ...React, ...hooks.react }, 'react-native': native,
     '@/assets/images/map-markers/home-position-dot.png': 1,
     'react-native-maps': { __esModule: true, default: 'MapView', Marker: 'Marker', Callout: 'Callout' },
     '@expo/vector-icons': { Ionicons: 'Icon' },
@@ -108,13 +109,14 @@ test('HomeMap is shallow-memoized without a custom comparator that could suppres
   const props = { shouldRenderHomeMap: true, ongoingDriverTrip: trip, tripsWithMapCoordinates: [trip],
     tripRequestsWithMapCoordinates: [], visibleDriverPassengerMarkers: [], loadedTripMarkerKeys: new Set(),
     tripMarkerRefs: { current: {} }, passengerMarkerRefs: { current: {} }, liveUserCoordinate: { latitude: -4.325, longitude: 15.3222 } };
-  let rendered = nodes(HomeMap.type(props));
+  const render = options => hooks.render(() => nodes(HomeMap.type(options)));
+  let rendered = render(props);
   assert.equal(rendered.filter(node => node.type === 'MapView').length, 1);
   assert.deepEqual(rendered.find(node => node.type === 'Marker').props.coordinate, props.liveUserCoordinate);
   const moved = { latitude: -4.33, longitude: 15.32 };
-  rendered = nodes(HomeMap.type({ ...props, liveUserCoordinate: moved }));
+  rendered = render({ ...props, liveUserCoordinate: moved });
   assert.deepEqual(rendered.find(node => node.type === 'Marker').props.coordinate, moved);
-  assert.equal(nodes(HomeMap.type({ ...props, shouldRenderHomeMap: false })).some(node => node.type === 'MapView'), false);
+  assert.equal(render({ ...props, shouldRenderHomeMap: false }).some(node => node.type === 'MapView'), false);
 });
 
 test('reservation list callbacks remain stable during refreshes and still use the latest actions and tab', () => {

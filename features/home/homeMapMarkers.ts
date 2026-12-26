@@ -28,13 +28,15 @@ export function buildHomeMapMarkers({ isDriver, latestTrips, availableDriverRequ
   hiddenHomePriorities?: Record<string, boolean>;
 }): HomeMapMarker[] {
   const markers: HomeMapMarker[] = [];
+  const seen = new Set<string>();
   if (isDriver) {
     for (const request of availableDriverRequests) {
       if (markers.length >= HOME_MAP_MARKER_LIMIT) break;
-      if (!request?.id || hiddenHomePriorities[homePriorityKeys.nearbyRequest(request)]) continue;
+      if (!request?.id || seen.has(request.id) || hiddenHomePriorities[homePriorityKeys.nearbyRequest(request)]) continue;
       if (request.departure?.hasCoordinates === false) continue;
       const coordinate = normalizeTripMapCoordinate(request.departure?.lat, request.departure?.lng);
       if (!coordinate) continue;
+      seen.add(request.id);
       markers.push({ key: `request:${request.id}`, kind: 'request', id: request.id, coordinate,
         image: getTripRequestMarkerImage(request.passengerGender), title: route(request.departure, request.arrival) });
     }
@@ -42,9 +44,10 @@ export function buildHomeMapMarkers({ isDriver, latestTrips, availableDriverRequ
   }
   for (const trip of latestTrips) {
     if (markers.length >= HOME_MAP_MARKER_LIMIT) break;
-    if (!trip?.id || trip.departure?.hasCoordinates === false) continue;
+    if (!trip?.id || seen.has(trip.id) || trip.departure?.hasCoordinates === false) continue;
     const coordinate = normalizeTripMapCoordinate(trip.departure?.lat, trip.departure?.lng);
     if (!coordinate) continue;
+    seen.add(trip.id);
     markers.push({ key: `trip:${trip.id}`, kind: 'trip', id: trip.id, coordinate,
       driverId: trip.driverId, image: getTripMarkerImage(trip, false), title: route(trip.departure, trip.arrival) });
   }
