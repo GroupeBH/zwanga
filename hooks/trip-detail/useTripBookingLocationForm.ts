@@ -1,6 +1,5 @@
 import type { TrackedLocation } from '@/store/slices/locationSlice';
 import { bookingLocationSource, bookingPointLabel, bookingResolvedAddress } from '@/features/trip-detail/bookingLocationLabels';
-import { requestReferenceMessage } from '@/features/trip-request/requestReference';
 import { useTripBookingReferences } from './useTripBookingReferences';
 import { useRouteLocationLabels } from '@/hooks/useRouteLocationLabels';
 import { getRouteLocationCoordinates } from '@/utils/routeLocationLabels';
@@ -106,14 +105,6 @@ export function useTripBookingLocationForm({
   };
   const bookingReferences = useTripBookingReferences({ trip, passengerOrigin, passengerOriginManualAddress,
     passengerDestination, passengerDestinationManualAddress, bookingResolvedAddresses });
-  const originMissing = bookingReferences.origin.required && !bookingReferences.origin.value.trim();
-  const destinationMissing = bookingReferences.destination.required && !bookingReferences.destination.value.trim();
-  useEffect(() => {
-    if (!bookingModalVisible) return;
-    const obsolete = (error: string) => (!originMissing && error === requestReferenceMessage('departure')) ||
-      (!destinationMissing && error === requestReferenceMessage('arrival'));
-    if (obsolete(bookingModalError)) setBookingModalError(previous => obsolete(previous) ? '' : previous);
-  }, [bookingModalVisible, bookingModalError, originMissing, destinationMissing, setBookingModalError]);
   const passengerDestinationDisplay = bookingLocationLabels.destination.text;
   function resetPickup(forGuest: boolean) {
     // Both guest entry points start at the published pickup, even if GPS arrives later.

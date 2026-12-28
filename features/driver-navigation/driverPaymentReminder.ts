@@ -1,3 +1,4 @@
+import { pendingCashReceipt } from './paidRequestCompletion';
 import type { LocationObject } from 'expo-location';
 import type { Booking, Trip } from '@/types';
 import type { Waypoint } from './navigationModel';
@@ -19,7 +20,6 @@ export function driverPaymentReminder(trip: Trip | undefined, driverId: string |
 }
 
 export function requestCashToCollect(trip: Trip | undefined, driverId: string | undefined, bookings: Booking[] | undefined) {
-  if (!driverId || trip?.driverId !== driverId || !trip.tripRequestId || trip.status !== 'ongoing') return null;
-  return bookings?.find(booking => booking.tripId === trip.id && booking.status === 'completed' && booking.droppedOff &&
-    booking.paymentMode === 'cash' && Number(booking.paymentAmount) > 0 && !booking.cashReceivedAt) ?? null;
+  if (!driverId || trip?.driverId !== driverId || trip.status !== 'ongoing') return null;
+  return pendingCashReceipt(trip.id, bookings);
 }

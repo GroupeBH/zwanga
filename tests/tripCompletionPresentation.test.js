@@ -7,8 +7,10 @@ const words = node => typeof node === 'string' || typeof node === 'number' ? Str
 const all = node => Array.isArray(node) ? node.flatMap(all) : node?.props ? [node, ...all(node.props.children)] : [];
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-test('completion modal confirms closure without claiming automatic arrival or irrelevant boarding', () => {
+test('completed trip opens rating immediately, after confirmed cash only, with one target per account', () => {
   const { NavigationTripEndModal } = loader({
+    '@/features/rating/RideRatingPrompt': { RideRatingPrompt: 'Rating' },
+    '@/features/driver-payments/ConfirmCashReceipt': { ConfirmCashReceipt: 'Cash' },
     '@/features/navigation/RideInformationAutoDismiss': { RideInformationAutoDismiss: 'AutoDismiss' },
     'react-native': { View: 'View', Text: 'Text', TouchableOpacity: 'Button', ActivityIndicator: 'Spinner', StyleSheet: { create: value => value } },
     '@expo/vector-icons': { Ionicons: 'Icon' },
@@ -18,14 +20,34 @@ test('completion modal confirms closure without claiming automatic arrival or ir
   })('features/driver-navigation/NavigationTripEndModal.tsx');
   let rated = 0, dismissed = 0;
   for (const completedWhileAppInactive of [false, true]) {
-    const tree = NavigationTripEndModal({ tripEndNotice: { tripId: 'trip', distanceMeters: 942, completedWhileAppInactive },
-      insets: { bottom: 0 }, trip: { arrival: { name: 'Destination' } }, backgroundDisclosureVisible: false,
-      securityModalVisible: false, dismissTripEndNotice: () => dismissed++, handleRatePassengersFromTripEnd: () => rated++ });
-    assert.match(words(tree), /Le trajet est terminé.*noter vos passagers/);
-    assert.match(words(tree), /Fin du trajet confirmée/);
+    const cash = { id: 'b', passengerId: 'p', tripId: 'trip', status: 'completed', droppedOff: true, paymentMode: 'cash', paymentAmount: 3000 };
+    const render = (bookings, driverId = 'driver', bottom = 0) => NavigationTripEndModal({
+      tripEndNotice: { tripId: 'trip', distanceMeters: 942, completedWhileAppInactive },
+      insets: { bottom }, driverId, bookings, trip: { id: 'trip', driverId: 'driver', arrival: { name: 'Destination' } },
+      backgroundDisclosureVisible: false, securityModalVisible: false,
+      dismissTripEndNotice: () => dismissed++, handleRatePassengersFromTripEnd: () => rated++ });
+    const find = (tree, type) => all(tree).find(node => node.type === type);
+    const pending = render([cash]);
+    assert.equal(find(pending, 'Cash').props.booking, cash);
+    assert.equal(find(pending, 'Rating'), undefined);
+    assert.equal(find(pending, 'AutoDismiss'), undefined);
+    const paid = { ...cash, cashReceivedAt: 'date' };
+    for (const bottom of [0, 16, 34, 48]) {
+      const sheet = all(render([paid], 'driver', bottom)).find(node => Array.isArray(node.props.style) &&
+        node.props.style.some(style => style?.maxHeight === '90%'));
+      assert.equal(sheet.props.style.at(-1).paddingBottom, Math.max(bottom, 24) + 24);
+    }
+    const tree = render([paid, { ...paid, id: 'b2' }, { ...paid, id: 'b3', passengerId: 'p2' }]);
+    assert.equal(find(tree, 'AutoDismiss'), undefined);
+    const form = find(tree, 'Rating').props;
+    assert.deepEqual(form.passengers.map(item => item.id), ['p', 'p2']);
+    assert.equal(form.tripId, 'trip');
+    assert.equal(find(render([paid], 'another'), 'Rating'), undefined);
+    assert.equal(find(render([{ ...paid, paymentMode: 'points', paymentStatus: 'pending' }]), 'Rating'), undefined);
+    assert.ok(find(render([]), 'AutoDismiss'));
     assert.doesNotMatch(words(tree), /automatiquement|942|Arrivée détectée|embarquement|veille/);
-    all(tree).find(node => node.type === 'Button' && words(node).trim() === 'Noter').props.onPress();
-    all(tree).find(node => node.type === 'Button' && words(node) === 'Plus tard').props.onPress();
+    form.onMore();
+    form.onClose();
   }
   assert.equal(rated, 2); assert.equal(dismissed, 2);
 });

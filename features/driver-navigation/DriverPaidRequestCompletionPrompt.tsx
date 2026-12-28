@@ -11,7 +11,7 @@ import { styles } from './paidRequestCompletion.styles';
 export function DriverPaidRequestCompletionPrompt({ prompt, insets }: {
   prompt: ReturnType<typeof useDriverPaidTripCompletion>; insets: EdgeInsets;
 }) {
-  return <RideModal inApp visible={prompt.visible} transparent animationType="fade"
+  return <RideModal inApp visible={prompt.visible && (!prompt.autoComplete || Boolean(prompt.error))} transparent animationType="fade"
     priority={RIDE_OVERLAY_PRIORITY.information} onRequestClose={prompt.dismiss}>
     <View style={[styles.overlay, { paddingTop: Math.max(insets.top || 0, 24), paddingBottom: Math.max(insets.bottom, 24) }]}>
       <View testID="paid-request-completion-panel" style={styles.panel} accessibilityViewIsModal>
@@ -21,7 +21,7 @@ export function DriverPaidRequestCompletionPrompt({ prompt, insets }: {
             <Text style={styles.statusText}>{prompt.autoComplete ? 'Arrivée et paiement confirmés' : 'Passagers déposés · Paiements réglés'}</Text>
           </View>
           <Text accessibilityRole="header" style={styles.title}>{prompt.busy ? 'Finalisation du trajet' : 'Terminer le trajet ?'}</Text>
-          <Text style={styles.message}>{prompt.autoComplete ? 'Vous pourrez ensuite noter votre passager.' : 'Vous pouvez terminer ici ou continuer votre trajet.'}</Text>
+          <Text style={styles.message}>{prompt.autoComplete ? 'Réessayez de terminer le trajet.' : 'Vous pouvez terminer ici ou continuer votre trajet.'}</Text>
           {prompt.error && <Text accessibilityRole="alert" accessibilityLiveRegion="polite"
             style={styles.error}>{prompt.error}</Text>}
           <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: prompt.busy, busy: prompt.busy }}

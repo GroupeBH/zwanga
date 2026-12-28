@@ -16,6 +16,7 @@ export function createRideOverlayStore() {
   const scopes = new Set<string>();
   const scopeOwners = new Map<string, Set<string>>();
   const nativeOwners = new Set<string>();
+  const toasts = new Set<string>();
   const entries = new Map<string, RideOverlayEntry>();
   const notices = new Map<string, RideNotice>();
   const queuedNotices = new Map<string, RideNotice[]>();
@@ -39,6 +40,14 @@ export function createRideOverlayStore() {
   return {
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     getActive: () => active,
+    // Toasts never reserve the navigation/decision lock. Only the visible one
+    // may speak or start its dismissal timer, including across native dismissals.
+    getActiveToast: (): string | null => active || nativeOwners.size ? null : toasts.values().next().value ?? null,
+    registerToast(id: string) {
+      toasts.add(id);
+      notify();
+      return () => { if (toasts.delete(id)) notify(); };
+    },
     // Stable scalar snapshot for screen controllers that only need visibility.
     hasActive: () => active !== null,
     getEntries: () => snapshot,

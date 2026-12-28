@@ -47,7 +47,11 @@ test('the rating screen registers an active route scope for in-app dialogs and k
   assert.equal(submit().props.disabled, true, 'no preset note');
   state.rating = 4; assert.equal(submit().props.disabled, false);
   state.isSubmittingReview = true; assert.equal(submit().props.disabled, true);
-  state.isSubmittingReview = false; state.passengers = []; assert.equal(submit().props.disabled, true, 'missing person is not silently replaced');
+  Object.assign(state, { isSubmittingReview: false, allRated: true, passengers: [] });
+  assert.equal(all(Screen()).some(node => node.props?.testID === 'rating-submit-footer'), false);
+  assert.equal(all(Screen()).some(node => node.type === 'ReviewForm'), false);
+  assert.ok(all(Screen()).some(node => node.props?.children === 'Tous les passagers ont déjà été évalués.'));
+  state.allRated = false; assert.equal(submit().props.disabled, true, 'missing person is not silently replaced');
   state.active = false; assert.equal(Screen().props.active, false);
 });
 

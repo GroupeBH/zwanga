@@ -39,7 +39,8 @@ function environment() {
       useGetTripBookingsQuery: (_id, options) => query('driver', env.driverBookings, options),
       useGetMyBookingsForTripQuery: (_id, options) => query('passenger', env.ownBookings, options),
     },
-    '@/store/api/reviewApi': { useCreateReviewMutation: () => [() => {}, {}] },
+    '@/store/api/reviewApi': { useCreateReviewMutation: () => [() => {}, {}],
+      useGetMyRatedTripsQuery: ({ userId }) => ({ currentData: { userId, ratedTripIds: [] } }) },
   };
   return Object.assign(env, { load: loader(mocks), lastQuery: name => queries.filter(item => item.name === name).at(-1) });
 }

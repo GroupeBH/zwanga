@@ -48,7 +48,7 @@ export function useArrivalPaymentState() {
   const user = useAppSelector(selectUser);
   const { storedState, isStoredStateLoaded, persistBookingState, isSessionCurrent,
     storageError, isStorageLoading, retryPaymentStorage } = usePaymentPersistence(user?.id, isAuthenticated);
-  const [deferredBookingId, setDeferredBookingId] = useState<string | null>(null);
+  const [deferred, setDeferred] = useState<{ id: string; resumeOnSettlement: boolean } | null>(null);
   const [selectedChannel, setSelectedChannel] = useState<PaymentChannel>('mpesa');
   const [paymentPhone, setPaymentPhone] = useState('');
   const [statusMessage, setStatusMessage] = useState('');
@@ -193,7 +193,7 @@ export function useArrivalPaymentState() {
       const next = selectArrivedPaymentBooking(bookings, {
         ...storedState, [bookingId]: { ...storedState[bookingId], ...acknowledgement },
       });
-      setDeferredBookingId(next?.id ?? null);
+      setDeferred(next ? { id: next.id, resumeOnSettlement: false } : null);
     },
     [bookings, persistBookingState, storedState],
   );
@@ -202,6 +202,10 @@ export function useArrivalPaymentState() {
     persistBookingState(arrivalBooking.id, { preArrivalDismissedAt: new Date().toISOString() });
   }, [arrivalBooking, hasPendingProviderPayment, isBeforeArrival, isBusy, persistBookingState]);
   const presentedBookingId = completionSummary?.bookingId ?? arrivalBooking?.id;
+  // “Pas encore” defers an unpaid booking. A later server-confirmed settlement
+  // is a new event, unlike a stale form or a queued historical receipt.
+  const settledAfterDeferral = deferred?.resumeOnSettlement && presentedBookingId === arrivalBooking?.id &&
+    arrivalBooking?.status === 'completed' && paymentAlreadySucceeded;
 
   return {
     isMutatingPayment,
@@ -209,9 +213,9 @@ export function useArrivalPaymentState() {
     storageError, isStorageLoading, retryPaymentStorage,
     isResumeReady,
     isSessionCurrent,
-    isPaymentDeferred: Boolean(presentedBookingId && presentedBookingId === deferredBookingId),
-    deferPayment: () => { if (presentedBookingId) setDeferredBookingId(presentedBookingId); },
-    resumePayment: () => setDeferredBookingId(null),
+    isPaymentDeferred: Boolean(presentedBookingId && presentedBookingId === deferred?.id && !settledAfterDeferral),
+    deferPayment: () => { if (presentedBookingId) setDeferred({ id: presentedBookingId, resumeOnSettlement: !paymentAlreadySucceeded }); },
+    resumePayment: () => setDeferred(null),
     refetchBookings,
     refetchWallet,
     refetchPaymentHistory,

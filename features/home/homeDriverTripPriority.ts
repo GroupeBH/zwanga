@@ -3,6 +3,21 @@ import { ownsTrip } from '@/features/activity/tripParticipation';
 import { DRIVER_UPCOMING_TRIP_HIGHLIGHT_WINDOW_MS } from './homeModel';
 import { EMPTY_HIDDEN_HOME_PRIORITIES, homePriorityKeys, type HiddenHomePriorities } from './homePriorityDismissal';
 
+/** Independent of the priority banner and its dismissal window. */
+export function nextDriverPublication(trips: readonly Trip[], userId?: string, now = Date.now()) {
+  let next: Trip | undefined;
+  let earliest = Infinity;
+  for (const trip of trips) {
+    if (trip.tripRequestId || !ownsTrip(trip, userId) || trip.startedAt || trip.status !== 'upcoming') continue;
+    const departure = Date.parse(trip.departureTime);
+    if (departure >= now && departure < earliest) {
+      earliest = departure;
+      next = trip;
+    }
+  }
+  return next;
+}
+
 /** Only server-reported active reservations count, never occupied seat estimates. */
 export function getDriverTripReservationCounts(trip: Trip, hidden: HiddenHomePriorities = EMPTY_HIDDEN_HOME_PRIORITIES) {
   if (trip.reservationSummary) {

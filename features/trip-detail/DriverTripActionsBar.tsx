@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/constants/styles';
+import { isPendingTripInterruption } from '@/utils/tripInterruption';
+import { hasPassengerBoarded, hasPassengerDroppedOff } from '@/features/manage-trip/manageTripModel';
 import type { useDriverTripWorkspace } from '@/hooks/trip-detail/useDriverTripWorkspace';
 import { TripDriverWithdrawal } from '@/features/request-detail/WithdrawRequestDriverButton';
 import { driverTripStyles as s } from './DriverTripWorkspace.styles';
@@ -21,12 +23,13 @@ export function DriverTripActionsBar({ workspace: w, bottomInset, goHome }: {
   const ongoing = trip.status === 'ongoing';
   const primary = trip.canReprogram ? { label: 'Reprogrammer le trajet', icon: 'calendar-outline' as const, press: w.actions.handleOpenTripEdit }
     : upcoming && w.returnToRequest ? { label: 'Modifier le trajet', icon: 'create-outline' as const, press: w.actions.handleOpenTripEdit }
-    : upcoming ? { label: w.isStartingTrip ? 'Démarrage…' : 'Démarrer le trajet', icon: 'play' as const, press: w.actions.handleStartTrip }
+    : upcoming ? { label: w.isStartingTrip ? 'Démarrage…' : trip.startedAt ? 'Reprendre le trajet' : 'Démarrer le trajet',
+      icon: 'play' as const, press: w.actions.handleStartTrip }
     : ongoing ? { label: 'Reprendre la navigation', icon: 'navigate' as const, press: w.actions.handleOpenNavigation }
-    : trip.status === 'completed' ? { label: 'Évaluer les passagers', icon: 'star-outline' as const,
+    : trip.status === 'completed' && w.state.pendingRatingIds.length ? { label: 'Évaluer les passagers', icon: 'star-outline' as const,
       press: () => w.state.router.push(`/rate/${trip.id}`) } : null;
   const primaryDisabled = busy || !active || (upcoming && !w.ready && !trip.canReprogram);
-  if (!primary && !trip.tripRequestId && !w.returnToRequest) return null;
+  if (!primary && (trip.status === 'completed' || !trip.tripRequestId) && !w.returnToRequest) return null;
   return <View testID="driver-trip-actions" style={[s.footer, { paddingBottom: Math.max(bottomInset, 8) }]}>
     {reviewing && <Text style={{ color: Colors.gray[700], textAlign: 'center', fontSize: 13 }}>
       Vérifiez ce trajet. La nouvelle demande peut encore expirer.
@@ -36,6 +39,12 @@ export function DriverTripActionsBar({ workspace: w, bottomInset, goHome }: {
       {w.isStartingTrip ? <ActivityIndicator color={Colors.white} /> : <Ionicons name={primary.icon} size={19} color={Colors.white} />}
       <Text style={s.primaryText}>{primary.label}</Text>
     </TouchableOpacity>}
+    {ongoing && !isPendingTripInterruption(trip.interruptionRequest?.status) && w.state.bookings?.some(row =>
+      row.status === 'accepted' && hasPassengerBoarded(row) && !hasPassengerDroppedOff(row)) &&
+      <TouchableOpacity accessibilityRole="button" style={[s.close, (!w.ready || busy) && s.disabled]}
+        disabled={!active || !w.ready || busy} onPress={() => void w.actions.handlePauseTrip('emergency')}>
+        <Text style={[s.link, { color: Colors.dangerDark }]}>Arrêt d’urgence</Text>
+      </TouchableOpacity>}
     {trip.tripRequestId && <TripDriverWithdrawal trip={trip} bookings={w.state.bookings}
       active={active && w.ready && !busy} onWithdrawn={w.returnToRequest ?? goHome} onPendingChange={setWithdrawing} />}
     {w.returnToRequest && upcoming && !trip.tripRequestId && <TouchableOpacity style={[s.close, (!w.ready || busy) && s.disabled]}

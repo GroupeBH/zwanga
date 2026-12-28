@@ -1,8 +1,18 @@
 import type { Booking, Trip } from '@/types';
+import { isTripExpired } from '@/features/trip-detail/tripDetailAvailability';
+
+// List placement only. A pause can outlive its departure time without expiring
+// the trip, closing bookings or authorizing a payment.
+const PAUSE_HISTORY_DELAY = 24 * 60 * 60 * 1000;
+export function pauseHistoryAt(trip: Trip): number {
+  if (trip.status !== 'upcoming' || !trip.startedAt || !trip.updatedAt) return Infinity;
+  const lastActivity = Math.max(Date.parse(trip.startedAt), Date.parse(trip.updatedAt));
+  return Number.isFinite(lastActivity) ? lastActivity + PAUSE_HISTORY_DELAY + 1 : Infinity;
+}
 
 export const isHistoricalTrip = (trip: Trip, now = Date.now()) =>
   trip.status === 'completed' || trip.status === 'cancelled'
-  || (trip.status === 'upcoming' && Date.parse(trip.departureTime) < now);
+  || isTripExpired(trip, now) || pauseHistoryAt(trip) <= now;
 export const isHistoricalBooking = (booking: Booking, now = Date.now()) =>
   ['completed', 'cancelled', 'rejected', 'expired', 'no_show', 'boarding_uncertain'].includes(booking.status)
   || (['pending', 'accepted'].includes(booking.status) && booking.trip?.status !== 'ongoing'

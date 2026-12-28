@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { usePendingPassengerRatings } from '@/hooks/rating/useTripRatingStatus';
 import type { useTripDetailController } from './useTripDetailController';
 import { useManageTripActions } from '@/hooks/manage-trip/useManageTripActions';
 import { useManageTripBookingActions } from '@/hooks/manage-trip/useManageTripBookingActions';
@@ -87,20 +88,23 @@ export function useDriverTripWorkspace(model: ReturnType<typeof useTripDetailCon
   const busy = confirming || isStartingTrip || isPausingTrip || isRequestingDriverInterruption || isUpdatingTripStatus ||
     isAccepting || isRejecting || bookingState.isCancellingBooking || model.editing.edit.isSavingTrip;
   const ready = isCurrent() && online && !data.tripFetching && !data.bookingsError && !data.bookingsFetching && data.tripBookings !== undefined;
+  const pendingRatingIds = usePendingPassengerRatings(data.trip, data.tripBookings, data.user?.id,
+    data.isScreenActive && data.isTripDriver && online && !data.bookingsError);
+  const canActOnTrip = () => ready && !busy && isCurrent() && network.current && !confirmationLock.current &&
+    latest.current.trip?.status === data.trip?.status && latest.current.tripBookings === data.tripBookings &&
+    !latest.current.tripFetching && !latest.current.bookingsError && !latest.current.bookingsFetching;
   return { feedback, dismissFeedback: () => setFeedback(null), busy, ready, isStartingTrip, returnToRequest,
     actions: { ...actions,
       handleStartTrip: async () => {
-        // These checks previously ran inside the confirmation action. Keep them
-        // on the direct button so an obsolete screen callback cannot start a ride.
-        if (!ready || busy || !isCurrent() || !network.current || confirmationLock.current ||
-          latest.current.trip?.status !== data.trip?.status || latest.current.tripBookings !== data.tripBookings ||
-          latest.current.tripFetching || latest.current.bookingsError || latest.current.bookingsFetching) return;
-        await actions.handleStartTrip();
+        if (canActOnTrip()) await actions.handleStartTrip();
+      },
+      handlePauseTrip: async (reason: 'other' | 'emergency' = 'other') => {
+        if (canActOnTrip()) await actions.handlePauseTrip(reason);
       },
       handleOpenTripEdit: () => { if (isCurrent()) model.editing.editor.openEditModal(); },
     },
     bookingsActions,
-    state: { trip: data.trip, reviewCancellation: Boolean(returnToRequest && data.reviewCancellation), bookings: data.tripBookings, isOwner: data.isTripDriver, userId: data.user?.id,
+    state: { trip: data.trip, pendingRatingIds, reviewCancellation: Boolean(returnToRequest && data.reviewCancellation), bookings: data.tripBookings, isOwner: data.isTripDriver, userId: data.user?.id,
       isScreenActive: data.isScreenActive, router: data.router, focusBookingId: data.focusBookingId,
       processingBookingId, isAccepting, isRejecting, isCancellingBooking: bookingState.isCancellingBooking,
       contactBookingId, setContactBookingId, bookingsPartial: false, bookingsFetching: data.bookingsFetching,

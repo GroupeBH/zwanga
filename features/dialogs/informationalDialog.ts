@@ -1,6 +1,6 @@
 import type { DialogOptions } from './dialogTypes';
 
-export const RIDE_INFORMATION_DURATION_MS = 6_000;
+export const RIDE_INFORMATION_DURATION_MS = 4_000;
 
 /** Positive opt-in at navigation callers; a timer must never decide for the user. */
 export function canAutoDismissNavigationDialog(options: DialogOptions) {

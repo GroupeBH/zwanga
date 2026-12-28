@@ -37,7 +37,8 @@ export function useDriverNavigationPresentation({
   );
 
   const canRestartTripFromOverlay = Boolean(
-    data.tripId && data.trip?.status !== 'completed' && data.trip?.status !== 'cancelled',
+    data.tripId && data.trip?.status === 'upcoming' && !data.trip.canReprogram &&
+      !(data.trip.startedAt && data.trip.isExpired),
   );
   const isRestartOverlayActionLoading = data.isRestartingTrip || data.isTripFetching;
   const tripDepartureLabel = (data.trip?.departure?.address || data.trip?.departure?.name || 'Départ du trajet').trim();

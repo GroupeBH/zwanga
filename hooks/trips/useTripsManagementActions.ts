@@ -89,8 +89,7 @@ export function useTripsManagementActions({
     }
 
     const currentDepartureAddress = (editingTrip.departure?.address || editingTrip.departure?.name || '').trim();
-    const referenceError = getTripEditReferenceError(editReferences, departureAddress, arrivalAddress,
-      editDepartureSelection, editArrivalSelection);
+    const referenceError = getTripEditReferenceError(editReferences);
     if (referenceError) {
       setEditStep(1);
       showFeedback('error', referenceError);

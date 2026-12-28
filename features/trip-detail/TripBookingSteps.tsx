@@ -77,7 +77,7 @@ export function TripBookingSteps(props: TripBookingStepsProps) {
         target={point.key === 'origin' ? 'departure' : 'arrival'}
         value={props.bookingReferences[point.key].value}
         onChangeText={props.bookingReferences[point.key].onChangeText}
-        required={props.bookingReferences[point.key].required} disabled={busy} collapsible />}
+        suggested={props.bookingReferences[point.key].suggested} disabled={busy} collapsible />}
     </React.Fragment>)}</View>
     <View style={s.row}>
       <View style={s.copy}><Text style={s.value}>Places</Text>

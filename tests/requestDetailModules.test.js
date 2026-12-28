@@ -145,8 +145,9 @@ test('edit submission sends the displayed per-seat price and refuses a pending c
   assert.equal(calls.length, 1);
   assert.equal(dialogs.at(-1).title, 'Calcul du prix en cours');
   await useRequestPassengerActions({ ...params, editArrivalReference: '  ' }).handleUpdateRequest();
-  assert.equal(calls.length, 1);
-  assert.equal(dialogs.at(-1).title, 'Repère obligatoire');
+  assert.equal(calls.length, 2);
+  await useRequestPassengerActions({ ...params, editArrivalReference: 'x'.repeat(201) }).handleUpdateRequest();
+  assert.equal(calls.length, 2); assert.equal(dialogs.at(-1).title, 'Repère trop long');
   assert.match(dialogs.at(-1).message, /à l’arrivée/);
 });
 

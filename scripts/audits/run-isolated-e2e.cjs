@@ -14,7 +14,7 @@ if (suffix && !/^[a-z0-9-]+$/.test(suffix)) throw Error('Invalid local report su
 const output = path.join(mobile, '.expo', `isolated-e2e-${stamp}-${mode}${suffix ? '-' + suffix : ''}`);
 const pgFlags = ['ASSET', 'AUDIT', 'INSTALLATION_UPDATES', 'APP_UPDATES', 'MIXED_CASH',
   'PAID_SUBSIDY', 'PAYOUT', 'REFERRAL', 'ACCOUNT_LIFECYCLE', 'TRIP_SEARCH', 'WELCOME_BONUS',
-  'WALLET', 'PIN_RESET', 'NOTIFICATIONS', 'TOKEN_VALUE', 'KYC_EVIDENCE', 'DISPATCH',
+  'WALLET', 'PIN_RESET', 'NOTIFICATIONS', 'TOKEN_VALUE', 'KYC_EVIDENCE', 'KYC_REVIEW', 'DISPATCH',
   'RESILIENCE', 'FINANCIAL_RECOVERY', 'DRIVER_FINANCE', 'PHONE_REGISTRATION', 'MOBILE', 'NEARBY_RING',
   'ARRIVAL', 'CO_PASSENGERS', 'DRIVER_QR', 'PAYMENT_ARRIVAL', 'PERFORMANCE', 'PRO_CREDIT', 'SECURITY', 'ZONES', 'PAWAPAY'];
 const env = minimalEnvironment({ NODE_ENV: 'test', TZ: 'UTC', AWS_EC2_METADATA_DISABLED: 'true' });

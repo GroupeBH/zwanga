@@ -3,7 +3,7 @@ import { isUsableRideFix } from './rideLocationFix';
 import { isAppActive, subscribeAppActivity } from './appActivity';
 import { BOARDING_LOCATION_MAX_AGE_MS } from '@/constants/rideProgress';
 import { warnThrottled } from '@/utils/throttledWarning';
-import { mutateLocationNative } from './locationNativeDeadline';
+import { mutateLocationNative, readLocationNative } from './locationNativeDeadline';
 
 type Listener = (location: Location.LocationObject) => void;
 type Channel = {
@@ -16,6 +16,7 @@ type Channel = {
   generation: number;
   starting: boolean;
   retryAt: number;
+  checkAccess?: boolean;
   fallback: Location.LocationSubscription | null;
   nativeSilenceMs: number;
 };
@@ -72,6 +73,7 @@ function reconcile(key: string, channel: Channel) {
   if (channel.lastSignalAt > now) channel.lastSignalAt = now;
   if (!isAppActive() || now - channel.lastNativeAt < channel.nativeSilenceMs) {
     channel.silentRetries = 0;
+    if (channel.checkAccess) channel.retryAt = 0;
     if (channel.fallback || channel.starting) stopFallback(channel);
     return;
   }
@@ -91,6 +93,14 @@ function reconcile(key: string, channel: Channel) {
   const generation = ++channel.generation;
   let lateSubscription: Location.LocationSubscription | undefined;
   void mutateLocationNative(`watch:${key}`, async () => {
+    if (channel.checkAccess) {
+      // No dialog on automatic recovery. Returning from Settings triggers a fresh check.
+      const permission = await readLocationNative(Location.getForegroundPermissionsAsync());
+      if (!permission.granted || !await readLocationNative(Location.hasServicesEnabledAsync())) {
+        throw new Error('LOCATION_ACCESS_DISABLED');
+      }
+      if (generation !== channel.generation || !isAppActive()) return;
+    }
     // This recovery path runs automatically: never reopen Android settings after
     // a refusal. Keep the requested accuracy/cadence and normal retry behavior.
     const subscription = await Location.watchPositionAsync({ ...channel.options, mayShowUserSettingsDialog: false }, (location) => {
@@ -103,17 +113,22 @@ function reconcile(key: string, channel: Channel) {
     lateSubscription = subscription;
     return subscription;
   }, async () => { lateSubscription?.remove(); }).then((subscription) => {
+    if (!subscription) return;
     if (channels.get(key) !== channel || generation !== channel.generation || !isAppActive()) {
       subscription.remove();
       return;
     }
     channel.starting = false;
+    channel.checkAccess = false;
     channel.fallback = subscription;
   }).catch((error) => {
     if (channels.get(key) !== channel || generation !== channel.generation) return;
     channel.generation += 1; // Late native callbacks from a timed-out watcher are ignored.
     channel.starting = false;
-    channel.retryAt = Date.now() + 15_000;
+    const code = (error as { code?: string } | null)?.code;
+    if (code === 'ERR_LOCATION_UNAUTHORIZED' || code === 'ERR_DENIED_FOREGROUND_LOCATION_PERMISSION' ||
+        code === 'ERR_LOCATION_SETTINGS_UNSATISFIED') channel.checkAccess = true;
+    channel.retryAt = Date.now() + (channel.checkAccess ? 60_000 : 15_000);
     setSignalLost(channel, true);
     warnThrottled('[RideLocation] Suivi GPS de secours indisponible :', error);
   });
@@ -128,6 +143,8 @@ export function publishNativeRideLocation(key: string, location: Location.Locati
   if (key.startsWith('nearby:')) nearbySample = { key, location };
   if (!channel) return;
   channel.silentRetries = 0;
+  channel.checkAccess = false;
+  channel.retryAt = 0;
   channel.lastNativeAt = channel.lastNativeAt > now ? location.timestamp : Math.max(channel.lastNativeAt, location.timestamp);
   if (channel.fallback || channel.starting) stopFallback(channel);
   deliver(channel, location);

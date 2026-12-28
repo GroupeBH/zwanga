@@ -1,5 +1,5 @@
 import { RequestReferenceField } from '@/components/trip-request/RequestReferenceField';
-import { requiresRequestReference } from '@/features/trip-request/requestReference';
+import { suggestRequestReference } from '@/features/trip-request/requestReference';
 import type { MapLocationSelection } from '@/features/location-picker/locationPickerModel';
 import type { TripEditReferences } from '@/hooks/trips/useTripEditReferences';
 import { matchingReferenceLocation } from './tripEditReferences';
@@ -20,17 +20,17 @@ export function TripEditReferenceFields({ editReferences, editDepartureSelection
   return <>
     {target !== 'arrival' && <TripEditReferenceInput target="departure" value={editReferences.departureReference} disabled={disabled} showOptional={showOptional}
       onChangeText={editReferences.setDepartureReference}
-      required={requiresRequestReference(departureAddress, matchingReferenceLocation(departureAddress, editDepartureSelection))} />}
+      suggested={suggestRequestReference(departureAddress, matchingReferenceLocation(departureAddress, editDepartureSelection))} />}
     {target !== 'departure' && <TripEditReferenceInput target="arrival" value={editReferences.arrivalReference} disabled={disabled} showOptional={showOptional}
       onChangeText={editReferences.setArrivalReference}
-      required={requiresRequestReference(arrivalAddress, matchingReferenceLocation(arrivalAddress, editArrivalSelection))} />}
+      suggested={suggestRequestReference(arrivalAddress, matchingReferenceLocation(arrivalAddress, editArrivalSelection))} />}
   </>;
 }
 
 function TripEditReferenceInput({ showOptional, ...props }: Parameters<typeof RequestReferenceField>[0] & { showOptional?: boolean }) {
   // A saved optional reference must stay editable when its last character is erased.
   const [expanded, setExpanded] = useState(Boolean(props.value));
-  if (props.required || props.value || expanded || showOptional) return <RequestReferenceField {...props} keepHintVisible />;
+  if (props.suggested || props.value || expanded || showOptional) return <RequestReferenceField {...props} />;
   if (showOptional === false) return null;
   return <TouchableOpacity accessibilityRole="button" disabled={props.disabled} style={s.link}
     onPress={() => { if (!props.disabled) setExpanded(true); }}>

@@ -51,7 +51,7 @@ test('shows base immediately during calculation without polling or refetching on
   assert.doesNotMatch(text, /Prixinitial/);
   assert.match(words(tree), /Pour les 2 personnes de votre réservation uniquement/);
   assert.ok(all(tree).some(node => node.type === 'Spinner'));
-  assert.ok(tree.props.style.maxHeight < 240, 'short screens retain scroll fallback, with actions outside');
+  assert.equal(tree.type, 'View', 'the preview uses the ride scroll container, with no nested scroll or modal');
   assert.equal(env.queries[0].options.refetchOnFocus, false);
   assert.equal(env.queries[0].options.refetchOnReconnect, false);
   assert.equal(env.queries[0].options.pollingInterval, undefined);
@@ -246,20 +246,23 @@ for (const reason of ['other', 'emergency']) test(`passenger ${reason} stop: pri
   const params = { isScreenActive: true, booking: { ...booking, pickedUpConfirmedByPassenger: false, pickupDetectionMethod: 'manual_driver_confirmation' }, trip: { status: 'ongoing' }, passengerLocation: { latitude: -4.3, longitude: 15.3 },
     isRequestingPassengerInterruption: false, showDialog: d => dialogs.push(d), refetchBooking: async () => {}, refetchTrip: async () => {},
     requestPassengerTripInterruption: payload => { sent.push(payload); return { unwrap: () => pending }; } };
-  hooks.render(() => usePassengerNavigationInterruption(params)).openPassengerInterruptionDialog();
+  const render = () => hooks.render(() => usePassengerNavigationInterruption(params));
+  render().openPassengerExit();
   assert.equal(sent.length, 0);
-  assert.equal(dialogs[0].content.type, 'Preview');
-  assert.equal(dialogs[0].autoDismiss, false, 'stopping the ride still requires an explicit choice');
-  assert.deepEqual(dialogs[0].actions.map(x => x.label), ['Demander l’arrêt', 'Rester à bord']);
-  assert.equal(dialogs[0].actions[1].onPress, undefined, 'remaining onboard sends nothing');
-  const snapshot = dialogs[0].content.props.coordinates;
+  assert.equal(dialogs.length, 0);
+  assert.equal(render().exitPreview.content.type, 'Preview');
+  render().exitPreview.close();
+  assert.equal(render().exitPreview, null);
+  assert.equal(sent.length, 0);
+  render().openPassengerExit();
+  const snapshot = render().exitPreview.content.props.coordinates;
   params.passengerLocation = { latitude: -4.4, longitude: 15.4 };
-  hooks.render(() => usePassengerNavigationInterruption(params));
-  if (reason === 'emergency') dialogs[0].content.props.onReasonChange('emergency');
-  const action = dialogs[0].actions.find(x => x.label === 'Demander l’arrêt');
-  const request = action.onPress(); await action.onPress();
+  const preview = render().exitPreview;
+  if (reason === 'emergency') preview.content.props.onReasonChange('emergency');
+  const request = preview.send(); await preview.send();
   assert.equal(sent.length, 1); assert.deepEqual(sent[0].coordinates, snapshot);
   assert.equal(sent[0].reason, reason);
   resolve({}); await request;
-  assert.equal(dialogs.at(-1).title, 'Demande envoyée');
+  assert.equal(dialogs.length, 0);
+  assert.equal(render().exitPreview, null);
 });

@@ -51,7 +51,7 @@ for (const os of ['android', 'ios']) {
     hooks.unmount();
   });
 
-  test(`${os}: required reference guidance does not appear/disappear with each empty/nonempty edit`, () => {
+  test(`${os}: optional reference label does not appear/disappear with each empty/nonempty edit`, () => {
     const { hooks, load, props } = fixture(os);
     const Fields = load('features/trips/TripEditReferenceFields.tsx').TripEditReferenceFields;
     const inputProps = { ...props, target: 'departure', departureAddress: 'Gombe', arrivalAddress: 'Gare Centrale' };
@@ -62,7 +62,7 @@ for (const os of ['android', 'ios']) {
       const field = hooks.render(() => component.type(component.props));
       const rendered = field.type(field.props), input = nodes(rendered).find(n => n.type === 'Input');
       assert.equal(input.props.value, value); assert.equal(input.props.maxLength, 200);
-      assert.equal(nodes(rendered).filter(n => n.type === 'Text').length, 2, 'reserve the same guidance line while typing');
+      assert.equal(nodes(rendered).filter(n => n.type === 'Text').length, 1, 'one label without mandatory guidance');
     }
     hooks.unmount();
   });
@@ -85,11 +85,11 @@ for (const os of ['android', 'ios']) {
   });
 }
 
-test('outside trip editing, optional hints retain their previous conditional behavior', () => {
+test('outside trip editing, optional landmarks have one label', () => {
   const { load } = fixture('android');
   const Field = load('components/trip-request/RequestReferenceField.tsx').RequestReferenceField;
   for (const value of ['', 'Pharmacie']) {
-    const tree = Field({ target: 'departure', value, required: true, onChangeText() {} });
-    assert.equal(nodes(tree).filter(n => n.type === 'Text').length, value ? 1 : 2);
+    const tree = Field({ target: 'departure', value, suggested: true, onChangeText() {} });
+    assert.equal(nodes(tree).filter(n => n.type === 'Text').length, 1);
   }
 });

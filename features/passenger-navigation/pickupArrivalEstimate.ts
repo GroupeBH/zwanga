@@ -15,7 +15,7 @@ export function isAwaitingPassengerPickup(booking: Booking | undefined, trip: Tr
   return Boolean(booking && trip && booking.tripId === trip.id && booking.status === 'accepted' &&
     !booking.pickedUp && !booking.pickedUpConfirmedByPassenger && !booking.pickedUpAt &&
     !booking.droppedOff && !booking.droppedOffConfirmedByPassenger && !booking.droppedOffAt &&
-    trip.status !== 'completed' && trip.status !== 'cancelled');
+    trip.status !== 'completed' && trip.status !== 'cancelled' && trip.status !== 'expired');
 }
 
 export function isFreshPickupLocation(timestamp: number | undefined, now: number) {

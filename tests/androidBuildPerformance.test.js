@@ -79,9 +79,14 @@ test('production Android caches computations without changing the runner tier or
   assert.equal(production.android.buildType, 'app-bundle');
   assert.equal(production.distribution, 'store');
   assert.equal(production.autoIncrement, true);
-  assert.equal(production.env.EAS_USE_CACHE, undefined, 'cache must remain Android-only');
+  assert.equal(production.env.EAS_USE_CACHE, undefined, 'Gradle cache must remain Android-only');
   assert.equal(production.cache, undefined);
-  assert.deepEqual(production.ios, { image: 'macos-sequoia-15.6-xcode-26.0', simulator: false });
+  assert.deepEqual(production.ios, {
+    image: 'macos-sequoia-15.6-xcode-26.0',
+    cache: { key: 'ios-sdk54-production-pods-v2' },
+    buildArtifactPaths: ['dist/ios-native/Podfile.lock'],
+    simulator: false,
+  });
   assert.equal(build.dev.android.image, 'latest');
   assert.equal(build.dev.developmentClient, true);
   assert.equal(build['dev-device'].extends, 'dev');

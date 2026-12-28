@@ -2,7 +2,6 @@ import { getLocationText, getLocationCoordinatesObject } from '../../features/tr
 import { bookingProposalError } from '@/features/trip-detail/bookingPriceProposal';
 import { bookingReferenceContext, bookingReferenceError } from '@/features/trip-detail/bookingReferences';
 import type { BookingResolvedAddresses } from '@/features/trip-detail/bookingLocationLabels';
-import { missingRequestReference, requestReferenceMessage } from '@/features/trip-request/requestReference';
 import { type MapLocationSelection } from '@/components/LocationPickerModal';
 import { useDialog } from '@/components/ui/DialogProvider';
 import { trackEvent } from '@/services/analytics';
@@ -139,7 +138,7 @@ export function useTripBookingSubmission({
     const destinationContext = bookingReferenceContext(trip, 'destination', passengerDestination, passengerDestinationManualAddress, bookingResolvedAddresses?.destination);
     const originReference = (passengerOriginReference ?? originContext.inheritedReference).trim();
     const destinationReference = (passengerDestinationReference ?? destinationContext.inheritedReference).trim();
-    const referenceError = bookingReferenceError(originContext, originReference, destinationContext, destinationReference);
+    const referenceError = bookingReferenceError(originReference, destinationReference);
     if (referenceError) { setBookingModalError(referenceError); setBookingStep(1); return; }
     if (estimatedTotal > 0) {
       try {
@@ -202,13 +201,6 @@ export function useTripBookingSubmission({
       setIsValidatingDestination(false);
     }
 
-    // A provider may reveal that an unfamiliar typed name is only a locality.
-    if (missingRequestReference(originContext.address, originReference, resolvedPassengerOrigin)) {
-      setBookingModalError(requestReferenceMessage('departure')); setBookingStep(1); return;
-    }
-    if (missingRequestReference(destinationContext.address, destinationReference, resolvedPassengerDestination)) {
-      setBookingModalError(requestReferenceMessage('arrival')); setBookingStep(1); return;
-    }
 
     const tripDepartureCoordinate = normalizeTripMapCoordinate(
       trip.departure?.lat,

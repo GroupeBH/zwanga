@@ -34,47 +34,47 @@ function routeFixture(os, overrides = {}) {
 }
 
 for (const os of ['android', 'ios']) {
-  test(`${os}: commune-only publication addresses reveal mandatory references without extra taps`, () => {
+  test(`${os}: commune-only publication addresses reveal optional references without extra taps`, () => {
     const f = routeFixture(os);
     let state = f.render();
-    assert.equal(state.missingReferenceTarget, 'departure');
-    for (const name of ['departureReferenceRequired', 'arrivalReferenceRequired', 'shouldShowDepartureReference', 'shouldShowArrivalReference']) {
+    assert.equal(state.invalidReferenceTarget, null);
+    for (const name of ['departureReferenceSuggested', 'arrivalReferenceSuggested', 'shouldShowDepartureReference', 'shouldShowArrivalReference']) {
       assert.equal(state[name], true, name);
     }
     const tree = f.fields(), inputs = nodes(tree).filter(n => n.type === 'Input');
     assert.equal(inputs.length, 2);
-    assert.match(text(tree), /Référence de départ · obligatoire/);
-    assert.match(text(tree), /Référence d’arrivée · obligatoire/);
+    assert.match(text(tree), /Repère au départ · facultatif/);
+    assert.match(text(tree), /Repère à l’arrivée · facultatif/);
     assert.equal(nodes(tree).filter(n => n.type === 'Icon' && n.props.name === 'close').length, 0);
     for (const input of inputs) {
-      assert.match(input.props.accessibilityLabel, /obligatoire/);
+      assert.match(input.props.accessibilityLabel, /facultatif/);
       assert.equal(input.props.maxLength, 200);
     }
     inputs[0].props.onChangeText('   ');
-    assert.equal(f.render().missingReferenceTarget, 'departure', 'spaces are not a reference');
+    assert.equal(f.render().invalidReferenceTarget, null, 'spaces are not a reference');
     inputs[0].props.onChangeText('Devant la pharmacie');
-    assert.equal(f.render().missingReferenceTarget, 'arrival');
+    assert.equal(f.render().invalidReferenceTarget, null);
     inputs[1].props.onChangeText('Entrée du marché');
-    state = f.render(); assert.equal(state.missingReferenceTarget, null);
-    assert.equal(state.shouldShowDepartureReference, true, 'filled required reference stays visible');
+    state = f.render(); assert.equal(state.invalidReferenceTarget, null);
+    assert.equal(state.shouldShowDepartureReference, true, 'filled suggested reference stays visible');
     f.hooks.unmount();
   });
 
   test(`${os}: detailed places stay optional; manual and GPS placeholders follow the same rule`, () => {
     const f = routeFixture(os, { departureLocation: point('Avenue des Aviateurs, Gombe'), arrivalLocation: point('Gare Centrale, Matadi') });
-    assert.equal(f.render().missingReferenceTarget, null);
+    assert.equal(f.render().invalidReferenceTarget, null);
     assert.equal(nodes(f.fields()).filter(n => n.type === 'Input').length, 0);
     f.props.manualAddressTarget = 'departure'; f.props.departureManualAddress = 'Selembao'; f.props.departureLocation = null;
-    assert.equal(f.render().missingReferenceTarget, 'departure');
+    assert.equal(f.render().invalidReferenceTarget, null);
     f.props.departureManualAddress = '12 Avenue des Écoles';
-    assert.equal(f.render().missingReferenceTarget, null);
+    assert.equal(f.render().invalidReferenceTarget, null);
     f.props.manualAddressTarget = null; f.props.departureLocation = point('Ma position');
-    assert.equal(f.render().missingReferenceTarget, 'departure');
+    assert.equal(f.render().invalidReferenceTarget, null);
     f.props.departureLocation = { ...point('Zone test'), placeTypes: ['locality'] };
-    assert.equal(f.render().missingReferenceTarget, 'departure', 'structured place metadata is retained');
+    assert.equal(f.render().invalidReferenceTarget, null, 'structured place metadata is retained');
     f.props.departureLocation = point('Avenue des Écoles'); f.props.showDepartureReference = true;
     const optional = nodes(f.fields()).find(n => n.type === 'Input');
-    assert.match(optional.props.accessibilityLabel, /facultative/);
+    assert.match(optional.props.accessibilityLabel, /facultatif/);
     assert.ok(nodes(f.fields()).some(n => n.type === 'Icon' && n.props.name === 'close'));
     f.hooks.unmount();
   });
@@ -100,7 +100,7 @@ function submissionFixture(recurring) {
     departureLocation: point('Avenue des Aviateurs'), arrivalLocation: point('Gare Centrale'),
     departureReference: '', arrivalReference: '', description: '',
     formatDateOnlyValue: () => '2030-01-01', formatTimeOnlyValue: () => '12:00',
-    onMissingReference: target => missing.push(target), createTrip: create, createRecurringTrip: create,
+    onInvalidReference: target => missing.push(target), createTrip: create, createRecurringTrip: create,
     setPublicationSuccess: value => successes.push(value),
     getMyTrips: () => assert.fail('no recovery before a write'), getMyRecurringTrips: () => assert.fail('no recovery before a write'),
     showDialog: () => assert.fail('unexpected publication error'),
@@ -112,22 +112,22 @@ function submissionFixture(recurring) {
 for (const recurring of [false, true]) {
   for (const target of ['departure', 'arrival']) {
     for (const stage of ['before-geocode', 'after-geocode']) {
-      test(`${recurring ? 'recurring' : 'single'} publication blocks missing ${target} reference ${stage}, then sends the trimmed reference`, async () => {
+      test(`${recurring ? 'recurring' : 'single'} publication blocks overlong ${target} reference ${stage}, then accepts a blank reference`, async () => {
         const f = submissionFixture(recurring);
         const addressKey = `${target}Address`, referenceKey = `${target}Reference`;
         if (stage === 'before-geocode') f.props[addressKey] = 'Gombe';
         else f.io.resolved = { departureAddress: f.props.departureAddress, arrivalAddress: f.props.arrivalAddress, [addressKey]: 'Gombe' };
-        f.props[referenceKey] = '   ';
+        f.props[referenceKey] = 'x'.repeat(201);
         await f.render().handlePublish();
         assert.deepEqual(f.missing, [target]);
         assert.equal(f.posts.length, 0); assert.equal(f.successes.length, 0);
-        assert.equal(f.reads.length, stage === 'before-geocode' ? 0 : 1);
+        assert.equal(f.reads.length, 0);
         assert.equal(f.props.publishInFlightRef.current, false);
         assert.equal(f.render().isResolvingAddresses, false);
-        f.props[referenceKey] = '  Devant la pharmacie  ';
+        f.props[referenceKey] = '   ';
         const form = f.render(); await Promise.all([form.handlePublish(), form.handlePublish()]);
         assert.equal(f.posts.length, 1, 'no duplicate publication');
-        assert.equal(f.posts[0][referenceKey], 'Devant la pharmacie');
+        assert.equal(f.posts[0][referenceKey], undefined);
         assert.equal(f.posts[0][`${target}Location`], 'Gombe');
         assert.equal(f.posts[0].pricePerSeat, 2500); assert.equal(f.posts[0].totalSeats, 2);
         assert.deepEqual(f.posts[0].acceptedPaymentModes, ['points']);

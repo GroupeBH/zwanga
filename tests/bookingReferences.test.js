@@ -16,29 +16,29 @@ const noop = () => {};
 test('a numbered street address is usable even when the saved title is still Ma position actuelle', () => {
   const selection = { ...point('Ma position actuelle'), address: '24 Avenue de Démonstration, Kinshasa' };
   const context = bookingReferenceContext(trip, 'origin', selection, '');
-  assert.equal(context.required, false);
+  assert.equal(context.suggested, false);
   assert.equal(context.address, selection.address);
 });
 
 test('booking uses the same locality / precise address rule as publication and requests', () => {
   for (const name of ['Gombe', 'Mont Ngafula, Kinshasa', 'Ma position actuelle', '-4.31, 15.31']) {
-    assert.equal(bookingReferenceContext(trip, 'origin', point(name), '').required, true, name);
+    assert.equal(bookingReferenceContext(trip, 'origin', point(name), '').suggested, true, name);
   }
   for (const name of ['Avenue de la Paix', '12 Avenue de Démonstration', 'Marché de Démonstration']) {
-    assert.equal(bookingReferenceContext(trip, 'origin', point(name), '').required, false, name);
+    assert.equal(bookingReferenceContext(trip, 'origin', point(name), '').suggested, false, name);
   }
-  assert.equal(bookingReferenceContext(trip, 'origin', { ...point('Kenge'), placeTypes: ['locality'] }, '').required, true);
-  assert.equal(bookingReferenceContext(trip, 'origin', { ...point('Gombe'), placeTypes: ['route'] }, 'Limete').required, true);
+  assert.equal(bookingReferenceContext(trip, 'origin', { ...point('Kenge'), placeTypes: ['locality'] }, '').suggested, true);
+  assert.equal(bookingReferenceContext(trip, 'origin', { ...point('Gombe'), placeTypes: ['route'] }, 'Limete').suggested, true);
 });
 
 test('a resolved address belongs only to its original point and cannot override manual text', () => {
   const selection = point('Ma position actuelle');
   const resolved = resolvedFor(selection, '24 Avenue de Démonstration, Kinshasa');
   for (const target of ['origin', 'destination']) {
-    assert.equal(bookingReferenceContext(trip, target, selection, '', resolved).required, false);
-    assert.equal(bookingReferenceContext(trip, target, { ...selection, latitude: -4.34 }, '', resolved).required, true);
-    assert.equal(bookingReferenceContext(trip, target, selection, 'Gombe', resolved).required, true);
-    assert.equal(bookingReferenceContext(trip, target, selection, '', resolvedFor(selection, 'Gombe, Kinshasa')).required, true);
+    assert.equal(bookingReferenceContext(trip, target, selection, '', resolved).suggested, false);
+    assert.equal(bookingReferenceContext(trip, target, { ...selection, latitude: -4.34 }, '', resolved).suggested, true);
+    assert.equal(bookingReferenceContext(trip, target, selection, 'Gombe', resolved).suggested, true);
+    assert.equal(bookingReferenceContext(trip, target, selection, '', resolvedFor(selection, 'Gombe, Kinshasa')).suggested, true);
   }
   assert.equal(bookingResolvedAddress(undefined, { isResolved: false, address: 'Recherche de l’adresse…' }), null);
   assert.equal(resolvedFor(selection, 'Ma position actuelle'), null);
@@ -52,13 +52,11 @@ test('trip references are inherited only for the original stops, not another nea
   assert.equal(bookingReferenceContext({ ...trip, departure: { ...trip.departure, hasCoordinates: false } }, 'origin', point('Gombe'), '').inheritedReference, '');
 });
 
-test('missing departure, missing arrival and overlong references have distinct feedback', () => {
-  const origin = bookingReferenceContext(trip, 'origin', null, '');
-  const destination = bookingReferenceContext(trip, 'destination', null, '');
-  assert.match(bookingReferenceError(origin, '  ', destination, ''), /au départ/);
-  assert.match(bookingReferenceError(origin, 'Portail', destination, '  '), /à l’arrivée/);
-  assert.equal(bookingReferenceError(origin, 'Portail', destination, 'Pharmacie'), null);
-  assert.match(bookingReferenceError(origin, 'x'.repeat(201), destination, 'Pharmacie'), /200 caractères/);
+test('optional landmarks retain the limit at either endpoint', () => {
+  assert.equal(bookingReferenceError('  ', ''), null);
+  assert.match(bookingReferenceError('Portail', 'x'.repeat(201)), /200 caractères/);
+  assert.equal(bookingReferenceError('Portail', 'Pharmacie'), null);
+  assert.match(bookingReferenceError('x'.repeat(201), 'Pharmacie'), /200 caractères/);
 });
 
 function referenceFixture(t) {
@@ -86,7 +84,7 @@ test('manual references survive their own geocoding, but not a new trip or a new
   f.render().origin.onChangeText('Devant le commerce');
   f.props.passengerOrigin = { ...point('Kenge'), placeTypes: ['locality'] };
   assert.equal(f.render().origin.value, 'Devant le commerce');
-  assert.equal(f.render().origin.required, true);
+  assert.equal(f.render().origin.suggested, true);
   f.props.trip = { ...trip, id: 'another-trip' };
   assert.equal(f.render().origin.value, '');
   f.render().origin.onChangeText('Autre repère'); f.render().reset();
@@ -95,7 +93,7 @@ test('manual references survive their own geocoding, but not a new trip or a new
 test('an intentionally cleared inherited reference is not silently restored', t => {
   const f = referenceFixture(t); f.render().destination.onChangeText('');
   assert.equal(f.render().destination.value, '');
-  assert.equal(f.render().destination.required, true);
+  assert.equal(f.render().destination.suggested, true);
 });
 
 function submissionFixture(t) {
@@ -130,11 +128,11 @@ function submissionFixture(t) {
   };
   return { props, sent, errors, events, submit: () => hooks.render(() => useSubmission(props)).handleConfirmBooking() };
 }
-test('both required references are checked before payment options or reservation API calls', async t => {
-  const f = submissionFixture(t); await f.submit();
-  assert.match(f.errors.at(-1), /au départ/); assert.deepEqual(f.events, []); assert.equal(f.sent.length, 0);
-  f.props.passengerOriginReference = '  Arrêt de bus  '; await f.submit();
-  assert.match(f.errors.at(-1), /à l’arrivée/); assert.deepEqual(f.events, []);
+test('invalid length is checked before payment options and a valid pair is trimmed', async t => {
+  const f = submissionFixture(t); f.props.passengerOriginReference = 'x'.repeat(201); await f.submit();
+  assert.match(f.errors.at(-1), /200 caractères/); assert.deepEqual(f.events, []); assert.equal(f.sent.length, 0);
+  f.props.passengerOriginReference = '  Arrêt de bus  '; f.props.passengerDestinationReference = 'x'.repeat(201); await f.submit();
+  assert.match(f.errors.at(-1), /200 caractères/); assert.deepEqual(f.events, []);
   f.props.passengerDestinationReference = '  Portail vert  '; await f.submit();
   assert.equal(f.sent.length, 1);
   assert.equal(f.sent[0].passengerOriginReference, 'Arrêt de bus');
@@ -142,9 +140,8 @@ test('both required references are checked before payment options or reservation
   assert.deepEqual(f.sent[0].passengerOriginCoordinates, { latitude: -4.315, longitude: 15.31 });
   assert.equal(f.sent[0].paymentMode, 'cash');
 });
-test('free bookings also require references, while precise streets can omit them', async t => {
-  const f = submissionFixture(t); f.props.estimatedTotal = 0; await f.submit(); assert.equal(f.sent.length, 0);
-  f.props.passengerOrigin = point('Avenue du Départ'); f.props.passengerDestination = point('Avenue de l’Arrivée');
+test('free bookings allow both localities and streets without a reference', async t => {
+  const f = submissionFixture(t); f.props.estimatedTotal = 0;
   await f.submit(); assert.equal(f.sent.length, 1); assert.equal(f.sent[0].passengerOriginReference, undefined);
   assert.equal(f.events.includes('payment'), false);
 });
@@ -168,13 +165,14 @@ test('resolved pickup and destination addresses reach the API without inventing 
   assert.deepEqual(f.events, ['payment', 'success']);
 });
 
-test('a stale resolved address cannot unblock the API after changing the pickup', async t => {
+test('changing the pickup does not reuse an obsolete resolved address', async t => {
   const f = submissionFixture(t); const selection = point('Ma position actuelle', -4.315, 15.31);
   f.props.bookingResolvedAddresses = { origin: resolvedFor(selection, '24 Avenue de Démonstration'), destination: null };
   f.props.passengerOrigin = { ...selection, latitude: -4.34 };
   f.props.passengerDestinationReference = 'École';
-  await f.submit(); assert.equal(f.sent.length, 0); assert.match(f.errors.at(-1), /au départ/);
-  assert.equal(f.events.length, 0);
+  await f.submit(); assert.equal(f.sent.length, 1);
+  assert.equal(f.sent[0].passengerOriginCoordinates.latitude, -4.34);
+  assert.ok(!JSON.stringify(f.sent[0]).includes('24 Avenue de Démonstration'));
 });
 test('the destination reference is sent even when the default arrival coordinates are omitted', async t => {
   const f = submissionFixture(t); f.props.passengerOrigin = null;
@@ -185,14 +183,13 @@ test('the destination reference is sent even when the default arrival coordinate
   assert.equal(f.sent[0].passengerDestinationReference, 'Pharmacie à l’arrivée');
   assert.equal(f.sent[0].passengerDestinationCoordinates, undefined);
 });
-test('manual geocoding revealing a locality requires its reference before creation', async t => {
+test('manual geocoding revealing a locality suggests an optional landmark', async t => {
   const f = submissionFixture(t); f.props.passengerOrigin = null; f.props.passengerOriginManualAddress = 'Kenge';
   f.props.passengerDestinationReference = 'Pharmacie';
-  await f.submit(); assert.equal(f.sent.length, 0); assert.match(f.errors.at(-1), /au départ/);
-  assert.equal(f.props.passengerOrigin.title, 'Kenge');
-  assert.equal(bookingReferenceContext(trip, 'origin', f.props.passengerOrigin, 'Kenge').required, true);
-  f.props.passengerOriginReference = 'Marché central'; await f.submit();
-  assert.equal(f.sent.length, 1); assert.equal(f.sent[0].passengerOriginReference, 'Marché central');
+  await f.submit(); assert.equal(f.sent.length, 1); assert.equal(f.sent[0].passengerOriginReference, undefined);
+  assert.equal(f.sent[0].passengerOrigin, 'Kenge');
+  assert.deepEqual(f.sent[0].passengerOriginCoordinates, {latitude: point('Kenge').latitude, longitude: point('Kenge').longitude});
+  assert.equal(f.sent[0].passengerDestinationReference, 'Pharmacie');
 });
 test('a reference does not bypass the server pickup corridor refusal', async t => {
   const f = submissionFixture(t); f.props.passengerOriginReference = 'Commerce'; f.props.passengerDestinationReference = 'École';
@@ -210,12 +207,12 @@ test('the form puts both reference fields next to their stops inside scrollable 
   })('features/trip-detail/TripBookingSteps.tsx').TripBookingSteps;
   const calls = [];
   const props = { trip, viewportHeight: 568, bookingSeats: '1', seatLimit: 2, isBooking: true,
-    bookingReferences: { origin: { value: '', required: true, onChangeText: v => calls.push(['origin', v]) },
-      destination: { value: 'École', required: false, onChangeText: v => calls.push(['destination', v]) } } };
+    bookingReferences: { origin: { value: '', suggested: true, onChangeText: v => calls.push(['origin', v]) },
+      destination: { value: 'École', suggested: false, onChangeText: v => calls.push(['destination', v]) } } };
   const nodes = n => !n || typeof n !== 'object' ? [] : Array.isArray(n) ? n.flatMap(nodes) : [n, ...nodes(n.props?.children)];
   const tree = Form(props); assert.equal(tree.type, 'Scroll');
   const fields = nodes(tree).filter(n => n.type === 'Reference');
-  assert.equal(fields.length, 2); assert.equal(fields[0].props.required, true); assert.equal(fields[1].props.required, false);
+  assert.equal(fields.length, 2); assert.equal(fields[0].props.suggested, true); assert.equal(fields[1].props.suggested, false);
   assert.ok(fields.every(f => f.props.disabled && f.props.collapsible));
   fields[0].props.onChangeText('Portail'); assert.deepEqual(calls, [['origin', 'Portail']]);
 });

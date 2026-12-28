@@ -6,7 +6,7 @@ import { findClosestPointOnRoute } from '@/utils/routeHelpers';
 import { BoundedCache } from '@/utils/boundedCache';
 import { useNavigationRequestGuard } from '@/hooks/navigation/useNavigationRequestGuard';
 import { DEFAULT_PICKER_LOCATION, getPickerCoordinate, pointSelection, readableSelection, samePickerPoint, type MapLocationSelection, type PickerCoordinate } from '@/features/location-picker/locationPickerModel';
-import { readableLocation, type ReadableLocation } from '@/utils/readableLocation';
+import { readableLocation, UNKNOWN_LOCATION_ADDRESS, type ReadableLocation } from '@/utils/readableLocation';
 import { requestCurrentLocation } from '@/services/currentLocationRequest';
 import { checkForegroundLocationAccess } from '@/services/foregroundLocationAccess';
 import { locationAccessMessage } from '@/features/location-picker/locationAccessMessage';
@@ -14,13 +14,15 @@ import { useLocationRecovery } from './useLocationRecovery';
 
 type AddressLabel = ReadableLocation & Pick<MapLocationSelection, 'addressComponents'>;
 const addresses = new BoundedCache<AddressLabel>(40);
+const ADDRESS_WAIT_MS = 8000;
 const EMPTY_ROUTE: PickerCoordinate[] = [];
 const ignoreMutationState = () => ({});
 
 /** Mounted for one modal session. Only validated selections escape to the parent form. */
-export function useLocationPicker({ initialLocation, initialSearchQuery = '', routeCoordinates, autoLocateOnOpen = false, active = true, onSelect, onClose }: {
+export function useLocationPicker({ initialLocation, initialSearchQuery = '', routeCoordinates, pickupLimitMeters, routeStatus, autoLocateOnOpen = false, active = true, onSelect, onClose }: {
   initialLocation?: MapLocationSelection | null; initialSearchQuery?: string;
-  routeCoordinates?: PickerCoordinate[]; autoLocateOnOpen?: boolean; active?: boolean;
+  routeCoordinates?: PickerCoordinate[]; pickupLimitMeters?: number;
+  routeStatus?: 'loading' | 'ready' | 'unavailable'; autoLocateOnOpen?: boolean; active?: boolean;
   onSelect: (selection: MapLocationSelection) => void | boolean; onClose: () => void;
 }) {
   const route = useMemo(() => (routeCoordinates ?? EMPTY_ROUTE)
@@ -29,8 +31,8 @@ export function useLocationPicker({ initialLocation, initialSearchQuery = '', ro
   const normalize = useCallback((point: PickerCoordinate) => {
     const valid = getPickerCoordinate(point.latitude, point.longitude);
     if (!valid) return null;
-    return route.length > 1 ? findClosestPointOnRoute(valid, route)?.closestPoint ?? valid : valid;
-  }, [route]);
+    return pickupLimitMeters === undefined && route.length > 1 ? findClosestPointOnRoute(valid, route)?.closestPoint ?? valid : valid;
+  }, [route, pickupLimitMeters]);
   const [selection, setSelection] = useState<MapLocationSelection>(() => {
     const source = initialLocation ?? DEFAULT_PICKER_LOCATION;
     const point = normalize(source) ?? normalize(DEFAULT_PICKER_LOCATION)!;
@@ -47,10 +49,13 @@ export function useLocationPicker({ initialLocation, initialSearchQuery = '', ro
   const [resolving, setResolving] = useState(false);
   const [locating, setLocating] = useState(false);
   const [panning, setPanning] = useState(false);
-  const [needsAddress, setNeedsAddress] = useState(false);
-  const [addressLoading, setAddressLoading] = useState(false);
+  const [pendingAddress, setPendingAddress] = useState<MapLocationSelection | null>(null);
+  const pendingAddressRef = useRef<MapLocationSelection | null>(null);
+  const [addressUnavailable, setAddressUnavailable] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [searchNotice, setSearchNotice] = useState<string | null>(null);
+  // A failed search must not turn the old camera centre into a valid destination.
+  const [needsMapPoint, setNeedsMapPoint] = useState(false);
   const activeRef = useRef(true);
   const committedRef = useRef(false);
   const panningRef = useRef(false);
@@ -77,18 +82,36 @@ export function useLocationPicker({ initialLocation, initialSearchQuery = '', ro
   }, [active]);
 
   const closeSearch = useCallback(() => { setSearchOpen(false); Keyboard.dismiss(); }, []);
+  const chooseOnMap = useCallback(() => {
+    if (!active || !activeRef.current || committedRef.current) return;
+    touchedRef.current = true;
+    cancel();
+    searchAbortRef.current?.abort();
+    clearRecovery();
+    setLocating(false);
+    setResolving(false);
+    setNotice(null);
+    setNeedsMapPoint(true);
+    closeSearch();
+  }, [active, cancel, clearRecovery, closeSearch]);
   const choose = useCallback((value: MapLocationSelection, lookupAddress = false, moveCamera = true) => {
     if (!activeRef.current) return;
     const point = normalize(value);
     if (!point) { setNotice('Choisissez un lieu situé en République démocratique du Congo.'); return; }
     clearRecovery();
+    searchAbortRef.current?.abort();
     cancel();
     touchedRef.current = true;
     const changedBySnap = !samePickerPoint(point, getPickerCoordinate(value.latitude, value.longitude)!);
     const next = changedBySnap ? pointSelection(point) : readableSelection({ ...value, ...point });
+    // Lock synchronously, even if a press arrives before the next render or debounce.
+    pendingAddressRef.current = lookupAddress || changedBySnap ? next : null;
+    setPendingAddress(pendingAddressRef.current);
+    setAddressUnavailable(false);
     selectionRef.current = next;
     setSelection(next);
-    setNeedsAddress(lookupAddress || changedBySnap);
+    setNeedsMapPoint(false);
+    if (lookupAddress) setQuery('');
     setNotice(null);
     setLocating(false);
     setResolving(false);
@@ -96,6 +119,7 @@ export function useLocationPicker({ initialLocation, initialSearchQuery = '', ro
     panningRef.current = false;
     if (moveCamera || changedBySnap) setCameraTarget(point);
     closeSearch();
+    return next;
   }, [cancel, clearRecovery, closeSearch, normalize]);
 
   // Search depends on what was typed, never on map movement or a returned address.
@@ -111,11 +135,17 @@ export function useLocationPicker({ initialLocation, initialSearchQuery = '', ro
     const timer = setTimeout(() => {
       const promise = searchGoogleMapsPlaces(text, selectionRef.current, 5, controller.signal);
       void promise.then(results => {
-        if (!current) return;
+        if (!current || controller.signal.aborted) return;
         setSuggestions(results);
-        if (!results.length) setSearchNotice('Aucun lieu trouvé. Précisez le quartier ou choisissez sur la carte.');
+        if (!results.length) {
+          setSearchNotice('Lieu introuvable');
+          setNeedsMapPoint(true);
+        }
       }).catch(() => {
-        if (current) setSearchNotice('Recherche indisponible. Vous pouvez choisir un point sur la carte.');
+        if (current && !controller.signal.aborted) {
+          setSearchNotice('Recherche indisponible');
+          setNeedsMapPoint(true);
+        }
       }).finally(() => { if (current) setSearching(false); });
     }, 550);
     return () => {
@@ -125,36 +155,89 @@ export function useLocationPicker({ initialLocation, initialSearchQuery = '', ro
   }, [query, searchOpen]);
 
   useEffect(() => {
-    if (!needsAddress || panning) { setAddressLoading(false); return; }
+    if (!pendingAddress || panning) return;
     let current = true;
     let request: ReturnType<typeof reverseGeocode> | undefined;
-    const point = { latitude: selection.latitude, longitude: selection.longitude };
-    const selectedAtStart = selectionRef.current;
-    const key = `${point.latitude.toFixed(5)},${point.longitude.toFixed(5)}`;
-    const apply = (label: AddressLabel) => {
-      if (current && activeRef.current && selectionRef.current === selectedAtStart) {
-        const next = { ...selectionRef.current, ...label };
+    const { latitude, longitude } = pendingAddress;
+    const key = `${latitude.toFixed(5)},${longitude.toFixed(5)}`;
+    const finish = (label?: AddressLabel) => {
+      if (!current || !activeRef.current || panningRef.current || pendingAddressRef.current !== pendingAddress) return;
+      if (label && label.address !== UNKNOWN_LOCATION_ADDRESS) {
+        const next = { ...pendingAddress, ...label };
         selectionRef.current = next;
         setSelection(next);
-        setNeedsAddress(false);
+      } else {
+        setAddressUnavailable(true);
       }
+      pendingAddressRef.current = null;
+      setPendingAddress(null);
     };
     const cached = addresses.get(key);
-    if (cached) { apply(cached); return; }
-    setAddressLoading(true);
+    if (cached) { finish(cached); return; }
+    const deadline = setTimeout(() => {
+      finish();
+      request?.abort();
+      request = undefined;
+    }, ADDRESS_WAIT_MS);
     const timer = setTimeout(() => {
-      request = reverseGeocode({ lat: point.latitude, lng: point.longitude, language: 'fr', region: 'cd' });
+      request = reverseGeocode({ lat: latitude, lng: longitude, language: 'fr', region: 'cd' });
       void request.unwrap().then(response => {
+        if (!current || pendingAddressRef.current !== pendingAddress) return;
         const label = { ...readableLocation(response), ...(response.addressComponents ? { addressComponents: response.addressComponents } : {}) };
-        if (current) addresses.set(key, label, 300_000);
-        apply(label);
-      }).catch(() => { /* The coordinate remains valid and can be confirmed offline. */ })
-        .finally(() => { if (current) { setAddressLoading(false); setNeedsAddress(false); } });
+        if (label.address !== UNKNOWN_LOCATION_ADDRESS) addresses.set(key, label, 300_000);
+        finish(label);
+      }).catch(() => finish()).finally(() => { clearTimeout(deadline); request = undefined; });
     }, 400);
-    return () => { current = false; clearTimeout(timer); request?.abort(); };
-  }, [needsAddress, panning, reverseGeocode, selection.latitude, selection.longitude]);
+    return () => { current = false; clearTimeout(timer); clearTimeout(deadline); request?.abort(); };
+  }, [pendingAddress, panning, reverseGeocode]);
+
+
+  const close = useCallback(() => {
+    activeRef.current = false;
+    clearRecovery();
+    searchAbortRef.current?.abort();
+    cancel();
+    closeSearch();
+    onClose();
+  }, [cancel, clearRecovery, closeSearch, onClose]);
+
+  const commit = useCallback((selected: MapLocationSelection) => {
+    if (!active || !activeRef.current || committedRef.current || panningRef.current || pendingAddressRef.current) return;
+    if (routeStatus && routeStatus !== 'ready') return;
+    if (pickupLimitMeters !== undefined) {
+      const nearest = findClosestPointOnRoute(selected, route);
+      if (!nearest) { setNotice('Itinéraire indisponible. Réessayez.'); return; }
+      if (nearest.distance * 1000 > pickupLimitMeters) {
+        setNotice('Départ à ' + pickupLimitMeters + ' m maximum du trajet.');
+        return;
+      }
+    }
+    committedRef.current = true;
+    try {
+      if (onSelect(selected) === false) { committedRef.current = false; return; }
+      close();
+    } catch {
+      committedRef.current = false;
+      setNotice('Impossible de valider ce lieu. Réessayez.');
+    }
+  }, [active, close, onSelect, pickupLimitMeters, route, routeStatus]);
+
+  // Async lookups must use the latest route, active state and parent callback.
+  const currentChoice = useRef({ choose, commit });
+  currentChoice.current = { choose, commit };
+  const selectSuggestion = useCallback((value: MapLocationSelection) => {
+    if (!activeRef.current || committedRef.current) return;
+    const selected = currentChoice.current.choose(value);
+    if (!selected) return;
+    if (selected.latitude !== value.latitude || selected.longitude !== value.longitude) {
+      setNotice('Point ajusté au trajet. Vérifiez sa position.');
+      return;
+    }
+    currentChoice.current.commit(selected);
+  }, []);
 
   const resolvePlace = useCallback(async (source: GoogleMapsSearchSuggestion | string) => {
+    if (!active || !activeRef.current || committedRef.current) return;
     touchedRef.current = true;
     const token = begin(typeof source === 'string' ? source : source.id);
     if (!token) return;
@@ -174,7 +257,7 @@ export function useLocationPicker({ initialLocation, initialSearchQuery = '', ro
         if (!token.isCurrent()) return;
         suggestion = results[0];
       }
-      let point = suggestion?.coordinates.latitude != null && suggestion.coordinates.longitude != null
+      let point = suggestion?.coordinates?.latitude != null && suggestion.coordinates.longitude != null
         ? getPickerCoordinate(suggestion.coordinates.latitude, suggestion.coordinates.longitude) : null;
       let name = suggestion?.name || text;
       let address = suggestion?.fullAddress || name;
@@ -184,14 +267,16 @@ export function useLocationPicker({ initialLocation, initialSearchQuery = '', ro
       if (!point && suggestion) {
         const detail = await getGoogleMapsPlaceDetails(suggestion.id, controller.signal);
         if (!token.isCurrent()) return;
-        if (detail?.coordinates.latitude != null && detail.coordinates.longitude != null) {
+        if (detail?.coordinates?.latitude != null && detail.coordinates.longitude != null) {
           point = getPickerCoordinate(detail.coordinates.latitude, detail.coordinates.longitude);
           name = detail.name || name;
           address = detail.fullAddress || address;
           placeTypes = detail.placeType;
         }
       }
-      if (!point) {
+      // A free-text fallback can point at another place of the same name.
+      // A tapped prediction must resolve to its own coordinates.
+      if (!point && typeof source === 'string') {
         const request = geocode({ address: text, region: 'cd' });
         geocodeRequest = request;
         const result = await request.unwrap();
@@ -203,16 +288,24 @@ export function useLocationPicker({ initialLocation, initialSearchQuery = '', ro
         address = label.address;
       }
       if (!token.isCurrent()) return;
-      if (point) choose({ ...point, title: name, address,
+      if (point) (typeof source === 'string' ? currentChoice.current.choose : selectSuggestion)({ ...point, title: name, address,
         ...(placeTypes ? { placeTypes } : {}), ...(addressComponents ? { addressComponents } : {}) });
-      else setNotice('Ce lieu n’a pas pu être localisé. Choisissez un point sur la carte.');
+      else {
+        setSearchOpen(true);
+        setNeedsMapPoint(true);
+        setNotice('Lieu introuvable');
+      }
     } catch {
-      if (token.isCurrent()) setNotice('Impossible de localiser ce lieu pour le moment. Réessayez ou utilisez la carte.');
+      if (token.isCurrent()) {
+        setSearchOpen(true);
+        setNeedsMapPoint(true);
+        setNotice('Lieu indisponible');
+      }
     } finally {
       if (token.isCurrent()) setResolving(false);
       token.finish();
     }
-  }, [begin, choose, closeSearch, geocode]);
+  }, [active, begin, closeSearch, geocode, selectSuggestion]);
 
   const locate = useCallback(async () => {
     if (!activeRef.current || !active) return;
@@ -261,12 +354,15 @@ export function useLocationPicker({ initialLocation, initialSearchQuery = '', ro
   }, [locate]);
 
   useEffect(() => {
+    if (needsMapPoint) return;
     const point = normalize(selectionRef.current);
     if (point && !samePickerPoint(point, selectionRef.current)) choose(selectionRef.current);
-  }, [choose, normalize]);
+  }, [choose, needsMapPoint, normalize]);
 
   const startPanning = useCallback(() => {
     if (panningRef.current) return;
+    searchAbortRef.current?.abort();
+    setNotice(null);
     clearRecovery();
     touchedRef.current = true;
     cancel();
@@ -284,34 +380,18 @@ export function useLocationPicker({ initialLocation, initialSearchQuery = '', ro
     if (!samePickerPoint(valid, selectionRef.current)) choose(pointSelection(valid), true, !samePickerPoint(valid, point));
   }, [choose, normalize]);
 
-  const close = useCallback(() => {
-    activeRef.current = false;
-    clearRecovery();
-    searchAbortRef.current?.abort();
-    cancel();
-    closeSearch();
-    onClose();
-  }, [cancel, clearRecovery, closeSearch, onClose]);
   const confirm = useCallback(() => {
-    if (!active || committedRef.current || !activeRef.current || panningRef.current || resolving || locating || searchOpen) return;
+    if (resolving || locating || searchOpen || needsMapPoint) return;
     const point = normalize(selectionRef.current);
-    if (!point) return;
-    committedRef.current = true;
-    try {
-      if (onSelect({ ...selectionRef.current, ...point }) === false) { committedRef.current = false; return; }
-      close();
-    } catch {
-      committedRef.current = false;
-      setNotice('Impossible de valider ce lieu. Réessayez.');
-    }
-  }, [active, close, locating, normalize, onSelect, resolving, searchOpen]);
+    if (point) commit({ ...selectionRef.current, ...point });
+  }, [commit, locating, needsMapPoint, normalize, resolving, searchOpen]);
 
   return {
-    selection, cameraTarget, route, query, searchOpen, suggestions, searching, searchNotice,
-    resolving, locating, panning, addressLoading, notice, recovery,
-    setQuery: (text: string) => { clearRecovery(); touchedRef.current = true; cancel(); setLocating(false); setResolving(false); setQuery(text); setSearchOpen(true); },
+    selection, cameraTarget, route, query, searchOpen, suggestions, searching, searchNotice, needsMapPoint, chooseOnMap,
+    resolving, locating, panning, addressLoading: Boolean(pendingAddress) && !panning, addressUnavailable, notice, recovery,
+    setQuery: (text: string) => { setNotice(null); setSearchNotice(null); clearRecovery(); touchedRef.current = true; cancel(); setLocating(false); setResolving(false); setQuery(text); setSearchOpen(true); },
     openSearch: () => { clearRecovery(); touchedRef.current = true; cancel(); setLocating(false); setResolving(false); setSearchOpen(true); }, closeSearch, choose, locate, resolvePlace,
     selectLandmark: (landmark: LandmarkPlace) => resolvePlace(landmark.query || landmark.name),
-    startPanning, settleMap, confirm, close,
+    startPanning, settleMap, selectSuggestion, confirm, close,
   };
 }

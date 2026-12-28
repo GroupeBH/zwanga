@@ -66,6 +66,8 @@ export interface Trip {
   currentLocation?: GeoPoint | null;
   lastLocationUpdateAt?: string | null;
   startedAt?: string | null;
+  updatedAt?: string | null;
+  canCancelPause?: boolean;
   canReprogram?: boolean;
   /** Explicit server distinction between an expired departure and a completed ride. */
   isExpired?: boolean;

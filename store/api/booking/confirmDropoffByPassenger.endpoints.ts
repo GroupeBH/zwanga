@@ -93,6 +93,7 @@ confirmPassengerTripInterruption: builder.mutation<Booking, string>({
       }),
       transformResponse: (response: ServerBooking) => mapServerBookingToClient(response),
       invalidatesTags: (result, _error, bookingId) => [
+        { type: 'DriverDispatch', id: 'PRESENCE' },
         { type: 'Booking', id: result?.id ?? bookingId },
         ...(result?.tripId ? [{ type: 'Trip' as const, id: result.tripId }] : []),
         bookingListTag,

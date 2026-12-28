@@ -174,11 +174,15 @@ test('welcome photograph is bundled and bounded without remote imagery or active
   assert.match(source, /auth-welcome-kinshasa-night\.jpg/);
 });
 
-test('unfocused welcome cannot navigate and legal access keeps the existing destination', async t => {
+test('welcome opens the two public legal pages only while focused', async t => {
   const e = fixture(t); e.state.focused = false;
   accountButtons(e.render())[0].props.onPress(); assert.deepEqual(e.routes, []);
   nodes(e.render()).find(n => n.props.accessibilityRole === 'link').props.onPress(); await tick();
-  assert.deepEqual(e.links, ['https://zwanga-admin.onrender.com/']);
+  assert.deepEqual(e.links, []);
+  e.state.focused = true;
+  const links = nodes(e.render()).filter(n => n.props.accessibilityRole === 'link');
+  for (const link of links) { link.props.onPress(); await tick(); }
+  assert.deepEqual(e.links, ['https://zwanga-app.com/terms', 'https://zwanga-app.com/privacy']);
 });
 
 test('navigation failures allow a retry and legal-link failures use French feedback', async t => {

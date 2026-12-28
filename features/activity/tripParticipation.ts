@@ -18,7 +18,7 @@ export function isUnfinishedPassengerBooking(booking: Booking, userId?: string |
     && ['pending', 'accepted', 'no_show'].includes(booking.status)
     && !hasPassengerFinishedRide(booking)
     && (!booking.trip || (booking.trip.id === booking.tripId && !ownsTrip(booking.trip, userId)
-      && booking.trip.status !== 'completed' && booking.trip.status !== 'cancelled')));
+      && booking.trip.status !== 'completed' && booking.trip.status !== 'cancelled' && booking.trip.status !== 'expired')));
 }
 
 export function isActivePassengerBooking(booking: Booking, userId?: string | null) {

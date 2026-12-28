@@ -16,7 +16,7 @@ for (const scenario of ['estimate', 'manual', 'unavailable', 'recurring', 'free'
     const received = [], hooks = hookHarness();
     let publicationSuccess, createdSnapshot;
     const recurring = scenario.startsWith('recurring');
-    const referencesRequired = scenario.endsWith('reference'), missing = [];
+    const checkReferences = scenario.endsWith('reference'), missing = [];
     const server = createServer(async (req, res) => {
       const chunks = []; for await (const chunk of req) chunks.push(chunk);
       const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : undefined;
@@ -74,8 +74,8 @@ for (const scenario of ['estimate', 'manual', 'unavailable', 'recurring', 'free'
     const submission = { publishInFlightRef: { current: false }, hasDepartureAddress: true, hasArrivalAddress: true,
       seats: '3', departureDateTime: new Date('2030-01-01T12:00:00Z'), isDriver: true, selectedVehicleId: 'synthetic-car',
       isPublishIdentityVerified: true, isRecurringTrip: recurring, recurringWeekdays: [1, 3],
-      departureAddress: referencesRequired ? 'Gombe' : 'Départ fictif', arrivalAddress: referencesRequired ? 'Matadi' : 'Arrivée fictive',
-      departureReference: '', arrivalReference: '', description: '', onMissingReference: target => missing.push(target),
+      departureAddress: checkReferences ? 'Gombe' : 'Départ fictif', arrivalAddress: checkReferences ? 'Matadi' : 'Arrivée fictive',
+      departureReference: '', arrivalReference: '', description: '', onInvalidReference: target => missing.push(target),
       acceptedPaymentModes: ['points'], isFreeTrip: scenario === 'free',
       formatDateOnlyValue: () => '2030-01-01', formatTimeOnlyValue: () => '12:00',
       createTrip: body => send('createTrip', body), createRecurringTrip: body => send('createRecurringTrip', body),
@@ -86,13 +86,14 @@ for (const scenario of ['estimate', 'manual', 'unavailable', 'recurring', 'free'
     });
     assert.equal(render().pricing.price, scenario === 'unavailable' ? '' : '2500');
     if (['manual', 'unavailable'].includes(scenario)) render().pricing.setPrice('3000');
-    if (referencesRequired) {
+    if (checkReferences) {
+      submission.departureReference = 'x'.repeat(201);
       await render().submission.handlePublish();
       submission.departureReference = '  Devant la pharmacie  ';
-      submission.arrivalReference = '   ';
+      submission.arrivalReference = 'x'.repeat(201);
       await render().submission.handlePublish();
       assert.deepEqual(missing, ['departure', 'arrival']);
-      assert.equal(received.filter(item => item.url.startsWith('/trips')).length, 0, 'neither POST nor recovery GET before both references');
+      assert.equal(received.filter(item => item.url.startsWith('/trips')).length, 0, 'neither POST nor recovery GET with invalid references');
       submission.arrivalReference = '  Entrée du marché  ';
     }
     const current = render(); await Promise.all([current.submission.handlePublish(), current.submission.handlePublish()]);
@@ -103,7 +104,7 @@ for (const scenario of ['estimate', 'manual', 'unavailable', 'recurring', 'free'
     assert.equal(posts[0].body.totalSeats, 3);
     assert.deepEqual(posts[0].body.acceptedPaymentModes, scenario === 'free' ? undefined : ['points']);
     assert.deepEqual(publicationSuccess, { recurring, id: 'synthetic-trip' });
-    if (referencesRequired) {
+    if (checkReferences) {
       assert.equal(posts[0].body.departureLocation, 'Gombe');
       assert.equal(posts[0].body.arrivalLocation, 'Matadi');
       assert.equal(posts[0].body.departureReference, 'Devant la pharmacie');

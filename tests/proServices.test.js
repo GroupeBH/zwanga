@@ -18,7 +18,16 @@ test('services API uses the authenticated RTK transport and isolated cache tags'
   assert.equal(endpoints.acceptProQuote.query({ id: 'case', quoteVersion: 2, consent: true }).url, '/pro-services/mine/case/accept');
   assert.deepEqual(endpoints.acceptProQuote.invalidatesTags, [{ type: 'ProServices', id: 'DOCUMENTS' }]);
   assert.match(endpoints.getProCase.query('case/a'), /case%2Fa/);
-  assert.equal(endpoints.getCurrentDocumentCase.query(), '/pro-services/mine/current-documents');
+  const current = endpoints.getCurrentDocumentCase.query();
+  assert.equal(current.url, '/pro-services/mine/current-documents');
+  assert.equal(current.validateStatus({status:200}, {request:null}), true);
+  assert.equal(current.validateStatus({status:200}, {request:{}}), false);
+  assert.equal(current.validateStatus({status:500}, {request:null}), false);
+  const catalogue = endpoints.getProOfferings.query();
+  assert.equal(catalogue.url, '/pro-services/catalogue');
+  assert.equal(catalogue.validateStatus({status:200}, [null]), false);
+  assert.equal(catalogue.validateStatus({status:200}, [{code:'documents',documentOptions:[null]}]), false);
+  assert.equal(endpoints.getDocumentIdentity.query({}).validateStatus({status:200}, {source:'other'}), false);
   const update = endpoints.updateDocumentCase.query({ id: 'case/a', mutationId: 'edit', expectedUpdatedAt: 'date', application: {} });
   assert.equal(update.method, 'PATCH');
   assert.equal(update.url, '/pro-services/mine/case%2Fa');

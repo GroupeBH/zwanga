@@ -55,8 +55,9 @@ function fixture(kind, mode = 'map') {
 }
 
 for (const kind of ['detail', 'list']) for (const mode of ['map', 'manual']) {
-  test(`${kind}/${mode}: missing references block saving and target the route step; correction sends trimmed fields`, async () => {
+  test(`${kind}/${mode}: overlong references block saving and target the route step; correction sends trimmed fields`, async () => {
     const f = fixture(kind, mode);
+    f.props.editReferences = references('x'.repeat(201), 'y'.repeat(201));
     await f.render().handleSaveTrip();
     assert.match(f.calls.feedback.at(-1), /au départ/);
     assert.equal(f.calls.updates.length, 0); assert.equal(f.calls.closed, 0);
@@ -91,14 +92,15 @@ for (const kind of ['detail', 'list']) for (const mode of ['map', 'manual']) {
     f.hooks.unmount();
   });
 
-  test(`${kind}/${mode}: continuing cannot bypass a missing landmark`, () => {
+  test(`${kind}/${mode}: continuing cannot bypass a landmark over the limit`, () => {
     const f = fixture(kind, mode);
     const nav = kind === 'detail' ? f.load('hooks/trip-detail/useTripDetailEditRoute.ts').useTripDetailEditRoute
       : f.load('hooks/trips/useTripEditorNavigation.ts').useTripEditorNavigation;
     const render = () => f.hooks.render(() => nav(f.props));
+    f.props.editReferences = references('x'.repeat(201), '');
     render().handleContinueEditTrip();
     assert.deepEqual(f.calls.steps, []); assert.match(f.calls.feedback.at(-1), /au départ/);
-    f.props.editReferences = references('Pharmacie', 'Marché');
+    f.props.editReferences = references('', '');
     render().handleContinueEditTrip();
     assert.deepEqual(f.calls.steps, [2]);
     let swaps = 0; f.props.editReferences.swap = () => swaps++;
@@ -109,24 +111,22 @@ for (const kind of ['detail', 'list']) for (const mode of ['map', 'manual']) {
   });
 }
 
-test('manual resolution revealing a commune blocks detail saving before mutation and keeps resolved location', async () => {
+test('manual resolution revealing a commune allows saving without landmark and keeps resolved location', async () => {
   const f = fixture('detail', 'manual');
   f.props.editDepartureManualAddress = 'Zone test';
   f.props.editArrivalManualAddress = 'Gare Centrale';
   f.props.resolveManualAddressSelection = async address => ({ ...point(address),
     addressComponents: [{ longName: address, types: ['locality'] }] });
   await f.render().handleSaveTrip();
-  assert.deepEqual(f.calls.steps, [1]); assert.equal(f.calls.updates.length, 0);
-  assert.match(f.calls.feedback.at(-1), /au départ/);
-  assert.equal(f.props.editDepartureSelection.addressComponents[0].longName, 'Zone test');
-  f.props.editReferences = references('Pharmacie', 'Entrée principale');
-  await f.render().handleSaveTrip();
   assert.equal(f.calls.updates.length, 1);
+  assert.equal(f.calls.updates[0].updates.departureReference, '');
+  assert.equal(f.props.editDepartureSelection.addressComponents[0].longName, 'Zone test');
   f.hooks.unmount();
 });
 
 test('reference validation also gates reprogramming and leaves negotiated request prices unchanged', async () => {
   const f = fixture('detail'); f.props.trip = { ...trip, canReprogram: true };
+  f.props.editReferences = references('x'.repeat(201), '');
   await f.render().handleSaveTrip(); assert.equal(f.calls.reprogram.length, 0);
   f.props.editReferences = references('Pharmacie', 'Marché');
   await f.render().handleSaveTrip(); assert.equal(f.calls.reprogram.length, 1);
@@ -159,7 +159,7 @@ test('reference state hydrates, swaps with the route, and resets on another trip
 });
 
 for (const os of ['ios', 'android']) {
-  test(`${os}: both edit forms expose references with matching requirements and accessible 200-character inputs`, () => {
+  test(`${os}: both edit forms expose references with matching suggestions and accessible 200-character inputs`, () => {
     let hooks = hookHarness();
     const react = Object.fromEntries(Object.keys(hooks.react).map(key => [key, (...args) => hooks.react[key](...args)]));
     const load = loader({ react, 'react-native': { Platform: { OS: os }, StyleSheet: { create: v => v },
@@ -187,11 +187,11 @@ for (const os of ['ios', 'android']) {
         const embedded = nodes(tree).filter(n => n.type === Fields);
         assert.equal(embedded.length, 2, path);
         const fields = embedded.flatMap(item => nodes(Fields(item.props)).filter(n => typeof n.type === 'function'));
-        assert.equal(fields.length, 2); assert.equal(fields[0].props.required, true); assert.equal(fields[1].props.required, false);
+        assert.equal(fields.length, 2); assert.equal(fields[0].props.suggested, true); assert.equal(fields[1].props.suggested, false);
         for (const field of fields) {
           hooks = hookHarness();
           let rendered = hooks.render(() => field.type(field.props));
-          if (!field.props.required) {
+          if (!field.props.suggested) {
             assert.equal(rendered, null, 'empty optional reference is initially folded');
             rendered = hooks.render(() => field.type({ ...field.props, showOptional: true }));
           }

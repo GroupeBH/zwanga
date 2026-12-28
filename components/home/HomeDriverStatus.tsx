@@ -10,8 +10,8 @@ import { useDriverPositionRefresh } from '@/hooks/home/useDriverPositionRefresh'
 import { DriverAvailabilitySwitch } from './DriverAvailabilitySwitch';
 
 /** Shared status cache, plus an explicit one-shot refresh for stale positions. No extra polling or lease. */
-export const HomeDriverStatus = React.memo(function HomeDriverStatus({ active, onPress }: {
-  active: boolean; onPress: () => void;
+export const HomeDriverStatus = React.memo(function HomeDriverStatus({ active, onPress, onOpenTrip }: {
+  active: boolean; onPress: () => void; onOpenTrip?: (id: string) => void;
 }) {
   const online = useAppSelector(state => state.zwangaApi.config.online);
   const userId = useAppSelector(state => state.auth.logoutRequestId ? undefined : state.auth.user?.id);
@@ -27,7 +27,7 @@ export const HomeDriverStatus = React.memo(function HomeDriverStatus({ active, o
   }, [active, data]);
   const view = homeDriverStatusView({ online, data, isError, now });
   if (data?.enabled && typeof data.driverOnline === 'boolean') {
-    return <DriverAvailabilitySwitch data={data} active={active} onPress={onPress} />;
+    return <DriverAvailabilitySwitch data={data} active={active} onPress={onPress} onOpenTrip={onOpenTrip} />;
   }
   if (!view) return null;
   // A concurrent automatic acknowledgement supersedes an earlier retry message.

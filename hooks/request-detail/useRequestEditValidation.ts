@@ -1,5 +1,5 @@
 import { getLocationText } from '../../features/request-detail/requestLocation';
-import { missingRequestReference } from '@/features/trip-request/requestReference';
+import { referenceTooLong } from '@/features/trip-request/requestReference';
 import { getEditScheduleError } from '../../features/request-detail/requestDetailModel';
 import type { AddressInputMode } from '@/components/AddressEntryModeSelector';
 import { MapLocationSelection } from '@/components/LocationPickerModal';
@@ -95,8 +95,8 @@ export function useRequestEditValidation({
   const isEditFormValid = Boolean(
     editDepartureAddress &&
     editArrivalAddress &&
-    !missingRequestReference(editDepartureAddress, editDepartureReference, editAddressInputMode === 'map' ? editDepartureLocation : null) &&
-    !missingRequestReference(editArrivalAddress, editArrivalReference, editAddressInputMode === 'map' ? editArrivalLocation : null) &&
+    !referenceTooLong(editDepartureReference) &&
+    !referenceTooLong(editArrivalReference) &&
     !editScheduleError &&
     Number.isFinite(parsedEditNumberOfSeats) &&
     parsedEditNumberOfSeats >= 1 &&

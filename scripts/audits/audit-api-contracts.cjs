@@ -212,4 +212,4 @@ if (require.main === module) {
   if (process.argv.includes('--check') && (report.mobile.unmatched.length || report.admin.unmatched.length))
     process.exitCode = 1;
 }
-module.exports = { inspect, matches, normalize };
+module.exports = { inspect, matches, normalize, routes };

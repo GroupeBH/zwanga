@@ -1,4 +1,7 @@
-import { RECENT_TRIPS_LIMIT } from '@/features/home/homeModel';
+import type { Trip } from '@/types';
+import { homeDepartureLabel } from '@/features/home/homeCardPresentation';
+import { getDriverTripReservationCounts } from '@/features/home/homeDriverTripPriority';
+import { placeName, RECENT_TRIPS_LIMIT } from '@/features/home/homeModel';
 import type { DriverCategory } from '@/types/users';
 import { homePriorityKeys } from '@/features/home/homePriorityDismissal';
 import { HOME_DASHBOARD_COLORS, styles } from '@/features/home/HomeTripsSheet.styles';
@@ -13,6 +16,8 @@ import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { ScrollView, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { HomeDriverEarnings } from './HomeDriverEarnings';
+import { DriverPauseReminder } from './DriverPauseReminder';
+import { HomeSheetFrame } from './HomeSheetFrame';
 import { HomeEntryStatus } from './HomeEntryStatus';
 import { LocationAccessBanner } from '@/components/location/LocationAccessBanner';
 import { HomeSheetLoadingState } from './HomeSheetLoadingState';
@@ -22,7 +27,7 @@ import type { HomeViewMode } from '@/hooks/home/useHomeViewMode';
 
 type Props =
   Pick<ReturnType<typeof useHomeSheet>,
-    'sheetBottomOffset' | 'sheetHeight' | 'onSheetLayout'
+    'sheetBottomOffset' | 'sheetHeight' | 'onSheetLayout' | 'sheetSizing'
     | 'effectiveTripsSheetOpen' | 'toggleTripsSheet' | 'sheetTitle' | 'openSheetIndex'
     | 'sheetLoading' | 'sheetError' | 'sheetOffline'
     | 'refetchSheetContent' | 'sheetEmpty'>
@@ -32,17 +37,18 @@ type Props =
   & Pick<ReturnType<typeof useHomePriorityDismissals>, 'dismissPriority' | 'hiddenHomePriorities'>
   & Pick<ReturnType<typeof useHomeMapNavigation>, 'openTripRequestDetail' | 'openTripDetail'>
   & { prioritiesEnabled: boolean; driverCategory?: DriverCategory | null; priorityContent?: React.ReactNode;
-    driverAccount?: boolean; onSelectMode: (mode: HomeViewMode) => void; onDriverSetup: () => void };
+    driverId?: string; driverTrips?: readonly Trip[];
+    nextPublication?: Trip | null; driverAccount?: boolean; onSelectMode: (mode: HomeViewMode) => void; onDriverSetup: () => void };
 
 export const HomeTripsSheet = React.memo(function HomeTripsSheet({
-  suggestionScopeLabel, sheetBottomOffset, sheetHeight, onSheetLayout,
+  suggestionScopeLabel, sheetBottomOffset, sheetHeight, onSheetLayout, sheetSizing,
   effectiveTripsSheetOpen, toggleTripsSheet, isHomeSheetLockedRetracted, sheetTitle,
   openSheetIndex, isDriver, isScreenActive, driverCategory, priorityContent,
   dismissPriority, hiddenHomePriorities, prioritiesEnabled,
   availableDriverRequests, sheetLoading,
   sheetError, sheetOffline, refetchSheetContent, openTripRequestDetail, latestTrips, bookedTripIds,
   openTripDetail, router, featuredPassengerTrip,
-  driverAccount = isDriver, onSelectMode, onDriverSetup,
+  nextPublication, driverAccount = isDriver, driverId, driverTrips, onSelectMode, onDriverSetup,
 }: Props) {
   const { fontScale } = useWindowDimensions();
   const showRequests = isDriver;
@@ -57,15 +63,9 @@ export const HomeTripsSheet = React.memo(function HomeTripsSheet({
   const hasSuggestion = showRequests ? Boolean(featuredRequest) : Boolean(suggestionTrip);
 
   return (
-    <View onLayout={onSheetLayout} style={[styles.tripsSheet, { bottom: sheetBottomOffset, height: sheetHeight }]}>
-      <TouchableOpacity activeOpacity={0.8} accessibilityRole="button"
-        hitSlop={{ top: 10, bottom: 10, left: 0, right: 0 }}
-        accessibilityLabel={effectiveTripsSheetOpen ? 'Agrandir la carte' : 'Afficher les suggestions'}
-        accessibilityState={{ expanded: effectiveTripsSheetOpen, disabled: isHomeSheetLockedRetracted }}
-        style={styles.sheetHandleButton} onPress={toggleTripsSheet} disabled={isHomeSheetLockedRetracted}>
-        <View style={styles.sheetHandle} />
-      </TouchableOpacity>
-      {effectiveTripsSheetOpen ? (
+    <HomeSheetFrame sizing={sheetSizing} enabled={isScreenActive && !isHomeSheetLockedRetracted}
+      onLayout={onSheetLayout} style={[styles.tripsSheet, { bottom: sheetBottomOffset, height: sheetHeight }]}>
+      {effectiveTripsSheetOpen || sheetSizing?.dragging ? (
         <ScrollView style={styles.dashboardScroll} contentContainerStyle={styles.dashboardContent}
           showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           <HomeEntryStatus />
@@ -87,11 +87,36 @@ export const HomeTripsSheet = React.memo(function HomeTripsSheet({
           </View>
           {isDriver ? (
             <>
+              {driverAccount && driverId && driverTrips && isScreenActive && !sheetOffline &&
+                <DriverPauseReminder key={driverId} driverId={driverId} trips={driverTrips}
+                  openTrip={id => router.push(`/trip/${id}`)} />}
               {driverCategory !== 'transport' && <TouchableOpacity activeOpacity={0.8} accessibilityRole="button" style={styles.publishButton}
                 onPress={() => router.push('/publish')}>
                 <Ionicons name="add" size={20} color="#FFFFFF" accessible={false} />
                 <Text style={styles.publishButtonText}>Publier un trajet</Text>
               </TouchableOpacity>}
+              {driverAccount && <View>
+                <TouchableOpacity accessibilityRole="button" style={styles.publicationsLink}
+                  onPress={() => router.push({ pathname: '/(tabs)/trips', params: { publications: String(Date.now()) } })}>
+                  <Ionicons name="calendar-outline" size={19} color={HOME_DASHBOARD_COLORS.ink} accessible={false} />
+                  <Text style={styles.publicationsTitle}>Mes trajets publiés</Text>
+                  <Ionicons name="chevron-forward" size={18} color={HOME_DASHBOARD_COLORS.muted} accessible={false} />
+                </TouchableOpacity>
+                {nextPublication === null && driverCategory !== 'transport' &&
+                  <Text style={styles.metricLabel}>Aucun départ prévu</Text>}
+                {nextPublication && <TouchableOpacity accessibilityRole="button" style={styles.nextDeparture}
+                  accessibilityHint="Ouvrir le détail du prochain départ."
+                  onPress={() => router.push(`/trip/${nextPublication.id}`)}>
+                  <Text numberOfLines={2} style={styles.publicationsRoute}>
+                    {placeName(nextPublication.departure)} → {placeName(nextPublication.arrival)}
+                  </Text>
+                  <Text style={styles.metricLabel}>{homeDepartureLabel(nextPublication.departureTime)}
+                    {Number.isFinite(nextPublication.availableSeats) ? ' · ' + nextPublication.availableSeats + ' pl. libres' : ''}
+                    {nextPublication.reservationSummary || nextPublication.passengers?.length
+                      ? ' · ' + getDriverTripReservationCounts(nextPublication).total + ' rés.' : ''}
+                  </Text>
+                </TouchableOpacity>}
+              </View>}
               <View style={[styles.metricsRow, fontScale > 1.3 && styles.metricsStack]}>
                 <TouchableOpacity activeOpacity={0.8} style={[styles.metricCard, fontScale > 1.3 && styles.stackedMetricCard]} accessibilityRole="button"
                   accessibilityLabel={countUnknown ? 'Voir les clients, nombre indisponible' : `${clientCountLabel} clients disponibles`}
@@ -188,6 +213,6 @@ export const HomeTripsSheet = React.memo(function HomeTripsSheet({
           <Ionicons name="chevron-up" size={20} color={HOME_DASHBOARD_COLORS.rust} accessible={false} />
         </TouchableOpacity>
       )}
-    </View>
+    </HomeSheetFrame>
   );
 });

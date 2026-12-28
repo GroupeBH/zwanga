@@ -72,9 +72,9 @@ test('rejected or unmounted saves release the lock without a second submission',
   const task = action(env.modal()).props.onPress(); env.hooks.unmount(); release(); await task;
 });
 
-test('missing references scroll to the route and still delegate authoritative validation to the existing handler', async () => {
+test('overlong references scroll to the route and still delegate authoritative validation to the existing handler', async () => {
   const env = environment(); let saved = 0, scrolled;
-  env.props.editDepartureSelection = { title: 'Gombe', address: 'Gombe' };
+  env.props.editReferences.departureReference = 'x'.repeat(201);
   env.props.handleSaveTrip = async () => { saved++; };
   const tree = env.modal();
   nodes(tree).find(n => n.type.name === 'TripEditFields').props.scrollRef.current = { scrollTo: value => { scrolled = value; } };

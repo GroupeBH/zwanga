@@ -14,6 +14,7 @@
     "check:ios-toolchain": "node ./scripts/validate-ios-toolchain.cjs --config-only",
     "check:ios-crashlytics": "node ./scripts/validate-ios-crashlytics.cjs",
     "prepare:ios-native": "node ./scripts/prepare-ios-native.cjs",
+    "check:android:windows": "scripts\\audits\\check-android-windows.cmd",
     "check:native-sources": "node ./scripts/check-native-sources.cjs",
     "check:android-native": "node ./scripts/validate-android-native.cjs",
     "check:android-crashlytics": "node ./scripts/validate-android-crashlytics.js",

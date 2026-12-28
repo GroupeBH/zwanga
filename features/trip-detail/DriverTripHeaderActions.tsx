@@ -26,8 +26,8 @@ export function DriverTripHeaderActions({ workspace: w }: { workspace: ReturnTyp
       <Ionicons name="close-circle-outline" size={23} color={Colors.danger} />
     </TouchableOpacity>}
     {ongoing && <TouchableOpacity style={[s.headerIcon, pauseDisabled && s.disabled]}
-      accessibilityRole="button" accessibilityLabel="Interrompre le trajet" accessibilityHint="Une confirmation sera demandée"
-      disabled={pauseDisabled} onPress={w.actions.handlePauseTrip}>
+      accessibilityRole="button" accessibilityLabel="Interrompre le trajet" accessibilityHint="Demande l’accord des passagers à bord ou met directement en pause si le véhicule est vide."
+      disabled={pauseDisabled} onPress={() => void w.actions.handlePauseTrip()}>
       <Ionicons name="pause-circle-outline" size={23} color={Colors.gray[700]} />
     </TouchableOpacity>}
   </>;

@@ -17,7 +17,7 @@ const capitals: Partial<Record<Key, 'characters' | 'words'>> = {
 const paired: Key[] = ['birthDate', 'birthPlace', 'chassis', 'plate'];
 
 export function contractFields(application: ProApplication, step: number, busy: boolean, draft: ContractProfile,
-  setDraft: React.Dispatch<React.SetStateAction<ContractProfile>>, setMessage: (message: string) => void, lockVehicle = false, trial = false) {
+  setDraft: React.Dispatch<React.SetStateAction<ContractProfile>>, setMessage: (message: string) => void, lockVehicle = false, trial = false, inline = false) {
   const choice = (key: 'language' | 'usage', label: string, options: string[]) => <View style={d.field}>
     <Text style={d.label}>{label}</Text>
     <View accessibilityRole="radiogroup" accessibilityLabel={label} style={d.chips}>
@@ -50,7 +50,7 @@ export function contractFields(application: ProApplication, step: number, busy: 
         maxLength={maxLength} autoCorrect={false} onChangeText={text => pick(text || OTHER_IDENTITY_TYPE)} />}
     </View>;
   };
-  const locked = (key: Key) => (key === 'plate' && !!application.plate) ||
+  const locked = (key: Key) => (key === 'plate' && !!application.plate && (!inline || lockVehicle)) ||
     (lockVehicle && key === 'vehicle' && !!application.vehicleDescription);
   const fields: readonly (readonly [Key, string, number, string])[] = step === 0 ? identityFields : vehicleFields;
   const field = ([key, label, maxLength, placeholder]: readonly [Key, string, number, string]) =>
@@ -67,7 +67,7 @@ export function contractFields(application: ProApplication, step: number, busy: 
   return <>
       {step < 2 && <>
         {/* Identity: plain signer line (no box) so the whole form stays visible above the button. */}
-        <View style={step === 0 ? d.top : [d.notice, { padding: 12 }]}>
+        {!inline && <View style={step === 0 ? d.top : [d.notice, { padding: 12 }]}>
           <Ionicons name={step === 0 ? 'person-circle-outline' : 'car-outline'} size={22} color={flow.ink} />
           <View style={[d.flex, { gap: 2 }]}>
             {step === 0 && <Text style={d.label}>Signataire : {application.fullName} · {application.phone}</Text>}
@@ -75,7 +75,7 @@ export function contractFields(application: ProApplication, step: number, busy: 
               ? trial ? 'Utilisez des données fictives pour cet essai.' : 'Reprenez votre pièce d’identité. Vérifiez aussi ce nom et ce téléphone.'
               : trial ? 'Utilisez un véhicule fictif pour cet essai.' : 'Vérifiez les informations sur vos documents de bord.'}</Text>
           </View>
-        </View>
+        </View>}
         {fields.slice(0, first).map(field)}
         <View style={d.pair}>{fields.filter(([key]) => paired.includes(key)).map(field)}</View>
         {fields.slice(first).filter(([key]) => !paired.includes(key)).map(field)}

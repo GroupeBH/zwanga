@@ -95,7 +95,11 @@ async function startBookingBackend() {
           .map(entity => ({ provide: getRepositoryToken(entity), useValue: repo(entity) })),
         { provide: backend('typeorm').DataSource, useValue: db },
         { provide: CacheService, useValue: cache },
-        { provide: ConfigService, useValue: new ConfigService({ FIRST_TRIP_SUBSIDY_ENABLED: true }) },
+        { provide: ConfigService, useValue: new ConfigService({
+          FIRST_TRIP_SUBSIDY_ENABLED: true,
+          // No message worker is registered. Guests exist only in this disposable database.
+          GUEST_RIDES_ENABLED: 'true', ZWANGA_PUBLIC_WEB_URL: 'https://guest.example.test',
+        }) },
         ...bookingDomainProviders(load),
         // Run the real declaration write and after-commit cache invalidation. No effects worker.
         { provide: RideDeclarationsService, inject: [BookingsService], useFactory: bookings =>

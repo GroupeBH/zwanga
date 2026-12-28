@@ -3,7 +3,12 @@ import { baseApi } from './baseApi';
 import type { BaseEndpointBuilder } from './types';
 
 export interface ReviewPage { data: Review[]; total: number; nextCursor: string | null }
-export interface RatedTrips { userId: string; ratedTripIds: string[] }
+export interface RatedTrips {
+  userId: string;
+  ratedTripIds: string[];
+  // Supplied for a single trip only. Older servers report trip-level status.
+  ratedUserIds?: string[];
+}
 
 const buildFullName = (user?: { firstName?: string | null; lastName?: string | null; phone?: string }) => {
   if (!user) {
@@ -47,7 +52,9 @@ export const reviewApi = baseApi.injectEndpoints({
         body: payload,
       }),
       transformResponse: (response: any) => mapServerRating(response),
-      invalidatesTags: (result, error) => result && !error ? ['User', 'Trip', 'Review'] : [],
+      // A duplicate rejected after another device submitted must refresh eligibility.
+      invalidatesTags: (result, error) => result && !error ? ['User', 'Trip', 'Review']
+        : error?.status === 400 ? ['Review'] : [],
     }),
 
     getMyRatedTrips: builder.query<RatedTrips, { userId: string; tripIds: string[] }>({
@@ -57,7 +64,10 @@ export const reviewApi = baseApi.injectEndpoints({
         if (response.error) return { error: response.error };
         const data = response.data as RatedTrips | undefined;
         if (!data || data.userId !== userId || !Array.isArray(data.ratedTripIds)
-          || data.ratedTripIds.length > 100 || data.ratedTripIds.some(id => typeof id !== 'string' || !tripIds.includes(id)))
+          || data.ratedTripIds.length > 100 || data.ratedTripIds.some(id => typeof id !== 'string' || !tripIds.includes(id))
+          || (data.ratedUserIds !== undefined && (tripIds.length !== 1 || !Array.isArray(data.ratedUserIds)
+            || data.ratedUserIds.some(id => typeof id !== 'string' || !id.trim())
+            || (data.ratedTripIds.length > 0 && !data.ratedUserIds.length))))
           return { error: { status: 'CUSTOM_ERROR', error: 'Vérification des évaluations indisponible.' } };
         return { data };
       },

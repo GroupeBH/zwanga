@@ -14,6 +14,7 @@ function screen() {
   const Screen = loader({ react: { ...React, ...hooks.react }, 'react-native': { ActivityIndicator: 'Spinner', Text: 'Text' },
     'expo-router': { router: { replace: href => state.replaced.push(href) }, useLocalSearchParams: () => state.params },
     '@/hooks/useAppIsActive': { useScreenIsActive: () => true },
+    '@/store/hooks': { useAppSelector: () => ({ id: 'owner' }) }, '@/store/selectors': { selectUser: () => {} },
     '@/store/api/proServicesApi': { useGetProCaseQuery: (id, options) => { state.reads.push({ id, skip: options.skip }); return state.dossier; },
       useGetProOfferingsQuery: () => state.catalogue },
     '@/features/pro-services/ServiceRequestForm': { ServiceRequestForm: 'Form' },

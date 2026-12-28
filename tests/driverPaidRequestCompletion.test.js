@@ -189,8 +189,8 @@ test('navigation panel wires both decisions and yields to payment/SOS panels wit
   const f = panelFixture();
   const render = () => f.render().tree;
   const all = n => !n || typeof n !== 'object' ? [] : Array.isArray(n) ? n.flatMap(all) : [n, ...all(n.props?.children)];
-  render(); // The first effect starts automatic completion; the next render shows progress.
-  let tree = render(); assert.equal(tree.props.visible, true); assert.equal(tree.props.inApp, true);
+  render(); // The first effect starts automatic completion; its progress needs no blocking confirmation.
+  let tree = render(); assert.equal(tree.props.visible, false); assert.equal(tree.props.inApp, true);
   assert.ok(tree.props.priority < 30, 'existing payment notice and confirmation overlays keep priority');
   const buttons = all(tree).filter(n => n.type === 'Button'); assert.equal(buttons.length, 2);
   buttons[0].props.onPress(); assert.equal(f.requests, 1);

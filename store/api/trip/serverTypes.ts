@@ -101,8 +101,11 @@ export type ServerTrip = {
   currentLocation?: GeoPoint | null;
   lastLocationUpdateAt?: string | null;
   startedAt?: string | null;
+  updatedAt?: string | null;
+  canCancelPause?: boolean;
   canReprogram?: boolean;
   isExpired?: boolean;
+  expiredAt?: string | null;
   completedAt?: string | null;
   driverSafetyEmergencyContactIds?: string[];
   tripRequestId?: string | null;

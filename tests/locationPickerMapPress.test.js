@@ -34,6 +34,27 @@ function fixture(t, os) {
 }
 
 for (const os of ['android', 'ios']) {
+  test(`${os}: the map guide reacts to movement without blocking the map or changing its camera`, t => {
+    const app = fixture(t, os);
+    app.ready();
+    app.map().props.onMapLoaded();
+    const hint = () => nodes(app.render()).find(node => node.props.accessibilityLiveRegion === 'polite');
+    const message = () => nodes(hint()).find(node => node.type === 'Text').props.children;
+    assert.equal(hint(), undefined);
+    app.props.guidePoint = true;
+    assert.equal(hint().props.pointerEvents, 'none');
+    assert.match(message(), /Touchez un point/);
+    app.props.adjusting = true;
+    assert.match(message(), /Relâchez/);
+    app.props.adjusting = false;
+    app.props.restrictToRoute = true;
+    assert.equal(message(), 'Touchez le trajet');
+    app.props.guidePoint = false;
+    assert.equal(hint(), undefined);
+    assert.deepEqual(app.animations, []);
+    assert.deepEqual(app.pressed, []);
+  });
+
   test(`${os}: tapping a map point selects/recenters it; later taps win during animation`, t => {
     const app = fixture(t, os);
     app.map().props.onPress(event(point));

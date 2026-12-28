@@ -60,7 +60,8 @@ class NotificationManager {
   static final int IMPORTANCE_HIGH = 4, IMPORTANCE_MIN = 1, INTERRUPTION_FILTER_ALL = 1;
   final Map<String, NotificationChannel> channels = new HashMap<>();
   boolean areNotificationsEnabled() { return true; } int getCurrentInterruptionFilter() { return INTERRUPTION_FILTER_ALL; }
-  NotificationChannel getNotificationChannel(String id) { return channels.get(id); }
+  int ringReads;
+  NotificationChannel getNotificationChannel(String id) { if ("ring".equals(id)) ringReads++; return channels.get(id); }
   NotificationChannelGroup getNotificationChannelGroup(String id) { return null; }
   void createNotificationChannel(NotificationChannel channel) { channels.put(channel.id, channel); } void cancel(int id) {}
 }
@@ -143,10 +144,15 @@ public class ContractCheck {
     // 4. The notification list cannot be read: no exception escapes onStartCommand.
     reset(); RidePresentationExpiry.unreadable = true; new RideAlertAudioService().onStartCommand(start("event", soon), 0, 1);
     check(Service.calls.equals(ACKNOWLEDGED), "unreadable card");
+    reset(); RidePresentationExpiry.live = card("event", soon);
+    Context.manager.channels.get("ring").setSound(null, null);
+    new RideAlertAudioService().onStartCommand(start("event", soon), 0, 1);
+    check(Service.calls.equals(ACKNOWLEDGED), "ring channel muted before delivery");
     // 5. A valid alert enters the foreground with its own card, never with the placeholder.
     reset(); RidePresentationExpiry.live = card("event", soon); RideAlertAudioService playing = new RideAlertAudioService();
     playing.onStartCommand(start("event", soon), 0, 1);
     check(Service.calls.equals(Arrays.asList("startForeground:ride-audio-visible-v1")), "valid alert");
+    check(Context.manager.ringReads == 1, "ring channel reads at startup: " + Context.manager.ringReads);
     // 6. While it plays, an obsolete start neither stops the session nor posts a placeholder.
     RidePresentationExpiry.live = null; playing.onStartCommand(start("gone", soon), 0, 2);
     check(Service.calls.equals(Arrays.asList("startForeground:ride-audio-visible-v1")), "obsolete start during a session");

@@ -130,12 +130,17 @@ export function HomeDashboard({ context }: { context: ReturnType<typeof useHomeC
       sheetHeight={home.sheetHeight}
       onSheetLayout={home.onSheetLayout}
       effectiveTripsSheetOpen={home.effectiveTripsSheetOpen}
+      sheetSizing={home.sheetSizing}
       toggleTripsSheet={home.toggleTripsSheet}
       isHomeSheetLockedRetracted={home.isHomeSheetLockedRetracted}
       sheetTitle={home.sheetTitle}
       openSheetIndex={home.openSheetIndex}
       isDriver={view.isDriverView}
       driverAccount={home.isDriver}
+      driverId={home.currentUser?.id}
+      driverTrips={home.myDriverTrips}
+      nextPublication={home.nextPublication && home.featuredDriverUpcomingTrip?.id === home.nextPublication.id
+        ? undefined : home.nextPublication}
       onSelectMode={view.selectMode}
       onDriverSetup={openDriverSetup}
       driverCategory={home.currentUser?.driverCategory}

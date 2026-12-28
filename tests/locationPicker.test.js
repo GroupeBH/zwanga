@@ -80,9 +80,88 @@ test('a favorite or suggestion with coordinates is immediately usable without de
   assert.equal(state.searchOpen, false);
   assert.equal(app.calls.details.length, 0);
   assert.equal(app.calls.geocode.length, 0);
+  assert.equal(app.calls.selected.length, 1, 'a single tap commits without confirmation');
   state.confirm(); state.confirm();
   assert.equal(app.calls.selected.length, 1);
   assert.equal(app.calls.closed, 1);
+});
+
+test('empty suggestions lead to a map choice without silently confirming the previous destination', async t => {
+  const app = pickerApp(t);
+  app.io.search = async () => [];
+  app.render().setQuery('Test introuvable'); app.render();
+  t.mock.timers.tick(550); await flush();
+  const empty = app.render();
+  assert.equal(empty.searchNotice, 'Lieu introuvable');
+  assert.equal(empty.needsMapPoint, true);
+  empty.chooseOnMap();
+  const guide = app.render();
+  assert.equal(guide.searchOpen, false);
+  assert.equal(guide.query, 'Test introuvable', 'the text remains editable until the user chooses');
+  guide.confirm();
+  guide.startPanning(); app.render().settleMap(point);
+  app.render().confirm();
+  assert.equal(app.calls.selected.length, 0);
+  app.render().startPanning();
+  app.render().settleMap({ latitude: -4.42, longitude: 15.55 });
+  const updated = app.render();
+  assert.equal(updated.needsMapPoint, false);
+  assert.equal(updated.query, '');
+  assert.equal(app.calls.selected.length, 0);
+  updated.confirm();
+  assert.equal(app.calls.selected.length, 0);
+  t.mock.timers.tick(400);
+  app.calls.reverse[0].resolve({ formattedAddress: 'Avenue du Test' }); await flush();
+  app.render().confirm();
+  assert.equal(app.calls.selected[0].latitude, -4.42);
+  assert.equal(app.calls.search.length, 1);
+});
+
+test('failed lookup can be corrected or replaced on the map and still checks the pickup distance', async t => {
+  const app = pickerApp(t, { pickupLimitMeters: 100, routeStatus: 'ready',
+    routeCoordinates: [{ latitude: -4.3, longitude: 15.3 }, { latitude: -4.3, longitude: 15.4 }] });
+  app.io.search = async () => { throw Error('offline'); };
+  app.render().setQuery('Une rue'); app.render();
+  t.mock.timers.tick(550); await flush();
+  assert.equal(app.render().searchNotice, 'Recherche indisponible');
+  app.render().chooseOnMap(); app.render().choose(place, true); app.render().confirm();
+  t.mock.timers.tick(8000);
+  app.render().confirm();
+  assert.match(app.render().notice, /100 m/);
+  assert.equal(app.calls.selected.length, 0);
+  app.io.search = async () => [{ ...suggestion, coordinates: { latitude: -4.3, longitude: 15.34 } }];
+  app.render().setQuery('Autre lieu'); app.render();
+  t.mock.timers.tick(550); await flush();
+  assert.equal(app.render().searchNotice, null);
+  await app.render().resolvePlace(app.render().suggestions[0]);
+  assert.equal(app.calls.selected[0].longitude, 15.34);
+});
+
+test('failed keyboard submission cannot replace the manual selection with a late search response', async t => {
+  const app = pickerApp(t);
+  app.io.search = async () => [];
+  app.render().setQuery('Lieu de test'); app.render();
+  const submission = app.render().resolvePlace('Lieu de test');
+  app.render(); await flush();
+  app.calls.geocode[0].reject(Error('offline')); await submission;
+  const late = deferred();
+  app.io.search = () => late.promise;
+  const failure = app.render();
+  assert.equal(failure.needsMapPoint, true);
+  assert.equal(failure.searchOpen, true);
+  t.mock.timers.tick(550);
+  failure.chooseOnMap();
+  app.render().choose({ ...place, longitude: 15.7 }, true);
+  late.resolve([suggestion]); await flush();
+  const settled = app.render();
+  assert.equal(settled.needsMapPoint, false);
+  assert.equal(settled.searchOpen, false);
+  assert.equal(settled.notice, null);
+  settled.confirm();
+  assert.equal(app.calls.selected.length, 0);
+  t.mock.timers.tick(8000);
+  app.render().confirm();
+  assert.equal(app.calls.selected[0].longitude, 15.7);
 });
 
 test('a quick landmark resolves to a selection without launching another text search', async t => {
@@ -107,20 +186,50 @@ test('a place lookup cannot replace a favorite selected while the network was sl
   assert.equal(app.calls.geocode.length, 0);
 });
 
-test('map selection is committed before its address resolves and confirmation works offline', async t => {
+test('map selection waits for the address from the first gesture and can be confirmed explicitly offline', async t => {
   const app = pickerApp(t);
   const next = { latitude: -4.4, longitude: 15.4 };
   app.render().startPanning();
   app.render().confirm();
   assert.equal(app.calls.selected.length, 0);
-  app.render().settleMap(next); app.render();
+  const before = app.render();
+  before.settleMap(next); before.confirm();
+  assert.equal(app.render().addressLoading, true);
+  app.render().confirm();
+  assert.equal(app.calls.selected.length, 0);
   t.mock.timers.tick(400);
   assert.equal(app.calls.reverse.length, 1);
   assert.equal(app.render().addressLoading, true);
   app.render().confirm();
+  assert.equal(app.calls.selected.length, 0);
+  app.calls.reverse[0].reject(Error('offline')); await flush();
+  assert.equal(app.render().addressUnavailable, true);
+  assert.equal(app.calls.selected.length, 0);
+  app.render().confirm();
   assert.equal(app.calls.selected[0].latitude, next.latitude);
   assert.equal(app.calls.selected[0].address, 'Position exacte enregistrée sur la carte');
-  app.calls.reverse[0].reject(Error('offline')); await flush();
+});
+
+test('a stalled address lookup releases only the last point at the deadline without auto-confirmation', async t => {
+  const app = pickerApp(t);
+  const state = app.render();
+  state.choose(place, true); state.confirm();
+  app.render(); t.mock.timers.tick(400);
+  app.render().choose(place, true); app.render();
+  assert.equal(app.calls.reverse[0].aborted, true);
+  app.calls.reverse[0].resolve({ formattedAddress: 'Trop tard' }); await flush();
+  t.mock.timers.tick(7999);
+  app.render().confirm();
+  assert.equal(app.calls.selected.length, 0);
+  assert.equal(app.render().addressLoading, true);
+  t.mock.timers.tick(1);
+  assert.equal(app.calls.reverse[1].aborted, true);
+  app.calls.reverse[1].resolve({ formattedAddress: 'Ancien lieu' }); await flush();
+  assert.equal(app.render().addressLoading, false);
+  assert.equal(app.render().addressUnavailable, true);
+  assert.equal(app.calls.selected.length, 0);
+  app.render().confirm(); app.render().confirm();
+  assert.deepEqual(app.calls.selected, [place]);
 });
 
 test('an old reverse-geocode result cannot move or rename a new selected point', async t => {
@@ -154,8 +263,10 @@ test('tapping selects immediately, cancels slow GPS and resolves only the latest
   assert.notEqual(app.render().selection.title, 'Ancienne adresse');
   t.mock.timers.tick(400);
   app.render().confirm();
-  assert.deepEqual(app.calls.selected[0], pointSelection(last), 'confirmation needs no network response');
+  assert.equal(app.calls.selected.length, 0);
   app.calls.reverse[1].reject(Error('offline')); await flush();
+  app.render().confirm();
+  assert.deepEqual(app.calls.selected[0], pointSelection(last));
 });
 
 test('taps retain route snapping and reject points outside RDC', t => {
@@ -261,6 +372,7 @@ test('Ma position survives a long native permission interruption and commits its
   permission.resolve({ status: 'granted', granted: true }); await locating;
   assert.deepEqual(app.render().cameraTarget, gpsPoint);
   assert.equal(app.render().selection.title, 'Ma position');
+  t.mock.timers.tick(8000);
   app.render().confirm(); assert.equal(app.calls.selected.length, 0, 'wait for the screen to become active');
   app.props.active = true; app.render().confirm();
   assert.equal(app.calls.selected.length, 1);
@@ -275,6 +387,7 @@ test('a paused picker keeps the selected coordinates and restores the camera to 
   app.props.active = false; app.render();
   assert.equal(app.render().selection.latitude, next.latitude);
   assert.equal(app.render().cameraTarget.latitude, next.latitude);
+  t.mock.timers.tick(8000);
   app.render().confirm(); assert.equal(app.calls.selected.length, 0);
   app.props.active = true; app.render().confirm();
   assert.equal(app.calls.selected[0].latitude, next.latitude);
@@ -289,13 +402,19 @@ test('an explicit parent rejection keeps the selected draft open and permits ret
   assert.equal(app.calls.selected[0].title, 'Mon point'); assert.equal(app.calls.closed, 1);
 });
 
-test('a recent cached GPS location avoids a new GPS fix and does not wait for reverse geocoding', async t => {
+test('a recent cached GPS location avoids a new GPS fix and waits for the address', async t => {
   const app = pickerApp(t);
   await app.render().locate();
   assert.equal(app.calls.positions, 0);
   assert.equal(app.render().locating, false);
   assert.equal(app.render().selection.title, 'Ma position');
   app.render().confirm();
+  assert.equal(app.calls.selected.length, 0);
+  t.mock.timers.tick(400);
+  app.calls.reverse[0].resolve({ formattedAddress: 'Avenue de test' }); await flush();
+  assert.equal(app.calls.closed, 0);
+  app.render().confirm();
+  assert.equal(app.calls.selected[0].address, 'Avenue de test');
   assert.equal(app.calls.selected[0].latitude, point.latitude);
 });
 
@@ -310,6 +429,9 @@ test('route restrictions preserve full-route snapping, including when the route 
   const state = app.render();
   assert.equal(state.selection.latitude, -4.3);
   state.confirm();
+  assert.equal(app.calls.selected.length, 0);
+  t.mock.timers.tick(8000);
+  app.render().confirm();
   assert.equal(app.calls.selected[0].latitude, -4.3);
 });
 
@@ -427,7 +549,7 @@ test('search overlays the map without resizing it and preserves its props; foote
   const react = { ...React, ...Object.fromEntries(Object.keys(hooks.react).map(key => [key, (...args) => hooks.react[key](...args)])) };
   const load = loader({
     react,
-    'react-native': { Platform: { OS: 'android' }, StyleSheet: { create: x => x }, Modal: 'Modal', KeyboardAvoidingView: 'KeyboardAvoidingView', View: 'View', Text: 'Text', TextInput: 'TextInput', ScrollView: 'ScrollView', FlatList: 'FlatList', TouchableOpacity: 'Button' },
+    'react-native': { Platform: { OS: 'android' }, StyleSheet: { create: x => x }, ActivityIndicator: 'Spinner', Modal: 'Modal', KeyboardAvoidingView: 'KeyboardAvoidingView', View: 'View', Text: 'Text', TextInput: 'TextInput', ScrollView: 'ScrollView', FlatList: 'FlatList', TouchableOpacity: 'Button' },
     '@expo/vector-icons': { Ionicons: 'Icon' },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 24, bottom: 34 }) },
     '@/store/api/googleMapsApi': { useGetLandmarksQuery: () => ({ data: [] }) },
@@ -453,7 +575,30 @@ test('search overlays the map without resizing it and preserves its props; foote
   assert.equal(list.props.windowSize, 3);
   const confirm = nodes(searching).find(node => node.props.onPress === state.confirm);
   assert.equal(confirm.props.disabled, true);
+  let guided = 0;
+  Object.assign(state, { needsMapPoint: true, searchNotice: 'Lieu introuvable', notice: 'Lieu indisponible',
+    chooseOnMap: () => { guided++; state.searchOpen = false; state.notice = null; } });
+  const failed = nodes(render());
+  const choice = failed.find(node => node.props.accessibilityLabel === 'Choisir sur la carte');
+  assert.ok(choice);
+  assert.equal(failed.some(node => node.type === 'FlatList' || node.props.onPress === state.confirm), false);
+  assert.equal(failed.filter(node => node.type === 'Text' && /^Lieu /.test(node.props.children)).length, 1);
+  choice.props.onPress();
+  assert.equal(guided, 1);
+  const guiding = nodes(render());
+  assert.equal(guiding.find(node => node.type === 'PickerMap').props.guidePoint, true);
+  assert.equal(guiding.some(node => node.props.onPress === state.confirm), false);
+  state.needsMapPoint = false;
   state.searchOpen = false;
+  state.addressLoading = true;
+  const waiting = nodes(render());
+  assert.equal(waiting.some(n => n.props.onPress === state.confirm || n.props.name === 'checkmark'), false);
+  assert.equal(waiting.find(n => n.props.accessibilityRole === 'progressbar').props.accessibilityState.busy, true);
+  assert.ok(waiting.some(n => n.type === 'Spinner'));
+  state.addressLoading = false;
+  state.addressUnavailable = true;
+  assert.ok(nodes(render()).some(n => n.props.children === 'Utiliser ce point'));
+  state.addressUnavailable = false;
   const custom = hooks.render(() => content.type({ ...content.props, confirmLabel: 'Confirmer ce départ' }));
   assert.ok(nodes(custom).some(node => node.type === 'Text' && node.props.children === 'Confirmer ce départ'));
   const styles = load('features/location-picker/LocationPicker.styles.ts').styles;
@@ -469,4 +614,55 @@ test('search overlays the map without resizing it and preserves its props; foote
   for (let i = 0; i < 3; i++) hooks.render(() => content.type({ ...content.props, focusSearchOnOpen: true, mapEnabled: true }));
   assert.equal(focuses, 1, 'only focus once; do not reopen the keyboard after map selection');
   hooks.unmount();
+});
+
+test('a resolved suggestion commits once and a stale response cannot replace it', async t => {
+  const app = pickerApp(t);
+  const slow = deferred();
+  app.io.details = id => id === 'old' ? slow.promise : Promise.resolve(suggestion);
+  const noPoint = { ...suggestion, coordinates: { latitude: null, longitude: null } };
+  const pending = app.render().resolvePlace({ ...noPoint, id: 'old' });
+  await app.render().resolvePlace(noPoint);
+  slow.resolve({ ...suggestion, name: 'Obsolète' });
+  await pending;
+  assert.equal(app.calls.closed, 1);
+  assert.equal(app.calls.selected.length, 1);
+  assert.equal(app.calls.selected[0].title, 'Gombe');
+});
+test('an original pickup outside 100 m cannot be moved onto the road; another choice can succeed', async t => {
+  const app = pickerApp(t, { pickupLimitMeters: 100, routeStatus: 'ready',
+    routeCoordinates: [{ latitude: -4.3, longitude: 15.3 }, { latitude: -4.3, longitude: 15.4 }] });
+  await app.render().resolvePlace(suggestion);
+  app.render().confirm();
+  assert.equal(app.calls.closed, 0);
+  assert.equal(app.render().selection.latitude, point.latitude);
+  assert.match(app.render().notice, /100 m/);
+  await app.render().resolvePlace({ ...suggestion, coordinates: { ...point, latitude: -4.30045 } });
+  assert.equal(app.calls.closed, 1);
+  assert.equal(app.calls.selected[0].latitude, -4.30045);
+});
+test('a parent rejection and a route still loading keep the picker available', async t => {
+  let count = 0;
+  const app = pickerApp(t, { routeStatus: 'loading', onSelect: () => ++count > 1 });
+  await app.render().resolvePlace(suggestion);
+  assert.equal(count, 0);
+  app.props.routeStatus = 'ready';
+  app.render().confirm();
+  assert.equal(app.calls.closed, 0);
+  app.render().confirm();
+  assert.equal(app.calls.closed, 1);
+});
+test('an unresolved prediction keeps the typed address and cannot commit a previous point', async t => {
+  const app = pickerApp(t);
+  app.render().setQuery('Gombe avenue');
+  app.io.details = async () => null;
+  await app.render().resolvePlace({ ...suggestion, coordinates: undefined });
+  assert.equal(app.render().searchOpen, true);
+  assert.equal(app.render().query, 'Gombe avenue');
+  assert.match(app.render().notice, /introuvable/);
+  app.render().confirm();
+  assert.equal(app.calls.geocode.length, 0);
+  assert.equal(app.calls.selected.length, 0);
+  await app.render().resolvePlace(suggestion);
+  assert.equal(app.calls.selected.length, 1);
 });

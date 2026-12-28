@@ -195,6 +195,7 @@ function settingsFixture() {
     '../hooks/settings/useSettingsAccountActions': { useSettingsAccountActions: () => ({ accountItems: [], handleDeleteAccount: noop }) },
     '../features/screen-styles/app/settings/index': { styles: {} },
     '@/components/UpdateAnnouncementsChoice': { UpdateAnnouncementsChoice: 'Updates' },
+    '@/components/RetentionChoices': { RetentionChoices: 'RetentionChoices' },
     '@/components/TutorialOverlay': { TutorialOverlay: 'Tutorial' },
     '@/components/ui/DialogProvider': { useDialog: () => ({ showDialog: d => dialogs.push(d), hideDialog: noop }) },
     '@/contexts/TutorialContext': { useTutorialGuide: () => ({ shouldShow: false, complete: noop }) },
@@ -265,6 +266,7 @@ function documentFixture() {
     './ServiceFormFields': { ServiceNeedStep: 'Need', ServiceContactStep: 'Contact', ServiceDetailsStep: 'Details' },
     './DocumentSelectionStep': { DocumentSelectionStep: 'Documents' },
     './DocumentVehicleStep': { DocumentVehicleStep: 'Vehicle' },
+    'expo-secure-store': { getItemAsync: async () => null, deleteItemAsync: async () => {}, setItemAsync: async () => {} },
     './ServiceFormReview': { ServiceFormReview: 'Review' }, './ServiceForm.styles': { f: {} },
     '@/store/api/proServicesApi': {
       useGetProOfferingsQuery: () => ({ data: state.catalogue }), useGetCurrentDocumentCaseQuery: () => state.query,
@@ -282,11 +284,12 @@ function documentFixture() {
 }
 test('documents: actual parent and form retain success through pre-response invalidation/refetch', async () => {
   const f = documentFixture(), initial = f.renderParent(); assert.equal(initial.type, f.Form);
+  f.renderChild(initial); await new Promise(resolve => setImmediate(resolve));
   f.controller().change('documentVehicleType', 'moto');
   f.controller().change('documents', ['permis']);
   for (let i = 0; i < 4; i++) f.controller().next();
   assert.equal(f.controller().stepId, 'review'); f.controller().toggleConsent();
-  const sending = f.controller().submit(); await new Promise(resolve => setImmediate(resolve)); assert.equal(f.calls.length, 1);
+  const sending = f.controller().submit({ source: 'kyc' }); await new Promise(resolve => setImmediate(resolve)); assert.equal(f.calls.length, 1);
   f.state.query = { isFetching: true, currentData: undefined };
   const refreshing = f.renderParent(); assert.equal(refreshing.type, f.Form); assert.equal(refreshing.key, initial.key);
   f.state.query = { isFetching: false, currentData: { request: { id: 'new-case', canEdit: true } } };
@@ -311,8 +314,9 @@ test('documents: initial error/existing case still block creation; account switc
   assert.notEqual(f.renderParent().type, f.Form);
   assert.ok(f.calls.every(call => typeof call === 'string' && call.startsWith('/services/'))); f.close();
 });
-test('documents: failed refetch during an admitted draft cannot erase it', () => {
-  const f = documentFixture(); f.controller().change('documents', ['permis']);
+test('documents: failed refetch during an admitted draft cannot erase it', async () => {
+  const f = documentFixture(); f.renderChild(f.renderParent()); await new Promise(resolve => setImmediate(resolve));
+  f.controller().change('documents', ['permis']);
   f.state.query = { isError: true, currentData: undefined };
   assert.equal(f.renderParent().type, f.Form); assert.deepEqual(f.controller().form.documents, ['permis']); f.close();
 });

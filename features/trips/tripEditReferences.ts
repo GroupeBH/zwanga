@@ -1,5 +1,5 @@
 import type { MapLocationSelection } from '@/features/location-picker/locationPickerModel';
-import { missingRequestReference, requestReferenceMessage } from '@/features/trip-request/requestReference';
+import { referenceTooLong, requestReferenceMessage } from '@/features/trip-request/requestReference';
 
 // A newly typed address must not inherit place types from the previous selection.
 export function matchingReferenceLocation(address: string, selection?: MapLocationSelection | null) {
@@ -10,15 +10,11 @@ export function matchingReferenceLocation(address: string, selection?: MapLocati
 
 export function getTripEditReferenceError(
   references: { departureReference: string; arrivalReference: string },
-  departureAddress: string,
-  arrivalAddress: string,
-  departureSelection?: MapLocationSelection | null,
-  arrivalSelection?: MapLocationSelection | null,
 ) {
-  if (missingRequestReference(departureAddress, references.departureReference, matchingReferenceLocation(departureAddress, departureSelection))) {
+  if (referenceTooLong(references.departureReference)) {
     return requestReferenceMessage('departure');
   }
-  if (missingRequestReference(arrivalAddress, references.arrivalReference, matchingReferenceLocation(arrivalAddress, arrivalSelection))) {
+  if (referenceTooLong(references.arrivalReference)) {
     return requestReferenceMessage('arrival');
   }
   return null;

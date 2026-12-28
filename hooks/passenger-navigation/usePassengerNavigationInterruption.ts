@@ -104,7 +104,7 @@ export function usePassengerNavigationInterruption({
 
   const sendPassengerInterruptionRequest = useCallback(
     async (reason: TripInterruptionReason) => {
-      if (!booking?.id || sendingInterruptionRef.current || !isCurrent() || !canRequestPassengerInterruption) return;
+      if (!booking?.id || isRequestingPassengerInterruption || sendingInterruptionRef.current || !isCurrent() || !canRequestPassengerInterruption) return;
       sendingInterruptionRef.current = true;
 
       try {
@@ -118,13 +118,9 @@ export function usePassengerNavigationInterruption({
           coordinates: passengerLocation,
         }).unwrap();
         if (!isCurrent()) return;
-        await Promise.all([refetchBooking(), refetchTrip()]);
-        if (!isCurrent()) return;
-        showDialog({
-          variant: 'success',
-          title: 'Demande envoyée',
-          message: 'Le conducteur doit confirmer avant que votre trajet soit interrompu.',
-        });
+        setPreview(null);
+        // The inline pending state replaces the second success dialog.
+        await Promise.allSettled([refetchBooking(), refetchTrip()]);
       } catch (error: any) {
         if (!isCurrent()) return;
         showDialog({
@@ -138,6 +134,7 @@ export function usePassengerNavigationInterruption({
     },
     [
       booking?.id,
+      isRequestingPassengerInterruption,
       isCurrent,
       canRequestPassengerInterruption,
       passengerLocation,
@@ -148,33 +145,28 @@ export function usePassengerNavigationInterruption({
     ],
   );
 
-  const openPassengerInterruptionDialog = useCallback(() => {
-    if (!booking || !canRequestPassengerInterruption || isRequestingPassengerInterruption || sendingInterruptionRef.current) return;
-    let reason: TripInterruptionReason = 'other';
-    showDialog({
-      variant: 'warning',
-      icon: 'walk-outline',
-      title: 'Descendre plus tôt ?',
-      autoDismiss: false,
-      content: createElement(PassengerInterruptionFarePreview, { booking, coordinates: passengerLocation,
-        onReasonChange: (value: 'emergency' | 'other') => { reason = value; } }),
-      actions: [
-        {
-          label: 'Demander l’arrêt',
-          variant: 'danger',
-          onPress: () => sendPassengerInterruptionRequest(reason),
-        },
-        { label: 'Rester à bord', variant: 'ghost' },
-      ],
-    });
-  }, [
-    booking,
-    passengerLocation,
-    canRequestPassengerInterruption,
-    isRequestingPassengerInterruption,
-    sendPassengerInterruptionRequest,
-    showDialog,
-  ]);
+  // Ending the passenger's leg changes the fare. Show the estimate and emergency
+  // choice inline, with one send action and no second confirmation or overlay.
+  const [preview, setPreview] = useState<{
+    lifecycle: typeof lifecycle;
+    coordinates: typeof passengerLocation;
+    send: typeof sendPassengerInterruptionRequest;
+  } | null>(null);
+  const reason = useRef<TripInterruptionReason>('other');
+  const openPassengerExit = () => {
+    if (!isCurrent() || !booking || !canRequestPassengerInterruption || isRequestingPassengerInterruption || sendingInterruptionRef.current) return;
+    reason.current = 'other';
+    setPreview({ lifecycle, coordinates: passengerLocation, send: sendPassengerInterruptionRequest });
+  };
+  useEffect(() => {
+    if (!canRequestPassengerInterruption || !isScreenActive || preview?.lifecycle !== lifecycle) setPreview(null);
+  }, [canRequestPassengerInterruption, isScreenActive, lifecycle, preview]);
+  const exitPreview = preview?.lifecycle === lifecycle && booking && canRequestPassengerInterruption ? {
+    content: createElement(PassengerInterruptionFarePreview, { booking, coordinates: preview.coordinates,
+      onReasonChange: (value: 'emergency' | 'other') => { reason.current = value; } }),
+    send: () => preview.send(reason.current),
+    close: () => setPreview(null),
+  } : null;
 
   const handleConfirmDriverInterruption = useCallback(async () => {
     if (!tripId || !booking?.id || !requestId || booking.tripId !== tripId || !canRespondToDriverInterruption || !isCurrent() || sendingResponseRef.current || respondedRequestRef.current === responseKey) return;
@@ -263,7 +255,8 @@ export function usePassengerNavigationInterruption({
     ...withdrawal,
     pendingPassengerInterruptionRequest,
     canRequestPassengerInterruption,
-    openPassengerInterruptionDialog,
+    openPassengerExit,
+    exitPreview,
     pendingDriverInterruptionRequest,
     hasRespondedToDriverInterruption,
     driverInterruptionConfirmation,

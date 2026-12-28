@@ -67,7 +67,36 @@ test('non-editable or request-linked trips do not expose forbidden actions, but 
   assert.equal(canManagePublishedTrip({ ...trip, status: 'completed' }), false);
 });
 
-test('reservation previews preserve passenger destination, seats, estimated total and original detail route', () => {
+test('a long pause has its own history label and a detail link without a delete button', () => {
+  const old = { ...trip, status: 'upcoming', startedAt: '2020-01-01T08:00:00Z',
+    departureTime: '2020-01-01T07:55:00Z', updatedAt: '2020-01-02T08:00:00Z' };
+  assert.equal(getTripStatusBadge(old).label, 'Pause prolongée');
+  assert.equal(getTripStatusBadge({ ...old, updatedAt: new Date().toISOString() }).label, 'En pause');
+  assert.equal(getTripStatusBadge({ ...old, status: 'expired' }).label, 'Expiré');
+  const result = render(PublishedTripCard, { trip: old, canManage: false, status: getTripStatusBadge(old),
+    onDetails() {}, onEdit() {}, onDelete() {} });
+  assert.equal(result.buttons.length, 1);
+  assert.equal(result.buttons[0].props.accessibilityLabel, 'Consulter ce trajet en pause prolongée');
+});
+
+test('expired rides keep details but no longer offer actions or the paused label', () => {
+  const paused = { ...trip, startedAt: '2020-01-01T08:00:00Z', departureTime: '2020-01-01T07:55:00Z' };
+  assert.equal(getTripStatusBadge(paused).label, 'En pause');
+  for (const ended of [{ ...paused, status: 'expired' }, { ...paused, isExpired: true }]) {
+    const status = getTripStatusBadge(ended);
+    assert.equal(status.label, 'Expiré');
+    assert.equal(canManagePublishedTrip(ended), false);
+    const calls = [];
+    const result = render(PublishedTripCard, { trip: ended, canManage: false, status,
+      onDetails: id => calls.push(id), onEdit: assert.fail, onDelete: assert.fail });
+    assert.equal(result.buttons.length, 1);
+    result.buttons[0].props.onPress();
+    assert.deepEqual(calls, [ended.id]);
+  }
+  assert.equal(getBookingStatusBadge({ status: 'expired' }).label, 'Expirée');
+});
+
+test('compact activity contract preserves all mobile decisions and supports legacy responses', () => {
   const calls = [];
   const result = render(BookingTripCard, { booking, status: getBookingStatusBadge(booking), onDetails: id => calls.push(id) });
   for (const value of ['Rond-point Ngaba', booking.passengerDestination, '2 places', '5.000 FC', 'total', 'En attente']) {
@@ -125,10 +154,12 @@ test('received accepted reservations preserve contact and cancellation guards be
 });
 
 test('received reservation rating and progress messages retain their existing conditions and destinations', () => {
-  const rated = received({ status: 'accepted', droppedOff: true, droppedOffConfirmedByPassenger: true });
+  const rated = received({ status: 'completed', droppedOff: true, droppedOffConfirmedByPassenger: true },
+    { status: 'completed' }, { pendingRatingIds: ['passenger'] });
   rated.button('Noter').props.onPress();
   assert.deepEqual(rated.calls, [['route', '/rate/trip?passengerId=passenger']]);
   assert.equal(received({ status: 'accepted' }).button('Noter'), undefined);
+  assert.equal(received({ status: 'completed' }, { status: 'completed' }, { pendingRatingIds: [] }).button('Noter'), undefined);
   const onboard = { status: 'accepted', pickedUp: true, pickedUpConfirmedByPassenger: true };
   assert.ok(received(onboard, { status: 'ongoing' }).text.includes('Trajet en cours'));
   assert.ok(received({ ...onboard, droppedOffConfirmedByPassenger: true }, { status: 'ongoing' }).text.includes('Arrivée en cours'));

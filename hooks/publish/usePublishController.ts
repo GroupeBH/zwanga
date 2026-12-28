@@ -219,12 +219,12 @@ export function usePublishController() {
     refetchVehicles: vehicle.refetchVehicles,
   });
 
-  const onMissingReference = (target: 'departure' | 'arrival') => {
+  const onInvalidReference = (target: 'departure' | 'arrival') => {
     setStep('route');
     form.setAddressSectionStep(target);
     if (target === 'departure') form.setShowDepartureReference(true);
     else form.setShowArrivalReference(true);
-    showDialog({ variant: 'warning', title: 'Référence requise', message: requestReferenceMessage(target) });
+    showDialog({ variant: 'warning', title: 'Repère trop long', message: requestReferenceMessage(target) });
   };
   const navigation = usePublishStepNavigation({
     stepNumber,
@@ -232,8 +232,8 @@ export function usePublishController() {
     setStep,
     hasDepartureAddress: route.hasDepartureAddress,
     hasArrivalAddress: route.hasArrivalAddress,
-    missingReferenceTarget: route.missingReferenceTarget,
-    onMissingReference,
+    invalidReferenceTarget: route.invalidReferenceTarget,
+    onInvalidReference,
     setAddressSectionStep: form.setAddressSectionStep,
     showDialog,
     isPublishIdentityVerified: identity.isPublishIdentityVerified,
@@ -249,7 +249,7 @@ export function usePublishController() {
   });
 
   const submission = usePublishSubmission({
-    onMissingReference,
+    onInvalidReference,
     publishInFlightRef,
     isSubmittingTrip: schedule.isSubmittingTrip,
     hasDepartureAddress: route.hasDepartureAddress,
@@ -308,7 +308,7 @@ export function usePublishController() {
     if (step === 'route') {
       if (!route.hasDepartureAddress) return 'Indiquez le départ';
       if (!route.hasArrivalAddress) return "Indiquez l'arrivée";
-      if (route.missingReferenceTarget) return route.missingReferenceTarget === 'departure' ? 'Préciser le départ' : 'Préciser l’arrivée';
+      if (route.invalidReferenceTarget) return route.invalidReferenceTarget === 'departure' ? 'Préciser le départ' : 'Préciser l’arrivée';
       if (!form.hasChosenDepartureTime) return 'Choisir l’heure';
       return 'Choisir mon prix';
     }
@@ -324,7 +324,7 @@ export function usePublishController() {
       return;
     }
     if (step === 'route' && route.hasDepartureAddress && route.hasArrivalAddress &&
-        identity.isPublishIdentityVerified && !route.missingReferenceTarget && !form.hasChosenDepartureTime) {
+        identity.isPublishIdentityVerified && !route.invalidReferenceTarget && !form.hasChosenDepartureTime) {
       scheduleActions.openDateOrTimePicker('time');
       return;
     }

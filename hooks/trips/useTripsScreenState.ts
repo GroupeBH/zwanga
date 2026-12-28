@@ -9,8 +9,8 @@ import {
 } from '@/store/api/tripApi';
 import { useGetVehiclesQuery } from '@/store/api/vehicleApi';
 import type { Trip } from '@/types';
-import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useMemo, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTripEditReferences } from './useTripEditReferences';
 import { useAppSelector } from '@/store/hooks';
@@ -27,6 +27,13 @@ export function useTripsScreenState() {
   const mainTab = isDriver ? selectedTab : 'bookings';
   const [subTab, setSubTab] = useState<SubTab>('upcoming');
   const [searchQuery, setSearchQuery] = useState('');
+  const { publications } = useLocalSearchParams<{ publications?: string }>();
+  useEffect(() => {
+    if (!isDriver || !publications) return;
+    setMainTab('published');
+    setSubTab('upcoming');
+    setSearchQuery('');
+  }, [isDriver, publications]);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const feeds = useTripsFeeds(mainTab, subTab, searchQuery);
   const { myTrips, myBookings, tripsLoading, tripsFetching, tripsError, refetchTrips,

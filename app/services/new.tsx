@@ -14,6 +14,7 @@ import { useGetProOfferingsQuery, useGetCurrentDocumentCaseQuery } from "@/store
 import { useAppSelector } from "@/store/hooks";
 import { selectUser } from "@/store/selectors";
 import { useScreenIsActive } from "@/hooks/useAppIsActive";
+import { validCatalogue, validCurrentDocuments } from '@/utils/proServiceResponses';
 
 export default function NewServiceScreen() {
   const { service } = useLocalSearchParams<{ service?: string }>();
@@ -23,17 +24,20 @@ export default function NewServiceScreen() {
   const current = useGetCurrentDocumentCaseQuery(undefined, { skip: !active || service !== 'documents', refetchOnMountOrArgChange: true });
   const refreshingCatalogue = useOpeningRefresh(catalogue, service === 'documents');
   const checkingCase = useOpeningRefresh(current);
-  const latestOffering = catalogue.data?.find((item) => item.code === service);
+  const invalidCatalogue = catalogue.data !== undefined && !validCatalogue(catalogue.data);
+  const catalogueFailed = invalidCatalogue || catalogue.isError;
+  const latestOffering = invalidCatalogue ? undefined : catalogue.data?.find((item) => item.code === service);
   // Check uniqueness before opening the form, not during its own cache invalidation.
   // Keep the wizard (draft, idempotency key and success receipt) mounted once admitted.
   const formScope = useMemo(() => ({ userId: user?.id, service }), [user?.id, service]);
   const [snapshot, setSnapshot] = useState<{ scope: typeof formScope; offering: ProOffering }>();
   const admittedScope = snapshot?.scope;
   const offering = snapshot?.scope === formScope ? snapshot.offering : latestOffering;
-  const freshCatalogue = !refreshingCatalogue && !catalogue.isError && !catalogue.isLoading;
+  const freshCatalogue = !refreshingCatalogue && !catalogueFailed && !catalogue.isLoading;
+  const dossier = validCurrentDocuments(current.currentData) ? current.currentData : undefined;
   const canOpenDocumentForm = active && !checkingCase && !current.isError &&
-    current.currentData?.request === null;
-  const existingId = current.currentData?.request?.id;
+    dossier?.request === null;
+  const existingId = dossier?.request?.id;
   useEffect(() => {
     if (service === 'documents' && active && admittedScope !== formScope &&
         !checkingCase && !current.isError && existingId)
@@ -44,9 +48,9 @@ export default function NewServiceScreen() {
       setSnapshot({ scope: formScope, offering: latestOffering });
   }, [service, admittedScope, canOpenDocumentForm, formScope, freshCatalogue, latestOffering]);
   if (service === 'documents' && admittedScope !== formScope && !canOpenDocumentForm) {
-    const request = current.currentData?.request;
+    const request = dossier?.request;
     return <ServiceLayout title="Ma demande de documents">
-      {checkingCase ? <ActivityIndicator /> : current.isError || !current.currentData ? <>
+      {checkingCase ? <ActivityIndicator /> : current.isError || !dossier ? <>
         <Text style={s.error}>Impossible de vérifier votre demande existante. Réessayez.</Text>
         <ServiceButton title="Réessayer" disabled={!active} onPress={() => current.refetch()} />
       </> : request && <>
@@ -61,9 +65,10 @@ export default function NewServiceScreen() {
       <ServiceRequestForm
         key={`${user?.id ?? "anonymous"}:${offering.code}`}
         offering={offering}
+        owner={user ?? undefined}
         active={active}
         currentDocumentId={service === 'documents' && !checkingCase && !current.isError ? existingId : undefined}
-        cancelledRequest={service === 'documents' && current.currentData?.request === null ? current.currentData.cancelledRequest : undefined}
+        cancelledRequest={service === 'documents' && dossier?.request === null ? dossier.cancelledRequest : undefined}
         initial={{ fullName: user?.name ?? "", phone: user?.phone ?? "" }}
       />
     );
@@ -77,19 +82,19 @@ export default function NewServiceScreen() {
       ) : (
         <View style={s.notice}>
           <Text style={s.label}>
-            {catalogue.isError
+            {catalogueFailed
               ? "Le formulaire n’a pas pu se charger"
               : "Service indisponible"}
           </Text>
           <Text
-            accessibilityRole={catalogue.isError ? "alert" : undefined}
+            accessibilityRole={catalogueFailed ? "alert" : undefined}
             style={s.text}
           >
-            {catalogue.isError
+            {invalidCatalogue ? "Catalogue incomplet. Réessayez." : catalogue.isError
               ? proError(catalogue.error)
               : "Choisissez un service ouvert aux demandes pour continuer."}
           </Text>
-          {catalogue.isError && (
+          {catalogueFailed && (
             <ServiceButton
               secondary
               title="Réessayer"

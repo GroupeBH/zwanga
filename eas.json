@@ -18,6 +18,8 @@
       },
       "ios": {
         "image": "macos-sequoia-15.6-xcode-26.0",
+        "cache": { "key": "ios-sdk54-dev-pods-v2" },
+        "buildArtifactPaths": ["dist/ios-native/Podfile.lock"],
         "simulator": true
       }
     },
@@ -59,6 +61,8 @@
       },
       "ios": {
         "image": "macos-sequoia-15.6-xcode-26.0",
+        "cache": { "key": "ios-sdk54-production-pods-v2" },
+        "buildArtifactPaths": ["dist/ios-native/Podfile.lock"],
         "simulator": false
       },
       "env": {

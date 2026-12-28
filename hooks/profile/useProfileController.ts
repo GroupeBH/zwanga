@@ -209,6 +209,11 @@ export function useProfileController() {
 
   const menuItems = [
     {
+      icon: 'document-text-outline',
+      label: 'Mes contrats',
+      route: '/services/mes-contrats',
+    },
+    {
       icon: 'lock-closed-outline',
       label: 'Modifier le mot de passe',
       route: null,

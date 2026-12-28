@@ -116,9 +116,10 @@ for (const gpsAvailable of [true, false]) test('direct driver uses destination t
   assert.equal(view.flow.pickerTarget, null); assert.equal(view.form.requestFormStep, 'details');
   assert.deepEqual(view.form.departureLocation, pickup); assert.deepEqual(view.form.arrivalLocation, destination);
   assert.equal(f.posts.length, 0, 'choosing the destination must not order automatically');
+  view.form.setDepartureReference('x'.repeat(201)); view = f.settle();
   await view.flow.submit(); assert.equal(f.posts.length, 0);
   assert.match(f.settle().form.submissionError, /repère au départ/);
-  view.form.setDepartureReference('  Pharmacie test  '); view = f.settle();
+  view.form.setDepartureReference('  Pharmacie test  '); view.form.setArrivalReference('x'.repeat(201)); view = f.settle();
   await view.flow.submit(); assert.equal(f.posts.length, 0);
   assert.match(f.settle().form.submissionError, /repère à l’arrivée/);
   view.form.setArrivalReference('  École test  '); view.form.updateBudget(3500); view = f.settle();

@@ -19,6 +19,7 @@ function fixture(patch = {}) {
     'react-native': { View: 'View', Text: 'Text', TouchableOpacity: 'Button', ActivityIndicator: 'Spinner',
       StyleSheet: { create: x => x, hairlineWidth: 1 } }, '@expo/vector-icons': { Ionicons: 'Icon' },
     '@/features/request-detail/WithdrawRequestDriverButton': { TripDriverWithdrawal: 'Withdrawal' },
+    '@/features/driver-navigation/NavigationTripEndModal': { NavigationTripEndModal: 'EndSheet' },
     '@/features/manage-trip/ManageTripBookings': { ManageTripBookings: 'Bookings' },
     '@/features/manage-trip/ManageTripBookingsReadState': { ManageTripBookingsReadState: 'ReadState' },
     '@/features/manage-trip/ManageTripInterruptionNotice': { ManageTripInterruptionNotice: 'InterruptionNotice' },
@@ -50,6 +51,15 @@ test('published owner header exposes named edit/cancel icon buttons; footer only
   assert.equal(text(separate.bar()).includes('Gérer'), false);
   assert.ok(f.load('features/trip-detail/DriverTripWorkspace.styles.ts').driverTripStyles.headerIcon.width >= 44);
   f.h.unmount(); separate.h.unmount();
+});
+
+test('a paused trip clearly offers to resume the same trip', () => {
+  const f = fixture({ startedAt: '2030-01-01T09:05:00Z' });
+  const button = nodes(f.bar()).find(n => n.type === 'Button');
+  assert.equal(button.props.accessibilityLabel, 'Reprendre le trajet');
+  button.props.onPress();
+  assert.deepEqual(f.calls, ['handleStartTrip']);
+  f.h.unmount();
 });
 
 test('unready or busy owner actions are disabled; ongoing interruption replaces upcoming cancellation', () => {
@@ -156,4 +166,66 @@ test('compact address context is opt-in, full accessibility label and pickup ref
   assert.ok(render(false).some(n => text(n) === 'Référence : Portail bleu'));
   assert.equal(render(false).some(n => n.type === 'Text' && text(n) === 'Gombe'), false);
   assert.ok(render(undefined).some(n => n.type === 'Text' && text(n) === 'Gombe'));
+});
+
+
+const cashBooking = { id: 'b', passengerId: 'p', tripId: 'trip', droppedOff: true, status: 'completed',
+  paymentMode: 'cash', paymentAmount: 2500, paymentCurrency: 'CDF' };
+test('new cash to collect reveals the booking without needing a tap', () => {
+  const f = fixture({ status: 'ongoing' });
+  const open = () => nodes(f.content()).some(node => node.type === 'Bookings');
+  assert.equal(open(), false);
+  f.model.data.tripBookings = [cashBooking];
+  f.content(); assert.ok(open());
+  nodes(f.content()).find(node => node.props.accessibilityLabel === 'Voir les réservations des passagers').props.onPress();
+  f.model.data.tripBookings = [{ ...cashBooking }];
+  f.content(); assert.equal(open(), false);
+  f.h.unmount();
+});
+
+function ratingFixture(status = 'ongoing') {
+  const f = fixture({ status, driverId: 'd' });
+  const state = f.w.state;
+  state.userId = 'd'; state.bookings = [cashBooking];
+  const sheet = () => f.render('DriverTripEndRating', { workspace: f.w })?.props;
+  const render = () => { sheet(); return sheet(); };
+  const finish = () => { state.trip = { ...state.trip, status: 'completed' }; };
+  const collect = () => { state.bookings = [{ ...cashBooking, cashReceivedAt: '2026-01-01T00:00:00Z' }]; };
+  return { ...f, render, state, finish, collect };
+}
+
+test('driver detail waits for both completion and cash before offering ratings once', () => {
+  for (const cashFirst of [false, true]) {
+    const f = ratingFixture();
+    f.render();
+    (cashFirst ? f.collect : f.finish)();
+    assert.ok(!f.render()?.tripEndNotice);
+    f.w.ready = false;
+    (cashFirst ? f.finish : f.collect)();
+    assert.ok(!f.render()?.tripEndNotice);
+    f.w.ready = true;
+    const prompt = f.render();
+    assert.equal(prompt.tripEndNotice.tripId, 'trip');
+    assert.equal(prompt.bookings[0].passengerId, 'p');
+    if (cashFirst) {
+      prompt.handleRatePassengersFromTripEnd();
+      assert.deepEqual(f.calls, []);
+      f.render().onDismiss(); f.render().onDismiss();
+      assert.deepEqual(f.calls, ['/rate/trip']);
+    } else prompt.dismissTripEndNotice();
+    f.collect(); assert.ok(!f.render()?.tripEndNotice);
+    f.h.unmount();
+  }
+});
+
+test('no automatic rating on historical details, inactive screens or wrong owner', () => {
+  for (const scenario of ['history', 'blur', 'other']) {
+    const f = ratingFixture(scenario === 'history' ? 'completed' : 'ongoing');
+    f.render();
+    if (scenario === 'blur') { f.state.isScreenActive = false; f.render(); f.state.isScreenActive = true; }
+    if (scenario === 'other') f.state.userId = 'other';
+    f.collect(); f.finish();
+    assert.ok(!f.render()?.tripEndNotice);
+    f.h.unmount();
+  }
 });

@@ -363,7 +363,7 @@ test('the dock reads top-down: what is waiting, who is next, the action, then re
   assert.ok(all(tree).some(node => node.type === 'CashReceipt'));
   assert.ok(!all(tree).some(node => node.type === 'Passengers'));
   assert.ok(all(tree).some(node => node.type === 'Recovery'), 'confirmation history and contact stay accessible');
-  assert.match(words(tree), /Arrivée confirmée · règlement en attente/);
+  assert.match(words(tree), /Passager\s+· Arrivée confirmée/);
   const { getDriverNavigationLayout } = loader()('features/driver-navigation/driverNavigationLayout.ts');
   const screen = base['react-native'].useWindowDimensions();
   const layout = getDriverNavigationLayout(screen.height, 24, 24, screen.fontScale);

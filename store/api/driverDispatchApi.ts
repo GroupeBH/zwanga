@@ -11,6 +11,7 @@ export interface DriverDispatchStatus {
   enabled: boolean;
   /** Driver's choice. Availability also accounts for schedule conflicts. */
   driverOnline?: boolean;
+  activeTripId?: string | null;
   available: boolean;
   presence?: { vehicleId: string; leaseId: string; seats: number; expiresAt: string;
     updatedAt?: string; discoveryEnabled?: boolean | null } | null;
@@ -65,7 +66,7 @@ export const driverDispatchApi = baseApi.injectEndpoints({
     }),
     driverDispatchStatus: builder.query<DriverDispatchStatus, void>({
       query: () => '/driver-dispatch/status', keepUnusedDataFor: 15,
-      providesTags: ['DriverDispatch'],
+      providesTags: [{ type: 'DriverDispatch', id: 'PRESENCE' }],
     }),
     recordRideNotificationReceipt: builder.mutation<{ received: boolean; responseWindow?: { offerId: string; expiresAt: string; serverNow: string } }, { notificationId: string; stage: 'received' | 'displayed'; observedAt?: string; source?: 'native' | 'javascript'; failureCode?: string; audioStage?: 'audio_started' | 'audio_failed' | 'audio_suppressed'; audioObservedAt?: string; audioReason?: string }>({
       query: ({ notificationId, ...body }) => ({ url: `/driver-dispatch/notifications/${notificationId}/received`,

@@ -4,11 +4,13 @@ const { loader } = require('./helpers/loadTypeScript.cjs');
 
 function fixture(sizes, original = false) {
   const log = { deleted: [], released: [], quality: [] };
+  let loaded = false;
   const source = { width: 1800, height: 1200, release: () => log.released.push('source') };
   const { prepareDocumentPhoto } = loader({
     'expo-image': { Image: { loadAsync: async (uri, bounds) => {
       assert.equal(uri, 'original');
       assert.deepEqual(bounds, {maxWidth:1800, maxHeight:1800});
+      loaded = true;
       return source;
     } } },
     'expo-modules-core': { Platform: { OS: 'ios' }, requireOptionalNativeModule: () => true },
@@ -30,8 +32,22 @@ function fixture(sizes, original = false) {
       deleteAsync: async uri => log.deleted.push(uri),
     },
   })('features/pro-services/documentPhoto.ts');
-  return { log, run: () => prepareDocumentPhoto('original') };
+  return { log, run: current => prepareDocumentPhoto('original', undefined, current), loaded: () => loaded };
 }
+
+test('closing a document after decode skips rendering and releases the sampled source', async () => {
+  const f = fixture([42]);
+  assert.equal(await f.run(() => !f.loaded()), null);
+  assert.deepEqual(f.log, { deleted: [], released: ['source'], quality: [] });
+});
+
+test('closing during encoding discards only the late JPEG and skips any second pass', async () => {
+  for (const size of [42, 3 * 1024 * 1024]) {
+    const f = fixture([size, 42]);
+    assert.equal(await f.run(() => !f.log.quality.length), null);
+    assert.deepEqual(f.log, { deleted: ['copy1'], released: ['image','context','source'], quality: [0.8] });
+  }
+});
 
 test('document JPEG sampled at decode, compressed once more if necessary and never over the server limit', async () => {
   const max = 2 * 1024 * 1024;

@@ -1,3 +1,5 @@
+import { GuestUpdateNotice } from '@/components/GuestUpdateNotice';
+import { UpdateAnnouncementsChoice } from '@/components/UpdateAnnouncementsChoice';
 import { Ionicons } from '@expo/vector-icons';
 import { useIsFocused } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -7,9 +9,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, ScrollView, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AuthWelcomeHero } from './AuthWelcomeHero';
-import { UpdateAnnouncementsChoice } from '@/components/UpdateAnnouncementsChoice';
-import { GuestUpdateNotice } from '@/components/GuestUpdateNotice';
-import { actionGradient, entryStyles, welcomeStyles as styles, WELCOME_COLORS as c } from './authWelcomeStyles';
+import { actionGradient, WELCOME_COLORS as c, entryStyles, welcomeStyles as styles } from './authWelcomeStyles';
 
 const BENEFITS = [
   { icon: 'search-outline', label: 'Trajets à proximité' },
@@ -52,8 +52,9 @@ export function AuthWelcome() {
       setError('Impossible d’ouvrir cet écran. Veuillez réessayer.');
     }
   };
-  const openLegal = async () => {
-    try { await Linking.openURL('https://zwanga-admin.onrender.com/'); }
+  const openLegal = async (page: 'terms' | 'privacy') => {
+    if (!focused || locked.current) return;
+    try { await Linking.openURL(`https://zwanga-app.com/${page}`); }
     catch { if (mounted.current) setError('Impossible d’ouvrir les informations légales. Vérifiez votre connexion.'); }
   };
 
@@ -100,10 +101,11 @@ export function AuthWelcome() {
             accessibilityState={{ disabled: pending !== null, busy: pending === 'login' }}>
             {pending === 'login' ? <ActivityIndicator color={c.orange} /> : <Text style={styles.secondaryText}>Se connecter</Text>}
           </TouchableOpacity>
-          <TouchableOpacity onPress={() => void openLegal()} accessibilityRole="link" style={styles.legalLink}
-            accessibilityLabel="Lire les conditions d’utilisation et la politique de confidentialité">
-            <Text style={styles.legal}>En continuant, vous acceptez nos <Text style={styles.legalEmphasis}>conditions d’utilisation</Text> et notre <Text style={styles.legalEmphasis}>politique de confidentialité</Text>.</Text>
-          </TouchableOpacity>
+          <View style={styles.legalLink}>
+            <Text style={styles.legal}>En continuant, vous acceptez nos <Text accessibilityRole="link"
+              onPress={() => void openLegal('terms')} style={styles.legalEmphasis}>conditions d’utilisation</Text> et notre <Text
+              accessibilityRole="link" onPress={() => void openLegal('privacy')} style={styles.legalEmphasis}>politique de confidentialité</Text>.</Text>
+          </View>
           <GuestUpdateNotice appearance="dark" />
           <TouchableOpacity style={styles.preferences} onPress={() => setShowAnnouncements(value => !value)}
             accessibilityRole="button" accessibilityState={{ expanded: showAnnouncements }} testID="auth-welcome-announcements">

@@ -3,6 +3,7 @@ import { Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/constants/styles';
 import { RouteLocationDetails } from '@/components/trip/RouteLocationDetails';
+import { pendingCashReceipt } from '@/features/driver-navigation/paidRequestCompletion';
 import { ManageTripBookings } from '@/features/manage-trip/ManageTripBookings';
 import { ManageTripInterruptionNotice } from '@/features/manage-trip/ManageTripInterruptionNotice';
 import { ManageTripBookingsReadState } from '@/features/manage-trip/ManageTripBookingsReadState';
@@ -18,8 +19,11 @@ export function DriverTripDetailContent({ model, workspace: w }: {
   const pending = data.tripBookings?.filter(booking => booking.status === 'pending').length ?? 0;
   const count = data.tripBookings?.filter(booking => booking.status === 'pending' || booking.status === 'accepted' || booking.status === 'completed').length;
   const [details, setDetails] = useState(false);
-  const [passengers, setPassengers] = useState(data.passengersFirst || pending > 0);
-  useEffect(() => { if (pending || data.passengersFirst) setPassengers(true); }, [pending, data.passengersFirst]);
+  const cashId = trip && pendingCashReceipt(trip.id, data.tripBookings)?.id;
+  const [passengers, setPassengers] = useState(data.passengersFirst || pending > 0 || Boolean(cashId));
+  useEffect(() => {
+    if (pending || data.passengersFirst || cashId) setPassengers(true);
+  }, [pending, data.passengersFirst, cashId]);
   if (!trip) return null;
   return <View style={s.sheet}>
     {!!w.feedback && <View style={s.feedback} accessibilityLiveRegion="polite">

@@ -84,6 +84,7 @@ export type CreateRecurringTripPayload = {
 
 export type UpdateTripRequest = Partial<CreateTripPayload> & {
   status?: TripStatus;
+  expectedPauseUpdatedAt?: string;
 };
 
 export type DriverEmergencyContactsResponse = {

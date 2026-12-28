@@ -80,7 +80,8 @@ test('actual React effects settle after auto-selection and preserve drafts on a 
     '@/store/api/bookingApi': { useGetTripBookingsQuery: () => ({ isLoading: state.loading, data: state.people.map(id => ({
       tripId: state.tripId, passengerId: id, passengerName: id, status: 'completed', numberOfSeats: 1 })) }), useGetMyBookingsForTripQuery: () => ({}) },
     '@/components/ui/DialogProvider': { useDialog: () => ({}) },
-    '@/store/api/reviewApi': { useCreateReviewMutation: () => [() => {}, { isLoading: false }] },
+    '@/store/api/reviewApi': { useCreateReviewMutation: () => [() => {}, { isLoading: false }],
+      useGetMyRatedTripsQuery: ({ userId }) => ({ currentData: { userId, ratedTripIds: [] } }) },
   })('hooks/rating/useRatingData.ts');
   function Probe() { if (++renders > 60) throw Error('Unbounded updates'); model = useRatingData(); return null; }
   const root = createRoot(container), render = () => React.act(async () => root.render(React.createElement(React.StrictMode, null, React.createElement(Probe))));

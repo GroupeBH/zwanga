@@ -33,15 +33,15 @@ function fixture(t) {
     render: () => hooks.render(() => HomeRequestScreen({ form, navigation: { scrollRef: { current: null }, handleBack() {} } })) };
 }
 
-test('commune-only labels expose required reference inputs next to the route, not inside extras', t => {
+test('commune-only labels expose suggested reference inputs next to the route, not inside extras', t => {
   const f = fixture(t);
   f.form.departureAddress = 'Gombe'; f.form.arrivalAddress = 'Lemba';
   f.form.departureReference = ''; f.form.arrivalReference = '';
   f.form.setDepartureReference = value => { f.form.departureReference = value; };
   const fields = nodes(f.render()).filter(n => n.type.name === 'RequestReferenceField');
-  assert.equal(fields.length, 2); assert.ok(fields.every(n => n.props.required));
+  assert.equal(fields.length, 2); assert.ok(fields.every(n => n.props.suggested));
   const start = fields[0].type(fields[0].props);
-  assert.match(words(start), /Repère au départ · obligatoire/);
+  assert.match(words(start), /Repère au départ · facultatif/);
   nodes(start).find(n => n.type === 'Input').props.onChangeText('Devant la pharmacie');
   assert.equal(f.form.departureReference, 'Devant la pharmacie');
   f.form.arrivalAddress = 'Avenue de la Victoire';

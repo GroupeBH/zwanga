@@ -1,3 +1,4 @@
 import { useInstallationUpdates } from '@/hooks/useInstallationUpdates';
 import { useUpdateNotificationOpen } from '@/hooks/useUpdateNotificationOpen';
-export function InstallationUpdatesCoordinator() { useInstallationUpdates(); useUpdateNotificationOpen(); return null; }
+import { useRetentionContact } from '@/hooks/useRetentionContact';
+export function InstallationUpdatesCoordinator() { useInstallationUpdates(); useUpdateNotificationOpen(); useRetentionContact(); return null; }

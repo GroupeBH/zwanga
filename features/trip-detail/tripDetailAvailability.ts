@@ -3,7 +3,7 @@ import type { Trip } from '@/types';
 /** A completed ride is not necessarily an expired, never-started departure. */
 export function isTripExpired(trip: Trip | undefined, now = Date.now()): boolean {
   if (!trip || trip.status === 'ongoing' || trip.status === 'cancelled') return false;
-  if (trip.isExpired === true || trip.canReprogram === true) return true;
+  if (trip.status === 'expired' || trip.isExpired === true || trip.canReprogram === true) return true;
   return trip.status === 'upcoming' && !trip.startedAt && Date.parse(trip.departureTime) < now;
 }
 

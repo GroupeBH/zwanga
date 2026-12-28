@@ -32,10 +32,24 @@ test('rated-trip read is account-scoped, sends no user identity override, and re
   assert.equal(calls.filter(c => c.method !== 'POST').length, 2, 'failed submission is not proof of rating');
 });
 
+test('a concurrent rejection reloads the individual recipients from the server', async t => {
+  const { env, api, store } = fixture(t);
+  const args = { userId: 'self', tripIds: ['trip'] };
+  env.result = { data: { userId: 'self', ratedTripIds: [], ratedUserIds: [] } };
+  await store.dispatch(api.endpoints.getMyRatedTrips.initiate(args));
+  env.mutation = { error: { status: 400, data: {} } };
+  env.result = { data: { userId: 'self', ratedTripIds: ['trip'], ratedUserIds: ['passenger'] } };
+  await store.dispatch(api.endpoints.createReview.initiate({ tripId: 'trip', ratedUserId: 'passenger', rating: 2 }));
+  await Promise.all(store.dispatch(api.util.getRunningQueriesThunk()));
+  assert.deepEqual(api.endpoints.getMyRatedTrips.select(args)(store.getState()).data.ratedUserIds, ['passenger']);
+});
+
 test('mismatched accounts, unrequested trip IDs and malformed responses fail closed', async t => {
   const { env, api, store } = fixture(t);
   for (const data of [null, {}, { userId: 'other', ratedTripIds: ['trip'] },
     { userId: 'self', ratedTripIds: ['unrequested'] }, { userId: 'self', ratedTripIds: [null] },
+    { userId: 'self', ratedTripIds: [], ratedUserIds: [null] },
+    { userId: 'self', ratedTripIds: ['trip'], ratedUserIds: [] },
     { userId: 'self', ratedTripIds: 'trip' }]) {
     env.result = { data };
     const result = await store.dispatch(api.endpoints.getMyRatedTrips.initiate({ userId: 'self', tripIds: ['trip'] }, { forceRefetch: true }));

@@ -161,12 +161,30 @@ test('failed acceptance retains the command for retry; a new session cannot inhe
   assert.equal(result.decision.visible, false); assert.equal(f.state.routes.length, 0); assert.equal(f.state.ignores.length, 0);
 });
 
+test('trip transitions refresh driver availability even if the response was lost', () => {
+  const load = loader({ './tripMapper': { mapServerTripToClient: value => value } });
+  const builder = { mutation: value => value, query: value => value };
+  const endpoints = {
+    ...load('store/api/trip/getTrips.endpoints.ts').buildGetTripsEndpoints(builder),
+    ...load('store/api/trip/confirmDriverTripInterruption.endpoints.ts').buildConfirmDriverTripInterruptionEndpoints(builder),
+  };
+  for (const name of ['startTrip', 'pauseTrip', 'confirmDriverTripInterruption', 'completeTrip']) {
+    const arg = name === 'confirmDriverTripInterruption' ? { tripId: 'trip' } : 'trip';
+    for (const [result, error] of [[{}, undefined], [undefined, { status: 'FETCH_ERROR' }]]) {
+      const tags = endpoints[name].invalidatesTags(result, error, arg);
+      assert.ok(tags.some(tag => tag.type === 'DriverDispatch' && tag.id === 'PRESENCE'), name);
+    }
+  }
+});
+
 test('only confirmed completeTrip results invalidate the available command lists', () => {
   const { buildConfirmDriverTripInterruptionEndpoints } = loader({
     './tripMapper': { mapServerTripToClient: value => value },
   })('store/api/trip/confirmDriverTripInterruption.endpoints.ts');
   const endpoint = buildConfirmDriverTripInterruptionEndpoints({ mutation: value => value, query: value => value }).completeTrip;
   const list = { type: 'TripRequest', id: 'LIST' };
+  assert.ok(endpoint.invalidatesTags({ status: 'completed' }, undefined, 'trip')
+    .some(tag => tag.type === 'DriverDispatch' && tag.id === 'PRESENCE'));
   assert.ok(endpoint.invalidatesTags({ status: 'completed' }, undefined, 'trip').some(tag => JSON.stringify(tag) === JSON.stringify(list)));
   for (const result of [undefined, { status: 'ongoing' }]) {
     assert.equal(endpoint.invalidatesTags(result, {}, 'trip').some(tag => tag.type === 'TripRequest'), false);

@@ -70,6 +70,7 @@ export function ProtectedAppStack() {
         <Stack.Screen name="security" />
         <Stack.Screen name="services/[id]" />
         <Stack.Screen name="services/document-contract" />
+        <Stack.Screen name="services/mes-contrats" />
         <Stack.Screen name="services/edit" />
         <Stack.Screen name="services/index" />
         <Stack.Screen name="services/history" />

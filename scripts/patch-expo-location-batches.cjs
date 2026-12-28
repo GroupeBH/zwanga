@@ -86,9 +86,55 @@ function patchLocationConsumer(input) {
   return source;
 }
 
+// expo-location 19.0.8 registers JS listeners before native permission checks.
+// A rejected registration returns no handle, so release both listeners here.
+function replaceBlock(input, original, replacement) {
+  const eol = input.includes('\r\n') ? '\r\n' : '\n';
+  const before = original.split('\n').join(eol);
+  const after = replacement.split('\n').join(eol);
+  if (input.split(after).length === 2 && !input.includes(before)) return input;
+  return replaceOnce(input, before, after);
+}
+function patchSubscribers(input) {
+  const before = `    unregisterCallback(id) {
+        // Do nothing if we have already unregistered the callback.
+        if (!this.callbacks[id]) {
+            return;
+        }
+        delete this.callbacks[id];
+        ExpoLocation.removeWatchAsync(id);`;
+  return replaceBlock(input, before, before
+    .replace('unregisterCallback(id)', 'unregisterCallback(id, removeNative = true)')
+    .replace('ExpoLocation.removeWatchAsync(id);', 'if (removeNative) ExpoLocation.removeWatchAsync(id);'));
+}
+function patchPositionRegistration(input) {
+  const before = `    await ExpoLocation.watchPositionImplAsync(watchId, options);
+    return {
+        remove() {
+            LocationSubscriber.unregisterCallback(watchId);
+            errorHandler && LocationErrorSubscriber.unregisterCallback(watchId);
+        },
+    };`;
+  return replaceBlock(input, before, `    try {
+        await ExpoLocation.watchPositionImplAsync(watchId, options);
+    } catch (error) {
+        LocationSubscriber.unregisterCallback(watchId, false);
+        errorHandler && LocationErrorSubscriber.unregisterCallback(watchId, false);
+        throw error;
+    }
+    return {
+        remove() {
+            errorHandler && LocationErrorSubscriber.unregisterCallback(watchId, false);
+            LocationSubscriber.unregisterCallback(watchId);
+        },
+    };`);
+}
+
 function apply(root = process.cwd(), check = false) {
   // Validate all sources before writing any. A dependency upgrade must fail loudly.
   const patches = [
+    ['expo-location/build/LocationSubscribers.js', patchSubscribers],
+    ['expo-location/build/Location.js', patchPositionRegistration],
     ['expo-task-manager/android/src/main/java/expo/modules/taskManager/TaskManagerUtils.java', patchTaskManager],
     ['expo-location/android/src/main/java/expo/modules/location/taskConsumers/LocationTaskConsumer.kt', patchLocationConsumer],
     ['expo-location/android/src/main/java/expo/modules/location/records/LocationArguments.kt', patchLocationNumbers],
@@ -109,6 +155,6 @@ function patchLocationNumbers(input) {
 }
 if (require.main === module) {
   apply(process.cwd(), process.argv.includes('--check'));
-  console.log('[location-patch] GPS buffers bounded to 64 samples; restored numeric interval preserved.');
+  console.log('[location-patch] GPS buffers bounded to 64 samples; restored numeric interval and registration cleanup verified.');
 }
-module.exports = { marker, patchTaskManager, patchLocationConsumer, patchLocationNumbers, apply };
+module.exports = { marker, patchTaskManager, patchLocationConsumer, patchLocationNumbers, patchSubscribers, patchPositionRegistration, apply };

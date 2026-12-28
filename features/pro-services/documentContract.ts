@@ -24,10 +24,18 @@ export const initialProfile = (app: ProApplication): ContractProfile => ({
 });
 
 const minimum: Partial<Record<keyof ContractProfile, number>> = { address: 6, chassis: 4, vehicle: 3 };
+export function vehicleError(draft: ContractProfile) {
+  for (const [key, label, max] of vehicleFields) {
+    const value = draft[key].trim();
+    if (value.length < (minimum[key] ?? 2) || value.length > max || /[\[\]\r\n]/.test(value))
+      return `Vérifiez le champ « ${label} ».`;
+  }
+  if (!['privé', 'taxi', 'taxi-bus', 'moto-taxi'].includes(draft.usage) || !['français', 'lingala'].includes(draft.language))
+    return 'Choisissez l’usage du véhicule et la langue des explications.';
+}
 export function prepareProfile(draft: ContractProfile, identityOnly = false) {
   const profile = { ...draft };
-  const fields = identityOnly ? identityFields : [...identityFields, ...vehicleFields];
-  for (const [key, label, max] of fields) {
+  for (const [key, label, max] of identityFields) {
     const value = draft[key].trim();
     if (value.length < (minimum[key] ?? 2) || value.length > max || /[\[\]\r\n]/.test(value))
       return { error: key === 'identityType' ? 'Choisissez votre pièce d’identité, ou précisez-la avec « Autre ».'
@@ -41,7 +49,10 @@ export function prepareProfile(draft: ContractProfile, identityOnly = false) {
     return { error: 'Indiquez une date de naissance valide au format JJ/MM/AAAA.' };
   profile.birthDate = iso;
   if (!/^\+?\d{8,15}$/.test(profile.mobileMoney)) return { error: 'Vérifiez le numéro Mobile Money.' };
-  if (!identityOnly && (!profile.usage || !profile.language))
-    return { error: 'Choisissez l’usage du véhicule et la langue des explications.' };
+  if (!identityOnly) {
+    const error = vehicleError(profile);
+    if (error) return { error };
+    for (const [key] of vehicleFields) profile[key] = draft[key].trim();
+  }
   return { profile };
 }

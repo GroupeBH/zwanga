@@ -10,6 +10,7 @@ const initial = { fullName: 'Compte de test', phone: '0000000000' };
 
 test('vehicle selection offers four accessible choices without pack prices and guards inactive/locked presses', () => {
   const { DocumentVehicleStep } = loader({ 'react-native': native, '@expo/vector-icons': { Ionicons: 'Icon' },
+    './DocumentGarage': { DocumentGarage: 'Garage' },
     './ServiceLayout': { s: {} }, './ServiceForm.styles': { f: {} },
   })('features/pro-services/DocumentVehicleStep.tsx');
   const c = { form: {}, change: (key, value) => { c.form[key] = value; } };
@@ -86,7 +87,7 @@ test('adding documents to an engaged dossier skips contact/details and preserves
   assert.deepEqual(f.calls[0].application.documentPack, application.documentPack); f.close();
 });
 
-test('manual selection pages cover all documents without losing choices and keep already engaged documents locked', () => {
+test('the whole catalogue is visible without paging and engaged documents stay locked', () => {
   const hooks = hookHarness();
   const { DocumentSelectionStep } = loader({ react: hooks.react, 'react-native': native,
     '@expo/vector-icons': { Ionicons: 'Icon' }, './DocumentIllustration': { DocumentIllustration: 'Illustration' },
@@ -97,24 +98,17 @@ test('manual selection pages cover all documents without losing choices and keep
   const c = { form: { documents: ['doc-0'] }, fixedDocuments: ['doc-0'], additionsOnly: true, locked: false,
     change: (key, value) => { c.form[key] = value; } };
   let catalogue = offering;
-  let pageChanges = 0;
-  const render = () => nodes(hooks.render(() => DocumentSelectionStep({ controller: c, offering: catalogue, onPageChange: () => pageChanges++ })));
-  const seen = [];
-  for (let page = 0; page < 4; page++) {
-    const tree = render(), boxes = tree.filter(n => n.props?.accessibilityRole === 'checkbox');
-    assert.ok(boxes.length <= 4); seen.push(...boxes.map(n => n.props.accessibilityLabel));
-    if (page === 0) { assert.equal(boxes[0].props.disabled, true); boxes[1].props.onPress(); }
-    if (page === 3) boxes[0].props.onPress();
-    const next = tree.find(n => n.props?.title === 'Suivants');
-    if (page < 3) next.props.onPress(); else assert.equal(next.props.disabled, true);
-  }
-  assert.deepEqual(seen, options.map(o => o.label)); assert.deepEqual(c.form.documents, ['doc-0', 'doc-1', 'doc-12']);
-  assert.equal(pageChanges, 3);
-  render().find(n => n.props?.title === 'Précédents').props.onPress();
+  const render = () => nodes(hooks.render(() => DocumentSelectionStep({ controller: c, offering: catalogue })));
+  const boxes = () => render().filter(n => n.props?.accessibilityRole === 'checkbox');
+  assert.deepEqual(boxes().map(n => n.props.accessibilityLabel), options.map(o => o.label));
+  assert.equal(boxes()[0].props.disabled, true);
+  boxes()[0].props.onPress();
+  boxes()[1].props.onPress();
+  boxes()[12].props.onPress();
+  assert.deepEqual(c.form.documents, ['doc-0','doc-1','doc-12']);
+  assert.equal(render().some(n => n.props?.title === 'Suivants'), false);
   c.locked = true;
-  assert.ok(render().filter(n => n.props?.accessibilityRole === 'checkbox' || n.type === 'Action').every(n => n.props.disabled));
-  render().find(n => n.props?.title === 'Suivants').props.onPress();
-  assert.equal(pageChanges, 4, 'locked pagination must not change the page or scroll');
+  assert.ok(boxes().every(n => n.props.disabled));
   catalogue = { ...offering, documentOptions: options.slice(0, 3) };
   assert.equal(render().filter(n => n.props?.accessibilityRole === 'checkbox').length, 3);
   hooks.unmount();

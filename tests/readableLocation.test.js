@@ -115,15 +115,15 @@ test('native GPS geocoding uses a readable street and preserves coordinates', as
 test('GPS and manual geocoding preserve administrative metadata for reference validation', async () => {
   const point = { latitude: -4.38, longitude: 15.32 };
   const load = loader({ 'expo-location': { reverseGeocodeAsync: async () => [{ district: 'Quartier test', city: 'Ville test' }] } });
-  const { requiresRequestReference } = load('features/trip-request/requestReference.ts');
+  const { suggestRequestReference } = load('features/trip-request/requestReference.ts');
   const gps = await load('utils/currentLocationSelection.ts').buildCurrentLocationSelection(point);
-  assert.equal(requiresRequestReference(gps.title, gps), true);
+  assert.equal(suggestRequestReference(gps.title, gps), true);
   const manual = load('utils/manualAddressGeocode.ts').mapGeocodeResponseToSelection('Commune test', {
     lat: point.latitude, lng: point.longitude, formattedAddress: 'Commune test, Kinshasa',
     addressComponents: [{ longName: 'Commune test', types: ['sublocality'] }],
   });
   assert.deepEqual(manual.addressComponents, [{ longName: 'Commune test', types: ['sublocality'] }]);
-  assert.equal(requiresRequestReference(manual.title, manual), true);
+  assert.equal(suggestRequestReference(manual.title, manual), true);
 });
 
 test('offline native geocoding retains a usable GPS point with no invented place', async () => {

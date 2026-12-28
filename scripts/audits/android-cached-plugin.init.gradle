@@ -6,3 +6,13 @@ settingsEvaluated { settings ->
         }
     }
 }
+
+// The local offline check must never publish packages or upload crash symbols.
+gradle.beforeProject { project ->
+    project.tasks.configureEach { task ->
+        def name = task.name.toLowerCase(Locale.ROOT)
+        if (name.contains('upload') || name.startsWith('publish')) {
+            task.enabled = false
+        }
+    }
+}

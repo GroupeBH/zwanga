@@ -450,10 +450,10 @@ test('landmarks remain optional for precise addresses, including whitespace-only
   app.hooks.unmount();
 });
 
-test('commune-only departure and arrival require separate references before any POST', async () => {
+test('each optional reference still enforces its length limit before any POST', async () => {
   const posted = [];
   const app = submissionHarness({ create: async value => { posted.push(value); return { id: 'created' }; } });
-  app.props.departureReference = '  '; app.props.arrivalReference = '';
+  app.props.departureReference = 'a'.repeat(201); app.props.arrivalReference = 'b'.repeat(201);
   await app.render().handleCreateRequest();
   assert.equal(posted.length, 0); assert.match(app.render().submissionError, /repère au départ/);
   app.props.departureReference = 'Devant la pharmacie';
@@ -465,17 +465,16 @@ test('commune-only departure and arrival require separate references before any 
   app.hooks.unmount();
 });
 
-test('a coarse resolved address cannot bypass the reference guard or enter pending-send recovery', async () => {
+test('a coarse resolved address submits directly without an invented landmark or recovery', async () => {
   const posted = []; let reads = 0;
   const app = submissionHarness({ create: async value => { posted.push(value); return { id: 'created' }; },
     list: async () => { reads++; return []; },
     addressResolver: async () => ({ departureAddress: 'Gombe', arrivalAddress: 'Limete' }) });
   app.props.departureAddress = 'Avenue test'; app.props.departureReference = '';
   await app.render().handleCreateRequest();
-  assert.equal(posted.length, 0); assert.match(app.render().submissionError, /repère au départ/);
-  app.props.departureReference = 'Devant la pharmacie';
-  await app.render().handleCreateRequest();
   assert.equal(posted.length, 1); assert.equal(reads, 0);
+  assert.equal(posted[0].departureReference, undefined);
+  assert.equal(app.render().submissionError, null);
   app.hooks.unmount();
 });
 

@@ -51,6 +51,10 @@ export const mapServerVehicleToClient = (vehicle: ServerVehicle | null | undefin
 };
 
 export const mapServerTripToClient = (trip: ServerTrip): Trip => {
+  const mappedStatus = mapTripStatus(trip.status);
+  // Older responses may still carry the paused status alongside a server expiry.
+  const status = mappedStatus === 'upcoming' && (trip.expiredAt || (trip.startedAt && trip.isExpired))
+    ? 'expired' : mappedStatus;
   const departureCoords = fallbackCoordinate(trip.departureCoordinates);
   const arrivalCoords = fallbackCoordinate(trip.arrivalCoordinates);
   const parsedDriverRating = resolveUserAverageRating(trip.driver);
@@ -125,14 +129,16 @@ export const mapServerTripToClient = (trip: ServerTrip): Trip => {
     availableSeats: trip.availableSeats,
     // totalSeats représente le nombre initial de places disponibles lors de la publication
     totalSeats: Math.max(totalSeats, trip.availableSeats),
-    status: mapTripStatus(trip.status),
+    status,
     passengers: mapPassengers(trip.bookings),
     isPrivate: trip.isPrivate === true,
     currentLocation: trip.currentLocation ?? null,
     lastLocationUpdateAt: trip.lastLocationUpdateAt ?? null,
     startedAt: trip.startedAt ?? null,
-    canReprogram: trip.canReprogram === true,
-    isExpired: trip.isExpired,
+    updatedAt: trip.updatedAt ?? null,
+    ...(typeof trip.canCancelPause === 'boolean' ? { canCancelPause: trip.canCancelPause } : {}),
+    canReprogram: !trip.startedAt && status !== 'expired' && trip.canReprogram === true,
+    isExpired: status === 'expired' || trip.isExpired,
     completedAt: trip.completedAt ?? null,
     vehicleId: trip.vehicleId ?? null,
     description: trip.description ?? null,

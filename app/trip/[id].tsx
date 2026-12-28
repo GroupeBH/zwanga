@@ -24,6 +24,7 @@ import { ActivityIndicator, RefreshControl, ScrollView, Text, TouchableOpacity, 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { RideOverlayScope } from '@/features/navigation/RideOverlayProvider';
 import { useDriverTripWorkspace } from '@/hooks/trip-detail/useDriverTripWorkspace';
+import { DriverTripEndRating } from '@/features/trip-detail/DriverTripEndRating';
 import { DriverTripDetailContent } from '@/features/trip-detail/DriverTripDetailContent';
 import { DriverTripActionsBar } from '@/features/trip-detail/DriverTripActionsBar';
 import { DriverTripHeaderActions } from '@/features/trip-detail/DriverTripHeaderActions';
@@ -185,6 +186,7 @@ function TripDetailsView({ model, workspace }: DetailProps) {
         onHeightChange={setFooterHeight}
       />}
       {workspace && <>
+        <DriverTripEndRating workspace={workspace} insets={model.data.insets} />
         <DriverReservationModal workspace={workspace} blocked={Boolean(workspace.state.contactBookingId) ||
           model.editing.edit.editTripModalVisible || model.bookingState.mapModalVisible ||
           model.bookingState.vehicleDetailModalVisible || model.bookingState.tripGuideVisible} />
@@ -207,6 +209,7 @@ function TripDetailsView({ model, workspace }: DetailProps) {
       />
 
       <TripSosModal
+        tripId={model.data.tripId}
         sosModalVisible={model.bookingState.sosModalVisible}
         closeSosModal={model.safety.closeSosModal}
         insets={model.data.insets}
@@ -259,7 +262,8 @@ function TripDetailsView({ model, workspace }: DetailProps) {
         visible={model.bookingState.showOriginPicker}
         title="Mon point de récupération"
         initialLocation={model.bookingState.passengerOrigin}
-        contextLabel="Choisissez un point sur le tracé routier."
+        contextLabel={model.data.trip?.tripRequestId ? undefined : "À 100 m maximum du trajet."}
+        pickupLimitMeters={model.data.trip?.tripRequestId ? undefined : 100}
         routeCoordinates={model.route.routeStatus === 'ready' ? model.bookingState.routeCoordinates || undefined : undefined}
         routeStatus={model.data.trip?.tripRequestId ? undefined : model.route.routeStatus}
         onRetryRoute={model.route.retryRoute}
@@ -269,7 +273,6 @@ function TripDetailsView({ model, workspace }: DetailProps) {
           model.bookingState.setPassengerOrigin(location);
           model.bookingState.setPassengerOriginManualAddress('');
           model.bookingState.setShouldAutofillPassengerOrigin(false);
-          model.wizard.restoreBookingModalAfterLocationPicker();
           model.bookingState.setBookingModalError('');
         }}
       />
@@ -287,7 +290,6 @@ function TripDetailsView({ model, workspace }: DetailProps) {
         onSelect={(location) => {
           model.bookingState.setPassengerDestination(location);
           model.bookingState.setPassengerDestinationManualAddress('');
-          model.wizard.restoreBookingModalAfterLocationPicker();
           model.bookingState.setBookingModalError('');
         }}
       />

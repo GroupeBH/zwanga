@@ -40,12 +40,14 @@ function passengerFixture() {
   return { calls, hook, notes: PASSENGER_STOP_NOTES, status, actions, render: () => [status(), actions()] };
 }
 
-test('the stop is requested in two steps: the conditions and the price rule are shown before anything is sent', () => {
+test('one-tap stop shows the rate upfront and keeps an optional reason editor', () => {
   const f = passengerFixture(); let tree = f.render();
   assert.equal(f.status(), null, 'nothing open: no empty card above the actions');
-  assert.equal(f.actions(), null, 'the request starts from the action tile of the ride panel: nothing is laid out here before');
+  assert.match(plain(tree), /5 min offertes · 100 FC\/min · max. 5 500 FC/);
   assert.deepEqual(f.calls, []);
-  assert.equal(button(tree, 'Demander l’arrêt'), undefined, 'nothing can be sent before the conditions are displayed');
+  const reason = all(tree).find(node => node.type === 'Button' && /Motif/.test(plain(node)));
+  reason.props.onPress();
+  assert.deepEqual(f.calls, [['openRequest']], 'opening the optional editor does not send a request');
 
   f.hook.confirming = true; tree = f.render();
   assert.match(plain(tree), /5 min gratuites, puis 100 FC\/min · max. 5 500 FC/);

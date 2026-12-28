@@ -56,6 +56,7 @@ test('driver notice speaks only the displayed confirmed payment for the current 
     '@expo/vector-icons': { Ionicons: 'Icon' }, 'expo-router': { useRouter: () => ({ push() {} }) },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 0 }) },
     '@react-native-async-storage/async-storage': { getItem: async () => null, setItem: async () => {} },
+    '@/features/navigation/RideToast': { RideToast: 'Toast' },
     '@/features/navigation/RideModal': { RideModal: 'Modal' }, '@/hooks/useAppIsActive': { useAppIsActive: () => active },
     '@/features/driver-payments/CashPaymentRequestNotice': { CashPaymentRequestNotice: 'CashNotice' },
     '@/store/selectors': { selectUser: () => user, selectIsAuthenticated: () => true },
@@ -65,16 +66,14 @@ test('driver notice speaks only the displayed confirmed payment for the current 
   })('components/DriverPaymentNoticeCoordinator.tsx').DriverPaymentNoticeCoordinator;
   const render = () => {
     const tree = hooks.render(Component);
-    const announcement = tree.props.children.props.children[0];
+    const announcement = tree.type === 'Toast' ? tree.props.children : tree.props.children.props.children[0];
     spoken = { message: announcement.props.message, visible: announcement.props.enabled };
     return tree;
   };
   render(); await new Promise(resolve => setImmediate(resolve)); render(); render();
   assert.equal(spoken.visible, true); assert.match(spoken.message.text, /800 francs congolais.*jetons/);
-  const all = node => Array.isArray(node) ? node.flatMap(all) : React.isValidElement(node) ? [node, ...all(node.props.children)] : [];
-  const primary = all(render()).find(node => node.type === 'Button' && node.props.style.backgroundColor === '#D1430F');
-  const label = all(primary).find(node => node.type === 'Text');
-  assert.ok(require('./helpers/contrast.cjs').contrast(primary.props.style.backgroundColor, label.props.style.color) >= 4.5);
+  assert.equal(render().type, 'Toast');
+  assert.match(render().props.title, /800 FC/);
   active = false; render(); assert.equal(spoken.visible, false);
   active = true; user = { id: 'other-driver', role: 'driver' }; render();
   assert.equal(spoken.visible, false, 'old-account cached trips cannot describe a payment to the next account');

@@ -85,6 +85,8 @@ export const resolveUserAverageRating = (user?: ServerUser | null): number => {
 
 export const mapTripStatus = (status?: string): TripStatus => {
   switch ((status ?? '').toLowerCase()) {
+    case 'expired':
+      return 'expired';
     case 'pending':
     case 'planned':
       return 'upcoming';

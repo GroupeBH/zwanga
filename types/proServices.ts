@@ -32,6 +32,7 @@ export interface ProOffering {
   engagementEnabled: boolean;
   documentOptions: { code: string; label: string }[];
 }
+export type DocumentIdentity = { source: 'kyc' | 'existing' } | { source: 'upload'; uri: string };
 export interface ProApplication {
   /** Read-only link to the preserved original dossier. */
   relatedDocumentCaseId?: string;
@@ -83,6 +84,7 @@ export interface ProQuote {
   terms: { version: string; text: string } | null;
 }
 export interface ProCase extends ProCaseRow {
+  callback?: boolean;
   updatedAt: string;
   canEdit?: boolean;
   canCreateNew?: boolean;

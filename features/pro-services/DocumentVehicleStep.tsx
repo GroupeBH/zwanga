@@ -6,15 +6,19 @@ import { documentVehicleTypes } from './documentVehicleTypes';
 import type { useProServiceForm } from './useProServiceForm';
 import { f } from './ServiceForm.styles';
 import { s } from './ServiceLayout';
+import type { User } from '@/types';
+import { DocumentGarage } from './DocumentGarage';
 
-export function DocumentVehicleStep({ controller: c, active, policy }: {
+export function DocumentVehicleStep({ controller: c, active, policy, owner, editing }: {
+  owner?: User; editing?: boolean;
   controller: ReturnType<typeof useProServiceForm>; active: boolean; policy?: IntakeOptions;
 }) {
   return <View style={f.section}>
     <View style={f.intro}>
       <Text style={f.title}>Pour quel véhicule ?</Text>
-      <Text style={s.text}>Les tarifs dépendent du véhicule choisi.</Text>
     </View>
+    {!!owner?.id && !c.additionsOnly && <DocumentGarage owner={owner} controller={c} active={active} editing={editing} policy={policy} />}
+    <Text style={s.label}>Type de véhicule pour le tarif</Text>
     {/* Four large tiles: one glance, one tap, the choice stays visible. */}
     <View style={f.vehicleGrid} accessibilityRole="radiogroup">
       {documentVehicleTypes.map(vehicle => {
@@ -25,7 +29,7 @@ export function DocumentVehicleStep({ controller: c, active, policy }: {
           accessibilityHint={available ? undefined : 'Indisponible pour ce véhicule.'}
           accessibilityState={{ checked: selected, disabled }} disabled={disabled} activeOpacity={0.75}
           style={[f.vehicleTile, selected && f.vehicleTileSelected, !available && f.vehicleTileDisabled]}
-          onPress={() => { if (!disabled) c.change('documentVehicleType', vehicle.code); }}>
+          onPress={() => { if (!disabled && !selected) c.change('documentVehicleType', vehicle.code); }}>
           <View style={f.tileHead}>
             <View style={[f.vehicleIcon, selected && f.vehicleIconSelected]}>
               <Ionicons name={vehicle.icon} size={28} color={selected ? '#C34412' : available ? '#405568' : '#8A99A2'} />

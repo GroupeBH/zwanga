@@ -1,6 +1,7 @@
 import { MainTab, SubTab, TripListItem, normalizeSearchText } from '../../features/trips/tripsModel';
 import type { Booking, Trip, RecurringTripTemplate } from '@/types';
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { isHistoricalTrip, pauseHistoryAt } from '@/utils/rideHistory';
 
 interface Params {
   pagedHistory?: boolean;
@@ -45,77 +46,32 @@ export function useTripsListData({
     [recurringTemplates],
   );
 
-  const upcomingTrips = useMemo(
-    () => {
-      const now = new Date();
-      const filtered = trips.filter((trip) => {
-        // Si le trajet est déjà complété, il n'est pas à venir
-        if (trip.status === 'completed') {
-          return false;
-        }
+  const [lastBoundary, setLastBoundary] = useState(0);
+  const { upcomingTrips, completedTrips, nextBoundary } = useMemo(() => {
+    const now = Math.max(lastBoundary, Date.now());
+    let nextBoundary = Infinity;
+    const upcomingTrips: Trip[] = [];
+    const completedTrips: Trip[] = [];
+    for (const trip of trips) {
+      if (isHistoricalTrip(trip, now)) completedTrips.push(trip);
+      else if (trip.status === 'upcoming' || trip.status === 'ongoing') {
+        upcomingTrips.push(trip);
+        nextBoundary = Math.min(nextBoundary, pauseHistoryAt(trip));
+      }
+    }
+    upcomingTrips.sort((a, b) => Date.parse(a.departureTime) - Date.parse(b.departureTime));
+    if (!pagedHistory) completedTrips.sort((a, b) => Date.parse(b.departureTime) - Date.parse(a.departureTime));
+    return { upcomingTrips, completedTrips, nextBoundary };
+  }, [trips, pagedHistory, lastBoundary]);
 
-        // Si le trajet est 'upcoming' ou 'ongoing', vérifier si la date de départ est passée
-        if (trip.status === 'ongoing') {
-          return true;
-        }
-
-        if (trip.status === 'upcoming') {
-          if (trip.departureTime) {
-            const departureDate = new Date(trip.departureTime);
-            // Si la date de départ est passée, le trajet est expiré
-            if (departureDate < now) {
-              return false;
-            }
-          }
-          return true;
-        }
-
-        return false;
-      });
-
-      // Trier par départ le plus imminent, sans deuxième tri redondant.
-      return filtered.sort((a, b) => {
-        const dateA = new Date(a.departureTime).getTime();
-        const dateB = new Date(b.departureTime).getTime();
-        return dateA - dateB;
-      });
-    },
-    [trips],
-  );
-
-  const completedTrips = useMemo(
-    () => {
-      if (pagedHistory) return trips;
-      const now = new Date();
-      const filtered = trips.filter((trip) => {
-        // Les trajets avec status 'completed' sont dans l'historique
-        if (trip.status === 'completed') {
-          return true;
-        }
-
-        // Les trajets 'upcoming' ou 'ongoing' dont la date de départ est passée sont expirés
-        if (trip.status === 'upcoming') {
-          if (trip.departureTime) {
-            const departureDate = new Date(trip.departureTime);
-            // Si la date de départ est passée, le trajet est expiré et va dans l'historique
-            if (departureDate < now) {
-              return true;
-            }
-          }
-        }
-
-        return false;
-      });
-
-      // Trier par date de départ (les plus récents en premier)
-      return filtered.sort((a, b) => {
-        const dateA = new Date(a.departureTime).getTime();
-        const dateB = new Date(b.departureTime).getTime();
-        return dateB - dateA; // dateB - dateA = du plus récent au plus ancien
-      });
-    },
-    [trips, pagedHistory],
-  );
+  // One deadline for the visible list, even when a refresh returns identical data.
+  useEffect(() => {
+    if (pagedHistory || mainTab !== 'published' || !Number.isFinite(nextBoundary)) return;
+    const delay = nextBoundary - Date.now();
+    if (delay > 2_147_483_647) return;
+    const timer = setTimeout(() => setLastBoundary(Date.now()), Math.max(0, delay));
+    return () => clearTimeout(timer);
+  }, [mainTab, nextBoundary, pagedHistory]);
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -152,7 +108,7 @@ export function useTripsListData({
     if (pagedHistory) return myBookings ?? [];
     const now = new Date();
     return (myBookings ?? []).filter((booking) => {
-      if (booking.status === 'completed' || booking.status === 'rejected' || booking.status === 'cancelled' || booking.status === 'no_show' || booking.status === 'boarding_uncertain') {
+      if (booking.status === 'completed' || booking.status === 'expired' || booking.status === 'rejected' || booking.status === 'cancelled' || booking.status === 'no_show' || booking.status === 'boarding_uncertain') {
         return true;
       }
       if (booking.trip?.status === 'ongoing') {

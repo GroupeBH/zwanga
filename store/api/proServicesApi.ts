@@ -1,4 +1,5 @@
 import { baseApi } from "./baseApi";
+import { successfulResponse, validCatalogue, validCurrentDocuments, validIdentitySource } from '@/utils/proServiceResponses';
 import type { BaseEndpointBuilder } from "./types";
 import type { DocumentPackEstimate } from '@/types/documentPacks';
 import type { DocumentPrices, DocumentEstimate, DocumentEstimateInput, DocumentVehicleType } from '@/types/documentPricing';
@@ -12,10 +13,26 @@ import type {
   ContractProfile,
   IntakeRevision,
   DocumentContractPreview,
+  DocumentIdentity,
 } from "@/types/proServices";
+
+export function callbackBody(application: ProApplication, submissionKey: string, identity: DocumentIdentity,
+  revision?: { id: string; expectedUpdatedAt: string }) {
+  const body = new FormData();
+  body.append('data', JSON.stringify({ application, submissionKey, contactConsent: true, source: identity.source, revision }));
+  if (identity.source === 'upload') {
+    body.append('identity', { uri: identity.uri, name: 'identity.jpg', type: 'image/jpeg' } as any);
+  }
+  return { url: '/pro-services/mine/document-callback', method: 'POST', body, timeout: 90000 };
+}
 
 export const proServicesApi = baseApi.injectEndpoints({
   endpoints: (builder: BaseEndpointBuilder) => ({
+    getDocumentIdentity: builder.query<{ source: DocumentIdentity['source'] }, { account?: string; caseId?: string }>({
+      query: ({ caseId }) => ({ url: '/pro-services/mine/document-identity', params: caseId ? { caseId } : undefined,
+        timeout: 15000, validateStatus: successfulResponse(validIdentitySource) }),
+      keepUnusedDataFor: 0,
+    }),
     getDocumentPrices: builder.query<DocumentPrices, DocumentVehicleType | void>({
       query: vehicleType => ({ url: '/pro-services/document-prices', params: vehicleType ? { vehicleType } : undefined }),
       providesTags: [{ type: 'ProServices', id: 'PACKS' }],
@@ -29,7 +46,7 @@ export const proServicesApi = baseApi.injectEndpoints({
       providesTags: [{ type: 'ProServices', id: 'PACKS' }],
     }),
     getProOfferings: builder.query<ProOffering[], void>({
-      query: () => "/pro-services/catalogue",
+      query: () => ({ url: "/pro-services/catalogue", validateStatus: successfulResponse(validCatalogue) }),
       providesTags: [{ type: 'ProServices', id: 'DOCUMENTS' }],
     }),
     getMyProCases: builder.query<
@@ -47,14 +64,16 @@ export const proServicesApi = baseApi.injectEndpoints({
       providesTags: [{ type: 'ProServices', id: 'DOCUMENTS' }],
     }),
     getCurrentDocumentCase: builder.query<CurrentDocumentCase, void>({
-      query: () => "/pro-services/mine/current-documents",
+      query: () => ({ url: "/pro-services/mine/current-documents", validateStatus: successfulResponse(validCurrentDocuments) }),
       providesTags: [{ type: 'ProServices', id: 'DOCUMENTS' }],
     }),
     updateDocumentCase: builder.mutation<{ id: string }, {
       id: string; mutationId: string; expectedUpdatedAt: string;
+      identity?: DocumentIdentity;
       contactConsent: true; application: ProApplication;
     }>({
-      query: ({ id, ...body }) => ({
+      query: ({ id, identity, ...body }) => identity ? callbackBody(body.application, body.mutationId, identity,
+        { id, expectedUpdatedAt: body.expectedUpdatedAt }) : ({
         url: `/pro-services/mine/${encodeURIComponent(id)}`,
         method: "PATCH", body, timeout: 15000,
       }),
@@ -65,11 +84,12 @@ export const proServicesApi = baseApi.injectEndpoints({
       {
         serviceCode: ServiceCode;
         submissionKey: string;
+        identity?: DocumentIdentity;
         contactConsent: true;
         application: ProApplication;
       }
     >({
-      query: (body) => ({
+      query: ({ identity, ...body }) => identity ? callbackBody(body.application, body.submissionKey, identity) : ({
         url: "/pro-services/applications",
         method: "POST",
         body,
@@ -120,6 +140,7 @@ export const proServicesApi = baseApi.injectEndpoints({
   }),
 });
 export const {
+  useGetDocumentIdentityQuery,
   useGetDocumentPricesQuery,
   useGetDocumentEstimateQuery,
   useGetDocumentPacksQuery,

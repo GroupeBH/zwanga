@@ -36,9 +36,10 @@ export default function DriverAvailabilityScreen() {
       <Text maxFontSizeMultiplier={1.3} style={styles.title}>Localisation et alertes</Text>
     </View>
     <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-      <Text style={styles.intro}>En ligne, vous recevez les demandes proches et votre véhicule apparaît sur la carte des passagers à proximité.</Text>
+      <Text style={styles.intro}>{data?.activeTripId ? 'Terminez votre trajet avant de changer de disponibilité.'
+        : 'En ligne, vous recevez les demandes proches et apparaissez sur la carte.'}</Text>
       {data?.enabled && typeof data.driverOnline === 'boolean' ?
-        <DriverAvailabilitySwitch data={data} active={active} /> : <View style={styles.summary}>
+        <DriverAvailabilitySwitch data={data} active={active} onOpenTrip={id => router.push(`/trip/${id}`)} /> : <View style={styles.summary}>
         <Ionicons name="location-outline" size={24} color={ALERT_SETTINGS_INK} accessible={false} />
         <View style={styles.summaryCopy}>
           <Text style={styles.summaryTitle}>Réception des commandes</Text>
@@ -56,7 +57,7 @@ export default function DriverAvailabilityScreen() {
         onPress={() => { if (!retryDisabled) void refetch(); }}>
         <Text style={styles.link}>{isFetching ? 'Vérification…' : 'Réessayer'}</Text>
       </TouchableOpacity>}
-      <View style={styles.section}><NearbyDriverLocationPermission available={available} driverOnline={data?.driverOnline} /></View>
+      <View style={styles.section}><NearbyDriverLocationPermission available={available} driverOnline={data?.driverOnline} activeTripId={data?.activeTripId} /></View>
       <View style={styles.section}>
         <TouchableOpacity accessibilityRole="button" style={styles.settingsRow} disabled={!active}
           onPress={() => router.push('/driver-demand-zones')} accessibilityLabel="Voir les zones de forte demande">

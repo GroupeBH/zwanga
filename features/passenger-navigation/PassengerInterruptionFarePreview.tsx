@@ -3,7 +3,7 @@ import { useGetPassengerStopEstimateQuery } from '@/store/api/passengerStopEstim
 import type { Booking } from '@/types';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { getInterruptionFareBase, isPassengerStopRange, isValidPassengerFarePreview } from './interruptionFarePreview';
 
 interface Props {
@@ -14,9 +14,8 @@ interface Props {
 const numbers = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 const money = (amount: number) => `${numbers.format(amount)} FC`;
 
-/** Content of the existing ride dialog; no extra native modal or GPS subscription. */
+/** Inline in the ride panel, sharing its scroll view and GPS snapshot. */
 export function PassengerInterruptionFarePreview({ booking, onReasonChange }: Props) {
-  const { height } = useWindowDimensions();
   const [detailsVisible, setDetailsVisible] = useState(false);
   const [urgent, setUrgent] = useState(false);
   const base = getInterruptionFareBase(booking);
@@ -32,7 +31,7 @@ export function PassengerInterruptionFarePreview({ booking, onReasonChange }: Pr
   const initial = estimate?.originalPassengerAmount ?? base.initialAmount;
   const passengerFix = quote?.estimateSource === 'passenger';
 
-  return <ScrollView style={{ maxHeight: height * 0.42 }} contentContainerStyle={styles.content} bounces={false}>
+  return <View style={styles.content}>
     {onReasonChange && <TouchableOpacity
       accessibilityRole="switch" accessibilityLabel="Arrêt d’urgence"
       accessibilityHint="Choisit le motif uniquement. Appuyez ensuite sur Demander l’arrêt pour envoyer la demande."
@@ -84,7 +83,7 @@ export function PassengerInterruptionFarePreview({ booking, onReasonChange }: Pr
         <Text style={styles.detail}>Le montant final dépend de la position du conducteur à la confirmation de l’arrêt.</Text>
       </View>}
     </>}
-  </ScrollView>;
+  </View>;
 }
 
 const styles = StyleSheet.create({

@@ -9,6 +9,7 @@ import { selectUser } from '@/store/selectors';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRatingLifecycle } from './useRatingLifecycle';
+import { useTripRatingStatus } from './useTripRatingStatus';
 
 
 
@@ -23,8 +24,12 @@ export function useRatingData() {
   const { captureRatingSession, beginLeaving } = useRatingLifecycle(ratingScopeKey, active);
   const submitInFlightRef = useRef(false);
   const hasInitializedTargetRef = useRef(false);
-  const { data: trip } = useGetTripByIdQuery(tripId, { skip: !tripId || !active });
+  const { data: loadedTrip } = useGetTripByIdQuery(tripId, { skip: !tripId || !active });
+  const trip = loadedTrip?.id === tripId ? loadedTrip : undefined;
   const isTripDriver = Boolean(user?.id && trip?.driverId === user.id);
+  const [activeTab, setActiveTab] = useState<TabType>('rate');
+  const ratingPassengers = isTripDriver && activeTab === 'rate';
+  const reviews = useTripRatingStatus(user?.id ?? '', tripId, active && isTripDriver);
   const driverBookings = useGetTripBookingsQuery(tripId, {
     skip: !tripId || !isTripDriver || !active,
   });
@@ -32,9 +37,10 @@ export function useRatingData() {
   const tripBookings = useMemo(() => isTripDriver ? driverBookings.data
     : passengerBookings.data?.filter(booking => booking.tripId === tripId),
   [driverBookings.data, isTripDriver, passengerBookings.data, tripId]);
-  const bookingsLoading = isTripDriver ? driverBookings.isLoading : passengerBookings.isLoading;
-  const bookingsError = isTripDriver ? driverBookings.error : passengerBookings.error;
+  const bookingsLoading = isTripDriver ? driverBookings.isLoading || (ratingPassengers && reviews.loading) : passengerBookings.isLoading;
+  const bookingsError = isTripDriver ? driverBookings.error || (ratingPassengers ? reviews.error : undefined) : passengerBookings.error;
   const refetchBookings = () => {
+    if (ratingPassengers && reviews.error) return reviews.retry();
     if (isTripDriver) return driverBookings.refetch();
     if (tripId && trip && user?.id) return passengerBookings.refetch();
   };
@@ -47,7 +53,6 @@ export function useRatingData() {
     );
   }, [tripBookings, user?.id]);
 
-  const [activeTab, setActiveTab] = useState<TabType>('rate');
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState('');
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
@@ -90,7 +95,7 @@ export function useRatingData() {
   }, [ratingScopeKey, passengerIdParam]);
 
   // Liste des passagers (excluant l'utilisateur actuel si c'est un passager)
-  const passengers = useMemo(() => {
+  const participants = useMemo(() => {
     const result: { id: string; name: string; seats: number }[] = [];
     
     // Pour le conducteur, utiliser les bookings en priorité (source la plus fiable)
@@ -98,6 +103,7 @@ export function useRatingData() {
     if (tripBookings && tripBookings.length > 0) {
       tripBookings
         .filter((booking) => {
+          if (booking.tripId !== tripId) return false;
           const isAccepted = booking.status === 'completed' || booking.status === 'accepted';
           // Si l'utilisateur est un passager, exclure son propre booking
           if (isTripPassenger && booking.passengerId === user?.id) return false;
@@ -140,7 +146,17 @@ export function useRatingData() {
     }
     
     return result;
-  }, [tripBookings, trip?.passengers, isTripPassenger, user?.id]);
+  }, [tripBookings, trip?.passengers, isTripPassenger, user?.id, tripId]);
+
+  // Reporting must remain available even after a review. Only completed
+  // bookings qualify for rating, never a fallback passenger from the trip.
+  const completed = new Set(tripBookings?.filter(booking => booking.tripId === tripId && booking.status === 'completed')
+    .map(booking => booking.passengerId));
+  const passengers = ratingPassengers
+    ? participants.filter(person => completed.has(person.id) && reviews.canRate(person.id))
+    : participants;
+  const allRated = ratingPassengers && reviews.ready && !bookingsLoading && !bookingsError &&
+    completed.size > 0 && passengers.length === 0;
 
   useEffect(() => {
     if (hasInitializedTargetRef.current || !trip || !user?.id) {
@@ -227,6 +243,7 @@ export function useRatingData() {
   return {
     active,
     ratingScopeKey,
+    allRated,
     selectedTags,
     setSelectedTags,
     submitInFlightRef,

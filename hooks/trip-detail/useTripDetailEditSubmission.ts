@@ -132,15 +132,12 @@ export function useTripDetailEditSubmission({
     let resolvedDepartureSelection = editDepartureSelection;
     let resolvedArrivalSelection = editArrivalSelection;
 
-    const validateReferences = () => {
-      const error = getTripEditReferenceError(editReferences, departureAddress, arrivalAddress,
-        resolvedDepartureSelection, resolvedArrivalSelection);
-      if (!error) return true;
+    const referenceError = getTripEditReferenceError(editReferences);
+    if (referenceError) {
       setEditStep(1);
-      showDialog({ variant: 'warning', title: 'Repère requis', message: error });
-      return false;
-    };
-    if (!validateReferences()) return;
+      showDialog({ variant: 'warning', title: 'Repère trop long', message: referenceError });
+      return;
+    }
 
     if (editRouteMode === 'manual') {
       if (departureAddressChanged || !getLocationCoordinatesTuple(resolvedDepartureSelection)) {
@@ -171,9 +168,6 @@ export function useTripDetailEditSubmission({
         setEditArrivalSelection(selection);
       }
     }
-
-    // Manual geocoding may reveal an administrative-only place.
-    if (!validateReferences()) return;
 
     const updates: {
       departureReference: string;

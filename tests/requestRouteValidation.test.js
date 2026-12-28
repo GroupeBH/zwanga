@@ -20,7 +20,7 @@ for (const [key, target, title] of [['hasDepartureAddress', 'departure', 'Dépar
     assert.equal(f.events[1][1], title); assert.equal(f.events.length, 2);
   });
 }
-test('missing references stop validation before coincident points or time warnings', () => {
+test('overlong references stop validation before coincident points or time warnings', () => {
   const f = fixture({ validateReferences: () => false, hasChosenDepartureTime: false });
   f.options.arrivalLocation = f.options.departureLocation;
   assert.equal(f.run(), false); assert.deepEqual(f.events, []);

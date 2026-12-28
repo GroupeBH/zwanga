@@ -6,8 +6,10 @@ import type {
   ProOffering,
   ServiceCode,
   ProCase,
+  DocumentIdentity,
 } from "@/types/proServices";
 import { proError } from "./model";
+import { useDocumentAutosave } from './useDocumentAutosave';
 import type { DocumentPackEstimate } from '@/types/documentPacks';
 import {
   applicationSnapshot,
@@ -18,6 +20,7 @@ import {
 } from "./proServiceFormModel";
 
 type Submission = {
+  identity?: DocumentIdentity;
   serviceCode: ServiceCode;
   submissionKey: string;
   contactConsent: true;
@@ -29,6 +32,7 @@ export function useProServiceForm(
   initial: { fullName: string; phone: string },
   existing?: Pick<ProCase, 'id' | 'application' | 'updatedAt' | 'editMode'>,
   active = true,
+  draft?: { userId?: string; cancelledId?: string; finished: boolean },
 ) {
   const [form, setForm] = useState<ProApplication>(() => existing ? { ...applicationSnapshot(existing.application),
     ...(existing.editMode !== 'add_documents' && existing.application.documentPack && !existing.application.documentVehicleType
@@ -75,7 +79,14 @@ export function useProServiceForm(
   const steps = serviceFormSteps(offering.code === 'documents', additionsOnly, chooseVehicle);
   const stepId = steps[step].id;
   const fixedDocuments = additionsOnly ? existing.application.documents : [];
-  const locked = busy || uncertain || !!sent || mustReload || alreadyExists;
+  const restore = useCallback((saved: ProApplication) => {
+    setForm(saved);
+    // Always review the current catalogue again before any commitment.
+    if (saved.documentVehicleType && saved.documents.length && (!additionsOnly || chooseVehicle)) setStep(1);
+  }, [additionsOnly, chooseVehicle]);
+  const autosave = useDocumentAutosave(draft?.userId, offering, existing, draft?.cancelledId, form, restore,
+    !!sent || alreadyExists || !!draft?.finished);
+  const locked = busy || uncertain || !!sent || mustReload || alreadyExists || autosave.loading;
   const change = <K extends keyof ProApplication>(
     key: K,
     value: ProApplication[K],
@@ -86,6 +97,11 @@ export function useProServiceForm(
       ...((key === 'documents' || key === 'documentVehicleType') && !additionsOnly ? { documentPack: undefined, documentPackEstimate: undefined } : {}),
     }));
     if (key === 'documents' && !additionsOnly) setDocumentChoice('custom');
+    if (form[key] !== value && (key === 'plate' || key === 'vehicleDescription' || key === 'documentVehicleType')) {
+      autosave.setProfile(profile => profile && ({ ...profile, chassis: '', usage: '',
+        ...(key === 'plate' ? { plate: String(value ?? '') } : {}),
+        ...(key === 'vehicleDescription' ? { vehicle: String(value ?? '') } : {}) }));
+    }
     setErrors((previous) => ({ ...previous, [key]: undefined }));
     setMessage("");
     // The contact consent belongs to the reviewed information, not an earlier draft.
@@ -113,7 +129,9 @@ export function useProServiceForm(
   );
   const next = () => {
     if (locked || inFlight.current || stepId === 'review') return;
-    const invalid = validateProStep(form, offering, stepId, consent, !additionsOnly);
+    const checked = additionsOnly && offering.intake
+      ? { ...form, documents: form.documents.filter(code => !fixedDocuments.includes(code)) } : form;
+    const invalid = validateProStep(checked, offering, stepId, consent, !additionsOnly);
     if (stepId === 'documents' && additionsOnly && !form.documents.some(code => !fixedDocuments.includes(code)))
       invalid.documents = 'Choisissez un document à ajouter.';
     if (stepId === 'documents' && offering.intake) {
@@ -133,9 +151,9 @@ export function useProServiceForm(
     setConsent((previous) => !previous);
     setErrors((previous) => ({ ...previous, consent: undefined }));
   };
-  const submit = async () => {
+  const submit = async (identity?: DocumentIdentity) => {
     if (!activeRef.current || inFlight.current || busy || sent || mustReload || alreadyExists || stepId !== 'review') return;
-    if (!pending.current && offering.code === 'documents' && offering.intake) return;
+    if (!pending.current && offering.code === 'documents' && !identity && (offering.intake || draft?.userId)) return;
     // An uncertain attempt must replay the exact payload/key, even if the catalogue changed.
     if (!pending.current) {
       if (!existing && offering.availability !== "open") {
@@ -175,6 +193,7 @@ export function useProServiceForm(
         }
       }
       pending.current ??= {
+        ...(offering.code === 'documents' && identity && { identity }),
         serviceCode: offering.code,
         submissionKey: randomUUID(),
         contactConsent: true,
@@ -182,6 +201,7 @@ export function useProServiceForm(
       };
       const response = existing
         ? await update({ id: existing.id, expectedUpdatedAt: existing.updatedAt,
+            ...(pending.current.identity && { identity: pending.current.identity }),
             mutationId: pending.current.submissionKey, contactConsent: true,
             application: pending.current.application }).unwrap()
         : await create(pending.current).unwrap();
@@ -221,6 +241,7 @@ export function useProServiceForm(
     }
   };
   return {
+    autosave,
     form,
     step,
     stepId,

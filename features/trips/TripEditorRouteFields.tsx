@@ -5,7 +5,7 @@ import { ACTION_COLORS } from '@/constants/actionColors';
 import { TripEditReferenceFields, type TripEditReferenceProps } from './TripEditReferenceFields';
 import { getLocationText } from './tripsModel';
 import { tripEditorStyles as s } from './tripEditorStyles';
-import { requiresRequestReference } from '@/features/trip-request/requestReference';
+import { suggestRequestReference } from '@/features/trip-request/requestReference';
 import { matchingReferenceLocation } from './tripEditReferences';
 
 export interface TripEditorRouteFieldsProps extends TripEditReferenceProps {
@@ -31,8 +31,8 @@ export function TripEditorRouteFields(props: TripEditorRouteFieldsProps) {
   const departureAddress = manual ? props.editDepartureManualAddress : getLocationText(props.editDepartureSelection, '');
   const arrivalAddress = manual ? props.editArrivalManualAddress : getLocationText(props.editArrivalSelection, '');
   const hasHiddenReference = !showReferences && (
-    !editReferences.departureReference && !requiresRequestReference(departureAddress, matchingReferenceLocation(departureAddress, props.editDepartureSelection)) ||
-    !editReferences.arrivalReference && !requiresRequestReference(arrivalAddress, matchingReferenceLocation(arrivalAddress, props.editArrivalSelection)));
+    !editReferences.departureReference && !suggestRequestReference(departureAddress, matchingReferenceLocation(departureAddress, props.editDepartureSelection)) ||
+    !editReferences.arrivalReference && !suggestRequestReference(arrivalAddress, matchingReferenceLocation(arrivalAddress, props.editArrivalSelection)));
   return <View style={s.section}>
     <View style={s.sectionHeader}>
       <Text style={s.sectionTitle}>Votre itinéraire</Text>

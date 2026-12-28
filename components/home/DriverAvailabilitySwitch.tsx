@@ -7,8 +7,8 @@ import { changeDriverAvailability } from '@/features/home/changeDriverAvailabili
 import { HOME_DASHBOARD_COLORS as colors } from '@/features/home/homeDashboardTheme';
 import { styles } from '@/features/home/HomeHeader.styles';
 
-export function DriverAvailabilitySwitch({ data, active, onPress }: {
-  data: DriverDispatchStatus; active: boolean; onPress?: () => void;
+export function DriverAvailabilitySwitch({ data, active, onPress, onOpenTrip }: {
+  data: DriverDispatchStatus; active: boolean; onPress?: () => void; onOpenTrip?: (id: string) => void;
 }) {
   const userId = useAppSelector(state => state.auth.logoutRequestId ? undefined : state.auth.user?.id);
   const connected = useAppSelector(state => state.zwangaApi.config.online);
@@ -22,11 +22,11 @@ export function DriverAvailabilitySwitch({ data, active, onPress }: {
     setPending(false);
     setError(undefined);
     return () => { action.current?.abort(); action.current = null; };
-  }, [active, connected, userId, version, online]);
+  }, [active, connected, userId, version, online, data.activeTripId]);
   const busy = pending || isLoading;
   const disabled = !userId || !active || !connected || busy;
   const toggle = async (value: boolean) => {
-    if (disabled || value === online || action.current || !userId) return;
+    if (data.activeTripId || disabled || value === online || action.current || !userId) return;
     const controller = new AbortController();
     action.current = controller;
     const current = () => action.current === controller && version === getTokenSessionVersion() &&
@@ -38,15 +38,25 @@ export function DriverAvailabilitySwitch({ data, active, onPress }: {
       if (current()) setError(message);
     } catch (reason) {
       const status = (reason as { status?: number })?.status;
-      if (current()) setError(status === 403 ? 'Profil à vérifier' : 'Échec · Réessayer');
+      if (current()) setError(status === 409 ? 'Vérifiez votre trajet en cours' : status === 403 ? 'Profil à vérifier' : 'Échec · Réessayer');
     } finally {
       if (action.current === controller) { action.current = null; setPending(false); }
     }
   };
   const detail = !connected ? 'Réseau indisponible' : busy ? 'Mise à jour…' : error ??
-    (!online ? 'Demandes en pause' : !data.available ? 'Trajet prévu ou en cours'
+    (!online ? 'Demandes en pause' : !data.available ? 'Créneau réservé'
       : Date.now() - Date.parse(data.presence?.updatedAt ?? '') < 60_000 ? 'Demandes activées' : 'En attente du GPS');
   const label = online ? 'En ligne' : 'Hors ligne';
+  const lockedId = data.activeTripId;
+  if (lockedId) return <TouchableOpacity style={styles.driverStatus} accessibilityRole={onOpenTrip ? 'button' : 'text'}
+    disabled={!active || !onOpenTrip} onPress={() => onOpenTrip?.(lockedId)}>
+    <View style={styles.driverStatusCopy}>
+      <Text style={styles.driverStatusTitle}>{onOpenTrip ? 'Voir le trajet ›' : 'Trajet à terminer'}</Text>
+      <Text accessibilityLiveRegion="polite" style={styles.driverStatusDetail}>
+        {connected ? 'Disponibilité verrouillée' : 'Réseau indisponible'}
+      </Text>
+    </View>
+  </TouchableOpacity>;
   return <View style={styles.driverStatus}>
     <TouchableOpacity style={styles.driverStatusCopy} disabled={!onPress || busy} onPress={onPress}
       accessibilityRole={onPress ? 'button' : 'text'} accessibilityHint={onPress ? 'Réglages de localisation et alertes' : undefined}>
