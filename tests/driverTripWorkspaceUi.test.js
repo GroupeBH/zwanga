@@ -26,7 +26,7 @@ function fixture(patch = {}) {
   });
   const trip = { id: 'trip', price: 2500, status: 'upcoming', departureTime: '2030-01-01T09:00:00Z',
     acceptedPaymentModes: ['cash', 'points'], ...patch };
-  const w = { ready: true, busy: false, state: { trip, bookings: [], isScreenActive: true, isOwner: true,
+  const w = { ready: true, busy: false, state: { trip, bookings: [], pendingRatingIds: [], isScreenActive: true, isOwner: true,
     router: { push: route => calls.push(route) }, refetchBookings() {} }, bookingsActions: {},
     actions: Object.fromEntries(['handleStartTrip', 'handleOpenNavigation', 'handleCancelTrip', 'handleOpenTripEdit', 'handlePauseTrip']
       .map(name => [name, () => calls.push(name)])) };
@@ -77,8 +77,16 @@ test('unready or busy owner actions are disabled; ongoing interruption replaces 
 test('completed, expired and request-linked trips retain their dedicated actions', () => {
   const completed = fixture({ status: 'completed' });
   assert.equal(nodes(completed.header()).filter(n => n.type === 'Button').length, 0);
-  const done = fixture({ status: 'completed' }); const rating = nodes(done.bar()).find(n => n.type === 'Button');
+  const done = fixture({ status: 'completed' });
+  assert.equal(done.bar(), null);
+  done.w.state.pendingRatingIds = ['first', 'second'];
+  assert.equal(text(done.bar()), 'Évaluer les passagers');
+  done.w.state.pendingRatingIds = ['second'];
+  const rating = nodes(done.bar()).find(n => n.props.accessibilityLabel === 'Évaluer les passagers');
   rating.props.onPress(); assert.deepEqual(done.calls, ['/rate/trip']);
+  done.w.state.pendingRatingIds = [];
+  assert.equal(done.bar(), null);
+  assert.deepEqual(done.calls, ['/rate/trip']);
   const expired = fixture({ canReprogram: true, isExpired: true }); assert.equal(text(expired.bar()), 'Reprogrammer le trajet');
   const cancelled = fixture({ status: 'cancelled' }); assert.equal(cancelled.bar(), null);
   const request = fixture({ tripRequestId: 'request' });

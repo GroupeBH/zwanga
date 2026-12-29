@@ -21,12 +21,21 @@ test('integration gate requires explicit disposable binaries and fails immediate
   const env = { AUDIT_POSTGRES_BIN: path.resolve('synthetic-pg-bin') };
   assert.equal(runIntegration(run, env, () => false), 1); assert.equal(calls.length, 0);
   assert.equal(runIntegration(run, env, () => true), 0);
-  assert.equal(calls.length, 4); assert.deepEqual(calls.slice(0, 3).map(args => args.at(-1)), suites);
-  assert.deepEqual(calls[3], [path.join('scripts', 'test-auth-local.cjs'), env.AUDIT_POSTGRES_BIN]);
+  const files = require('node:fs').readdirSync(path.join(__dirname, 'integration'))
+    .filter(file => file.endsWith('.test.cjs')).map(file => path.join('tests', 'integration', file));
+  assert.deepEqual([...suites].sort(), files.sort());
+  assert.deepEqual(calls.slice(0, suites.length).map(args => args.at(-1)), suites);
+  assert.deepEqual(calls.slice(suites.length), [
+    [path.join('scripts', 'test-auth-local.cjs'), env.AUDIT_POSTGRES_BIN],
+    [path.join('scripts', 'audits', 'probe-document-roundtrip.cjs'), env.AUDIT_POSTGRES_BIN],
+  ]);
   for (const result of [{ status: 1 }, { status: null, signal: 'SIGTERM' }, { error: Error('test') }]) {
-    let attempts = 0;
-    assert.equal(runIntegration(() => { attempts++; return result; }, env, () => true), 1);
-    assert.equal(attempts, 1);
+    for (let failedAt = 1; failedAt <= calls.length; failedAt++) {
+      let attempts = 0;
+      const failOnce = () => ++attempts === failedAt ? result : { status: 0 };
+      assert.equal(runIntegration(failOnce, env, () => true), 1);
+      assert.equal(attempts, failedAt);
+    }
   }
 });
 

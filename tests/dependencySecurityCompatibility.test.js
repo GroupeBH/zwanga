@@ -12,9 +12,9 @@ test('modern glob dependencies are patched without replacing legacy callback API
   const lock = require('../package-lock.json');
   for (const [name, pkg] of Object.entries(lock.packages)) {
     if (name.endsWith('/minimatch') && semver.gte(pkg.version, '7.0.0'))
-      assert.ok(semver.gte(pkg.version, '11.0.1'), `${name}: ${pkg.version}`);
+      assert.ok(semver.gte(pkg.version, '11.0.8'), `${name}: ${pkg.version}`);
     if (name.endsWith('/glob') && semver.gte(pkg.version, '9.0.0'))
-      assert.ok(semver.gte(pkg.version, '14.0.2'), `${name}: ${pkg.version}`);
+      assert.ok(semver.gte(pkg.version, '14.0.6'), `${name}: ${pkg.version}`);
   }
   const fromExpo = createRequire(require.resolve('@expo/config-plugins/package.json'));
   const glob = fromExpo('glob');
@@ -23,6 +23,22 @@ test('modern glob dependencies are patched without replacing legacy callback API
   assert.deepEqual(await glob.glob('dependency*.test.js', options), glob.globSync('dependency*.test.js', options));
   const controller = new AbortController(); controller.abort(new Error('test cancellation'));
   await assert.rejects(glob.glob('**/*', { ...options, signal: controller.signal }), /test cancellation/);
+});
+
+test('Semver 7 is patched even in the private copies used by Router and Worklets', () => {
+  const { createRequire } = require('node:module');
+  const semver = require('semver');
+  const { packages } = require('../package-lock.json');
+  for (const [name, pkg] of Object.entries(packages)) {
+    if (name.endsWith('/semver') && semver.major(pkg.version) === 7)
+      assert.ok(semver.gte(pkg.version, '7.8.6'), `${name}: ${pkg.version}`);
+  }
+  for (const name of ['expo-router', 'react-native-worklets']) {
+    const fromConsumer = createRequire(require.resolve(`${name}/package.json`));
+    const local = fromConsumer('semver');
+    assert.ok(local.satisfies('0.81.5', '^0.81.0'));
+    assert.equal(local.satisfies('0.82.0', '^0.81.0'), false);
+  }
 });
 
 test('patched URI decoder preserves route parameters and handles malformed input without hanging', () => {
@@ -83,6 +99,50 @@ test('patched PostCSS still transforms styles and generates source maps', async 
   });
   assert.match(result.css, /color: green/);
   assert.ok(result.map.toJSON().sources.includes('notice.css'));
+});
+
+test('Expo, Codegen and Metro each resolve the Hermes parser their package declares', () => {
+  const { createRequire } = require('node:module');
+  const semver = require('semver');
+  for (const name of ['@expo/metro-config', '@react-native/codegen', 'metro', 'metro-babel-transformer']) {
+    const manifest = require.resolve(`${name}/package.json`);
+    const fromConsumer = createRequire(manifest);
+    const range = require(manifest).dependencies['hermes-parser'];
+    const parser = fromConsumer.resolve('hermes-parser/package.json');
+    const version = require(parser).version;
+    assert.ok(semver.satisfies(version, range), `${name} requires ${range}, got ${version}`);
+    assert.equal(createRequire(parser)('hermes-estree/package.json').version, version);
+  }
+});
+
+test('React Native SVG still applies selectors through its own XML adapter', () => {
+  const { loader } = require('./helpers/loadTypeScript.cjs');
+  const { inlineStyles } = loader({ 'react-native-svg': { camelCase: name => name } })(
+    'node_modules/react-native-svg/src/css/css.tsx',
+  );
+  const svg = { tag: 'svg', props: {}, parent: null, children: [] };
+  const marker = { tag: 'path', props: { id: 'pin' }, children: [], parent: svg };
+  const other = { tag: 'path', props: {}, children: [], parent: svg };
+  const style = { tag: 'style', props: {}, children: ['#pin { fill: #abcdef; }'], parent: svg };
+  svg.children.push(style, marker, other);
+  inlineStyles(svg);
+  assert.equal(marker.props.style.fill, '#abcdef');
+  assert.equal(other.props.style?.fill, undefined);
+});
+
+test('Expo CLI can still extract an archive through the installed tar API', async t => {
+  const { createRequire } = require('node:module');
+  const fromCli = createRequire(require.resolve('@expo/cli'));
+  const tar = fromCli('tar');
+  const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'zwanga-expo-tar-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const file = path.join(tmp, 'sample.tar');
+  const cwd = path.join(tmp, 'unpacked');
+  fs.mkdirSync(cwd);
+  fs.writeFileSync(path.join(tmp, 'asset.txt'), 'local');
+  await tar.create({ cwd: tmp, file }, ['asset.txt']);
+  await tar.extract({ cwd, file });
+  assert.equal(fs.readFileSync(path.join(cwd, 'asset.txt'), 'utf8'), 'local');
 });
 
 test('Node version is aligned across local configuration, engine constraints and EAS profiles', () => {

@@ -26,7 +26,7 @@
     "check:release": "node ./scripts/check-release.cjs",
     "check:integration": "node ./scripts/check-integration.cjs",
     "check:postgres:rides": "node ./scripts/check-ride-postgres.cjs",
-    "check:release:full": "npm run check:release && npm run check:integration",
+    "check:release:full": "npm run check:release && npm run check:integration && npm run check:postgres:rides",
     "check:security": "npm audit --include=dev --audit-level=high",
     "test:referrals": "node --test ./tests/referralAttributionPolicy.test.js ./tests/referralPersistence.test.js ./tests/referralQr.test.js ./tests/referralQrShare.test.js ./tests/referralQrModal.test.js",
     "test:performance": "node --test ./tests/performancePolicy.test.js ./tests/performanceGpsPlaces.test.js ./tests/boundedInboxPages.test.js ./tests/boundedInboxScreens.test.js",
@@ -37,7 +37,7 @@
     "test:store-review": "node --test ./tests/storeReview.test.js ./tests/nativeStoreReview*.test.js ./tests/cashReceipt.test.js",
     "test:screen-idle": "node --test ./tests/screenIdlePolicy.test.js ./tests/profileModules.test.js ./tests/searchScreen.test.js ./tests/searchOwnTrips.test.js ./tests/performanceReadScheduling.test.js",
     "test:home": "node --test ./tests/home*.test.js",
-    "test:rating": "node --test ./tests/rating*.test.js ./tests/driverBookingReadAccess.test.js ./tests/rideOverlays.test.js ./tests/navigationLifecycle.test.js",
+    "test:rating": "node --test --test-concurrency=2 ./tests/rating*.test.js ./tests/ratedTripsApi.test.js ./tests/rideRatingPrompt.test.js ./tests/postPaymentRating.test.js ./tests/driverBookingReadAccess.test.js ./tests/driverTripWorkspace*.test.js ./tests/tripListCards.test.js ./tests/tripDetailReadPolicy.test.js ./tests/tripCompletionPresentation.test.js ./tests/rideOverlays.test.js ./tests/navigationLifecycle.test.js",
     "test:search": "node --test ./tests/searchScreen.test.js ./tests/compactSearchCards.test.js",
     "test:trip-cards": "node --test ./tests/tripListCards.test.js ./tests/personalListCards.test.js ./tests/manageTripSummary.test.js ./tests/compactCardsLifecycle.test.js",
     "test:ui-stability": "node --test ./tests/home*.test.js ./tests/search*.test.js ./tests/compact*.test.js ./tests/tripListCards.test.js ./tests/personalListCards.test.js ./tests/manageTripSummary.test.js ./tests/tripDetailCompact.test.js ./tests/tripDetailPerformance.test.js ./tests/routeLocationDetails.test.js ./tests/navigationLifecycle.test.js ./tests/userLocationLifecycle.test.js ./tests/performancePolicy.test.js ./tests/performanceReadScheduling.test.js ./tests/chatLifecycle.test.js",
@@ -142,13 +142,16 @@
     "typescript": "~5.9.2"
   },
   "overrides": {
-    "expo": "$expo",
     "@grpc/grpc-js": "1.14.6",
     "postcss": "8.5.32",
     "image-size": "2.0.4",
     "decode-uri-component": "0.5.1",
-    "glob@>=9 <14.0.2": "14.0.2",
-    "minimatch@>=7 <11.0.1": "11.0.1"
+    "glob@>=9 <14.0.6": "14.0.6",
+    "semver@>=7 <7.8.6": "7.8.6",
+    "minimatch@>=7 <11.0.8": "11.0.18",
+    "node-forge": "1.5.0",
+    "tar@^7.5.2": "8.2.3",
+    "css-select@^5.1.0": "7.0.0"
   },
   "expo": {
     "autolinking": {

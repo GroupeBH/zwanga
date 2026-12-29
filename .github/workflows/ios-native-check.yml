@@ -1,0 +1,63 @@
+name: Zwanga · Vérification native iOS
+
+on:
+  workflow_dispatch:
+    inputs:
+      refresh_pods:
+        description: Recalculer les Pods sans le verrou du dépôt dans cette copie temporaire
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  pods:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_NO_DOTENV: '1'
+      COCOAPODS_DISABLE_STATS: 'true'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .nvmrc
+      - name: Sélectionner Xcode 26 et vérifier le SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          for developer in "$(xcode-select -p)" /Applications/Xcode_26*.app/Contents/Developer; do
+            [[ -d "$developer" ]] || continue
+            if DEVELOPER_DIR="$developer" node scripts/validate-ios-toolchain.cjs; then
+              echo "DEVELOPER_DIR=$developer" >> "$GITHUB_ENV"
+              pod --version
+              exit 0
+            fi
+          done
+          echo "::error::Xcode 26 et son SDK iOS sont requis."
+          exit 1
+      - run: npm ci --strict-peer-deps --no-audit --no-fund
+      - name: Mettre de côté le verrou sur ce Mac temporaire
+        if: inputs.refresh_pods
+        run: mv ios/Podfile.lock "$RUNNER_TEMP/Podfile.lock.original"
+      - run: npm run prepare:ios-native
+      - name: Contrôler le résultat de la seconde installation
+        run: npm run check:ios-crashlytics
+      - name: Conserver uniquement le verrou vérifié
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ios-pods-${{ github.sha }}
+          path: ios/Podfile.lock
+          if-no-files-found: error
+          retention-days: 7
+      - name: Signaler un verrou différent de celui du dépôt
+        run: |
+          if ! git diff --exit-code HEAD -- ios/Podfile.lock; then
+            echo "::error::Récupérez le verrou vérifié dans les artefacts, examinez les différences et relancez après intégration."
+            exit 1
+          fi
