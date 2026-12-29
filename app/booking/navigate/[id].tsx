@@ -208,7 +208,7 @@ export default function PassengerNavigationScreen() {
           </View>
         </View>
       </Modal>
-      <NavigationAssistanceModals assistance={assistance} role="passenger" insets={model.data.insets} />
+      <NavigationAssistanceModals tripId={model.data.tripId} bookingId={model.data.bookingId} assistance={assistance} role="passenger" insets={model.data.insets} />
     </View>
     </RideOverlayScope>
   );

@@ -28,6 +28,7 @@ test('pending/failed payments, top-up and unconfirmed cash never offer a paid ra
     const value = build({ ...patch, paymentMode: 'cash', paymentStatus: 'not_required' });
     assert.equal(value.cashInstructions, true); assert.equal(value.ratingTripId, undefined);
   }
+  assert.equal(build({ paymentMode: 'cash', paymentStatus: 'succeeded', cashReceivedAt: null }).ratingTripId, undefined);
   assert.equal(build({ paymentAmount: 0, paymentMode: null, paymentStatus: 'not_required' }).ratingTripId, 'trip');
 });
 test('mixed cash receipt upgrades once the driver confirms collection; stale or unrelated lists cannot undo success', () => {

@@ -19,7 +19,7 @@ interface ManageTripBookingsProps {
   tracking: { visibleBookings: Booking[] | undefined; };
   state: Pick<ReturnType<typeof useManageTripState>, 'trip' | 'processingBookingId' | 'isAccepting' | 'isRejecting' |
     'focusBookingId' | 'bookingsPartial' | 'bookingsLoading' | 'bookingsFetching' | 'bookingsError' | 'bookingsOffline' |
-    'canRetryBookings' | 'router' | 'setContactBookingId' | 'isCancellingBooking'> & { refetchBookings: () => unknown };
+    'canRetryBookings' | 'router' | 'setContactBookingId' | 'isCancellingBooking' | 'pendingRatingIds'> & { refetchBookings: () => unknown };
   compact?: boolean;
   actionsDisabled?: boolean;
   actions: { handleOpenNavigation: () => void; handleStartTrip: () => Promise<void>; handleOpenTripEdit: () => void; handleCancelTrip: () => void; handlePauseTrip: () => Promise<void>; };
@@ -100,10 +100,7 @@ export function ManageTripBookings({
                   </Text>
                 </View>
                 {/* Bouton de notation dans la carte du passager */}
-                {booking.status === 'accepted' && (
-                  (booking.droppedOff && booking.droppedOffConfirmedByPassenger) || 
-                  (trip.status === 'completed')
-                ) && (
+                {booking.status === 'completed' && state.pendingRatingIds.includes(booking.passengerId) && (
                   <TouchableOpacity
                     style={[styles.rateButtonInCard, { backgroundColor: Colors.secondary }]}
                     accessibilityRole="button"

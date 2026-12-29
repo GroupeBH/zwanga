@@ -61,7 +61,7 @@ test('successful form submission opens its tracking exactly once, delayed until 
     'react-native': { ...native, Keyboard: { dismiss() {} }, BackHandler: { addEventListener: () => ({ remove() {} }) } },
     '@expo/vector-icons': { Ionicons: 'Icon' }, 'expo-router': { router: { replace: r => routes.push(r) } },
     './ServiceLayout': { ServiceLayout: 'Layout', ServiceButton: 'Button', s: {} },
-    './useProServiceForm': { useProServiceForm: () => c }, './ServiceFormFields': {}, './ServiceFormReview': {}, './DocumentSelectionStep': {},
+    './DocumentIdentityStep': { DocumentIdentityStep: 'Identity' }, './DocumentBasket': {}, './DocumentGarage': {}, './useProServiceForm': { useProServiceForm: () => c }, './ServiceFormFields': {}, './ServiceFormReview': {}, './DocumentSelectionStep': {},
   })('features/pro-services/ServiceRequestForm.tsx');
   const render = active => hooks.render(() => ServiceRequestForm({ offering: { code: 'documents' }, initial: {}, active }));
   render(false); assert.equal(routes.length, 0);
@@ -75,7 +75,7 @@ test('other services retain their existing receipt without automatic document na
     'react-native': { ...native, Keyboard: { dismiss() {} }, BackHandler: { addEventListener: () => ({ remove() {} }) } },
     '@expo/vector-icons': { Ionicons: 'Icon' }, 'expo-router': { router: { replace: r => routes.push(r) } },
     './ServiceLayout': { ServiceLayout: 'Layout', ServiceButton: 'Button', s: {} },
-    './useProServiceForm': { useProServiceForm: () => ({ step: 2, sent: 'saved', locked: true }) },
+    './DocumentIdentityStep': { DocumentIdentityStep: 'Identity' }, './DocumentBasket': {}, './DocumentGarage': {}, './useProServiceForm': { useProServiceForm: () => ({ step: 2, sent: 'saved', locked: true }) },
     './ServiceFormFields': {}, './ServiceFormReview': {}, './DocumentSelectionStep': {},
   })('features/pro-services/ServiceRequestForm.tsx');
   const tree = hooks.render(() => ServiceRequestForm({ offering: { code: 'fleet' }, initial: {}, active: true }));
@@ -143,7 +143,7 @@ test('a resumed draft with an existing dossier opens tracking, but its own pendi
       'react-native': { ...native, Keyboard: { dismiss() {} }, BackHandler: { addEventListener: () => ({ remove() {} }) } },
       '@expo/vector-icons': { Ionicons: 'Icon' }, 'expo-router': { router: { replace: r => routes.push(r) } },
       './ServiceLayout': { ServiceLayout: 'Layout', ServiceButton: 'Button', s: {} },
-      './useProServiceForm': { useProServiceForm: () => c }, './ServiceFormFields': {}, './ServiceFormReview': {}, './DocumentSelectionStep': { DocumentSelectionStep: 'Documents' },
+      './DocumentIdentityStep': { DocumentIdentityStep: 'Identity' }, './DocumentBasket': {}, './DocumentGarage': {}, './useProServiceForm': { useProServiceForm: () => c }, './ServiceFormFields': {}, './ServiceFormReview': {}, './DocumentSelectionStep': { DocumentSelectionStep: 'Documents' },
       './DocumentVehicleStep': { DocumentVehicleStep: 'Vehicle' },
     })('features/pro-services/ServiceRequestForm.tsx');
     const tree = hooks.render(() => ServiceRequestForm({ offering: { code: 'documents' }, initial: {}, active: true, currentDocumentId: 'existing' }));

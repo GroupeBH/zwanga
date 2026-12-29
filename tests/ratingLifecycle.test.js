@@ -26,7 +26,9 @@ function fixture(t, os = 'ios', role = 'driver', people = ['passenger'], passeng
         passengerId: state.userId, status: 'accepted', droppedOffConfirmedByPassenger: true, numberOfSeats: 1 }] }),
     },
     '@/components/ui/DialogProvider': { useDialog: () => ({ showDialog: value => dialogs.push(value) }) },
-    '@/store/api/reviewApi': { useCreateReviewMutation: () => [payload => {
+    '@/store/api/reviewApi': {
+      useGetMyRatedTripsQuery: ({ userId }) => state.reviews ?? { currentData: { userId, ratedTripIds: [] } },
+      useCreateReviewMutation: () => [payload => {
       calls.push(payload);
       const promise = new Promise((resolve, reject) => pending.push({ resolve, reject }));
       return { unwrap: () => promise };
@@ -151,6 +153,22 @@ test('one passenger is selected automatically; multiple passengers require an ex
   assert.equal(multi.render().rating, 0, 'choosing a person never supplies a score');
   multi.render().setRating(4); const task = multi.render().handleSubmitRating();
   assert.equal(multi.calls[0].ratedUserId, 'second'); multi.pending[0].resolve({}); await task;
+});
+
+test('driver sees only remaining passengers, can still report everyone, and cannot submit again', async t => {
+  const f = fixture(t, 'android', 'driver', ['first', 'second']);
+  f.state.reviews = { currentData: { userId: 'driver', ratedTripIds: ['trip'], ratedUserIds: ['first'] } };
+  f.render(); f.render();
+  assert.deepEqual(f.render().passengers.map(person => person.id), ['second']);
+  assert.equal(f.render().selectedPassenger, 'second');
+  f.state.reviews.currentData.ratedUserIds = ['first', 'second'];
+  assert.equal(f.render().allRated, true);
+  assert.deepEqual(f.render().passengers, []);
+  f.render().setRating(4); await f.render().handleSubmitRating();
+  assert.deepEqual(f.calls, []);
+  f.render().setActiveTab('report');
+  assert.deepEqual(f.render().passengers.map(person => person.id), ['first', 'second']);
+  assert.equal(f.render().allRated, false);
 });
 
 test('URL preselection does not override a manual choice or carry a note/comment to another person', t => {

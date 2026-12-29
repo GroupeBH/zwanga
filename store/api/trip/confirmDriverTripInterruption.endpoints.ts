@@ -20,6 +20,7 @@ confirmDriverTripInterruption: builder.mutation<
       }),
       transformResponse: (response: ServerTrip) => mapServerTripToClient(response),
       invalidatesTags: (_result, _error, { tripId }) => [
+        { type: 'DriverDispatch', id: 'PRESENCE' },
         'Booking',
         { type: 'Trip', id: tripId },
         { type: 'MyTrips', id: tripId },
@@ -55,6 +56,7 @@ rejectDriverTripInterruption: builder.mutation<
       }),
       transformResponse: (response: ServerTrip) => mapServerTripToClient(response),
       invalidatesTags: (result, _error, id: string) => [
+        { type: 'DriverDispatch', id: 'PRESENCE' },
         { type: 'Trip', id },
         { type: 'MyTrips', id },
         tripListTag,

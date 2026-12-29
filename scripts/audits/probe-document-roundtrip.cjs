@@ -37,6 +37,9 @@ const { ProServiceConfiguration } = load('pro-services/pro-service.configuration
 const { ProServicesController } = load('pro-services/pro-services.controller');
 const { DocumentIntakeService } = load('pro-services/document-intake.service');
 const { DocumentIntakeController } = load('pro-services/document-intake.controller');
+const { DocumentCallbackController } = load('pro-services/document-callback.controller');
+const { FileUploadService } = load('common/services/file-upload.service');
+const { KycEvidenceService } = load('users/kyc-evidence/kyc-evidence.service');
 const { contractDay } = load('pro-services/document-contract');
 const { Test } = server('@nestjs/testing');
 const { ValidationPipe } = server('@nestjs/common');
@@ -111,14 +114,21 @@ async function createServer(db) {
   const store = new ProServiceStore(db);
   const workflow = new ProServiceWorkflow(store);
   const storage = {
+    saveFile: async file => {
+      assert.equal(file.mimetype, 'image/jpeg');
+      assert.ok(file.buffer.length > 0);
+      return 'kyc/' + randomUUID() + '.jpg';
+    },
     uploadFile: async () => 'pro/' + randomUUID(),
     deleteFile: async () => undefined,
     getPresignedUrl: async () => 'https://example.invalid/test',
   };
   const context = await Test.createTestingModule({
     imports: [PassportModule],
-    controllers: [DocumentIntakeController, ProServicesController],
+    controllers: [DocumentCallbackController, DocumentIntakeController, ProServicesController],
     providers: [
+      { provide: FileUploadService, useValue: storage },
+      { provide: KycEvidenceService, useValue: {} },
       TestStrategy,
       { provide: ProServiceStore, useValue: store },
       { provide: ProServiceWorkflow, useValue: workflow },
@@ -369,6 +379,9 @@ async function run() {
     await app.listen(0, '127.0.0.1');
     const { port } = app.getHttpServer().address();
     protection = restrictConnections([port, db.options.port]);
+    await require('../../tests/integration/documentCallbackLocal.cjs')({
+      db, sharp, denied, mobile: id => client('http://127.0.0.1:' + port, UserRole.DRIVER, id),
+    });
     await scenario(db, 'http://127.0.0.1:' + port);
     assert.equal(protection.count(), 0);
   } finally {

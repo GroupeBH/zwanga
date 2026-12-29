@@ -78,7 +78,8 @@ export function PassengerNavigationInfoCard({
   // One share at a time, wherever it is started from (the action row or the ride details).
   const share = useTripShareAction(tripActions.handleShareTrip, Boolean(data.isCreatingTripShareLink));
   // The stop request shows its conditions and both answers at once: more room, and the panel moves to the form.
-  const formOpen = Boolean(waiting.confirming);
+  const exitPreview = interruption.exitPreview;
+  const formOpen = Boolean(waiting.confirming || exitPreview);
   const scroll = useRef<ScrollView>(null);
   const actionsTop = useRef(0);
   useEffect(() => { scroll.current?.scrollTo({ y: formOpen ? actionsTop.current : 0, animated: true }); }, [formOpen]);
@@ -223,22 +224,23 @@ export function PassengerNavigationInfoCard({
   </View> : null;
 
   // Every action is described once, in order of use during the ride. The first ones fill the row under the status;
-  // the others are listed in the ride details with what they do. Each one still asks before anything is sent.
+  // the others are listed in the ride details with what they do. Only the optional stop reason opens the inline editor.
   const changing = ongoing && !arrived;
   const coPassengers = canSeeCoPassengers(trip, booking, data.passengerId);
   const passengersActive = Boolean(data.isScreenActive && !offline);
   const candidates: (RideOption | false | null | undefined)[] = [
     changing && waiting.canRequest && !formOpen && { key: 'stop', icon: 'pause-circle-outline', label: 'Arrêt', title: 'Faire un arrêt',
-      description: 'Le véhicule s’arrête et vous attend. Les conditions sont affichées avant l’envoi.',
-      accessibilityLabel: 'Demander un arrêt temporaire', onPress: waiting.openRequest },
+      description: 'Envoie la demande au conducteur. Il lance le compteur à l’arrêt.',
+      accessibilityLabel: 'Demander un arrêt temporaire', busy: waiting.busy === 'request', disabled: Boolean(waiting.busy),
+      onPress: () => { void waiting.confirmRequest(); } },
     changing && destination.canRequest && { key: 'destination', icon: 'swap-horizontal-outline', label: 'Destination', title: 'Changer de destination',
       description: 'Choisir un nouveau lieu et voir le nouveau prix avant de confirmer.',
       accessibilityLabel: 'Modifier ma destination', onPress: destination.openPicker },
     changing && interruption.canRequestPassengerInterruption && { key: 'leave', danger: true, icon: 'walk-outline',
       label: data.isRequestingPassengerInterruption ? 'Envoi…' : 'Descendre', title: 'Descendre ici',
-      description: 'Demande au conducteur d’arrêter votre course ici. Une confirmation est demandée avant l’envoi.',
+      description: 'Voir le prix estimé et demander à descendre ici.',
       accessibilityLabel: 'Je veux descendre ici', busy: data.isRequestingPassengerInterruption,
-      disabled: data.isRequestingPassengerInterruption, onPress: interruption.openPassengerInterruptionDialog },
+      disabled: data.isRequestingPassengerInterruption || !live, onPress: interruption.openPassengerExit },
     { key: 'share', icon: 'share-social-outline', label: share.busy ? 'En cours…' : 'Partager', title: 'Partager mon trajet',
       description: 'Ouvre le partage du téléphone. Vous choisissez à qui envoyer le lien de suivi.',
       accessibilityLabel: 'Partager mon trajet', busy: share.busy, disabled: share.busy || Boolean(data.isCreatingTripShareLink),
@@ -261,11 +263,23 @@ export function PassengerNavigationInfoCard({
   const fromDetails = (option: RideOption): RideOption => ({ ...option, onPress: () => { closeDetails(); option.onPress(); } });
 
   const actions = <View key="actions" style={compact.actions} onLayout={event => { actionsTop.current = event.nativeEvent.layout.y; }}>
+    {changing && exitPreview ? <>
+      {exitPreview.content}
+      <View style={rideQuickStyles.row}>
+        <TouchableOpacity accessibilityRole="button" style={compact.exitButton} disabled={data.isRequestingPassengerInterruption}
+          onPress={exitPreview.close}><Text style={compact.cancelStopText}>Retour</Text></TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" style={[compact.exitButton, compact.exitSend]}
+          disabled={!live || data.isRequestingPassengerInterruption} onPress={() => void exitPreview.send()}>
+          <Text style={compact.exitLabel}>{data.isRequestingPassengerInterruption ? 'Envoi…' : 'Demander l’arrêt'}</Text>
+        </TouchableOpacity>
+      </View>
+    </> : <>
     {changing && <PassengerRideWaitingActions model={waiting} />}
     <View style={rideQuickStyles.row}>
       {quickOptions.map(option => <RideQuickAction key={option.key} option={option} />)}
       <RideQuickAction key="details" option={detailsOption} />
     </View>
+    </>}
     {trip.tripRequestId && <PickupDriverChange compact requestId={trip.tripRequestId} booking={booking} trip={trip}
       onChanged={state.navigateToRequestSafely}
       active={awaitingPickup && live && !data.isCancellingBooking} />}
@@ -333,6 +347,9 @@ export function PassengerNavigationInfoCard({
 }
 
 const compact = StyleSheet.create({
+  exitButton: { minHeight: 48, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', borderRadius: 14 },
+  exitSend: { flex: 1, backgroundColor: Colors.dangerDark },
+  exitLabel: { color: Colors.white, fontSize: 15, fontWeight: '700', textAlign: 'center' },
   cancelStop: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center', paddingVertical: 8 },
   cancelStopText: { color: Colors.primaryDark, fontSize: 14, fontWeight: '700' },
   disabled: { opacity: 0.5 },

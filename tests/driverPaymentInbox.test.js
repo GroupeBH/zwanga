@@ -105,7 +105,7 @@ test('REST polling is foreground-only, speeds up without socket and acknowledges
   hooks.unmount();
 });
 
-test('receipt modal works without recent trips, queues payments, dismisses once and hides on account/background change', async () => {
+test('receipt toast works without recent trips, queues payments, dismisses once and hides on account/background change', async () => {
   const React = require('react'), hooks = hookHarness();
   let active = true, user = { id: 'driver-1', role: 'driver' }, seen, spoken, tripQuerySkipped;
   const notices = paymentInbox(snapshot([row, { ...row, bookingId: id(5), notificationId: id(6), amount: 1000 }]), 'driver-1');
@@ -114,6 +114,7 @@ test('receipt modal works without recent trips, queues payments, dismisses once 
     '@expo/vector-icons': { Ionicons: 'Icon' }, 'expo-router': { useRouter: () => ({ push() {} }) },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 0 }) },
     '@react-native-async-storage/async-storage': { getItem: async () => null, setItem: async () => { throw Error('storage unavailable'); } },
+    '@/features/navigation/RideToast': { RideToast: 'Toast' },
     '@/features/navigation/RideModal': { RideModal: 'Modal' }, '@/hooks/useAppIsActive': { useAppIsActive: () => active },
     '@/features/driver-payments/CashPaymentRequestNotice': { CashPaymentRequestNotice: 'CashNotice' },
     '@/store/selectors': { selectUser: () => user, selectIsAuthenticated: () => true },
@@ -124,18 +125,18 @@ test('receipt modal works without recent trips, queues payments, dismisses once 
   })('components/DriverPaymentNoticeCoordinator.tsx').DriverPaymentNoticeCoordinator;
   const render = () => {
     const tree = hooks.render(Component);
-    const voice = tree.props.children.props.children[0];
+    const voice = tree.type === 'Toast' ? tree.props.children : tree.props.children.props.children[0];
     spoken = { message: voice.props.message, visible: voice.props.enabled };
     return tree;
   };
   render(); await tick(); render(); let tree = render();
-  assert.equal(tripQuerySkipped, true); assert.equal(tree.props.visible, true);
+  assert.equal(tripQuerySkipped, true); assert.equal(tree.type, 'Toast');
   assert.match(spoken.message.text, /800 francs congolais/); assert.equal(seen[notices[0].key], undefined);
-  tree.props.onRequestClose(); render(); tree = render(); await tick();
+  tree.props.onClose(); render(); tree = render(); await tick();
   assert.ok(seen[notices[0].key]); assert.match(spoken.message.text, /1\s000 francs congolais/);
-  assert.equal(tree.props.visible, true, 'next unread receipt is queued even if storage fails');
+  assert.equal(tree.type, 'Toast', 'next unread receipt is queued even if storage fails');
   active = false; assert.equal(render().props.visible, false);
-  active = true; assert.equal(render().props.visible, true);
+  active = true; assert.equal(render().type, 'Toast');
   user = { id: 'driver-2', role: 'driver' }; assert.equal(render().props.visible, false);
   await tick(); render(); assert.equal(render().props.visible, false);
   hooks.unmount();
@@ -151,6 +152,7 @@ test('cash declaration opens the root modal, queues other payments and does not 
     '@expo/vector-icons': { Ionicons: 'Icon' }, 'expo-router': { useRouter: () => ({ push() {} }) },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 0 }) },
     '@react-native-async-storage/async-storage': { getItem: async () => null, setItem: async () => {} },
+    '@/features/navigation/RideToast': { RideToast: 'Toast' },
     '@/features/navigation/RideModal': { RideModal: 'Modal' }, '@/hooks/useAppIsActive': { useAppIsActive: () => true },
     '@/features/driver-payments/CashPaymentRequestNotice': { CashPaymentRequestNotice: 'CashNotice' },
     '@/store/selectors': { selectUser: () => ({ id: 'driver-1', role: 'driver' }), selectIsAuthenticated: () => true },
@@ -177,7 +179,7 @@ test('cash declaration opens the root modal, queues other payments and does not 
   notices = paymentInbox(snapshot([{ ...cashRow, type: 'cash_payment_confirmed' },
     { ...row, bookingId: id(7), notificationId: id(8) }]), 'driver-1');
   render(); tree = render();
-  assert.equal(tree.props.visible, true); assert.equal(all(tree).some(n => n.type === 'CashNotice'), false);
-  tree.props.onRequestClose(); render(); assert.equal(render().props.visible, false);
+  assert.equal(tree.type, 'Toast'); assert.equal(all(tree).some(n => n.type === 'CashNotice'), false);
+  tree.props.onClose(); render(); assert.equal(render().props.visible, false);
   hooks.unmount();
 });

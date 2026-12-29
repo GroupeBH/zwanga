@@ -8,11 +8,15 @@ function fixture(t, pending = false) {
   let active = true, activityListener;
   const watches = [], subscriptions = [];
   const stream = loader({
-    'expo-location': { watchPositionAsync: (options, callback) => {
+    'expo-location': {
+      getForegroundPermissionsAsync: async () => ({ granted: pending.granted }),
+      hasServicesEnabledAsync: async () => pending.enabled,
+      watchPositionAsync: (options, callback) => {
       const watch = { options, callback, removed: 0, resolve: null };
       watches.push(watch);
       const subscription = { remove: () => watch.removed++ };
       if (pending === 'reject-first' && watches.length === 1) return Promise.reject(new Error('LOCATION_SETTINGS_UNSATISFIED'));
+      if (pending.code && watches.length === 1) return Promise.reject({code:pending.code});
       return pending === true ? new Promise(resolve => { watch.resolve = () => resolve(subscription); }) : Promise.resolve(subscription);
     } },
     './appActivity': {
@@ -29,6 +33,25 @@ function fixture(t, pending = false) {
   const fix = (timestamp = Date.now()) => ({ timestamp, coords: { latitude: -4.32, longitude: 15.3, accuracy: 10 } });
   t.after(() => subscriptions.forEach(subscription => subscription.remove()));
   return { ...stream, subscribe, fix, watches, active(value) { active = value; activityListener?.(); }, hasActivityListener: () => !!activityListener };
+}
+
+for (const code of ['ERR_LOCATION_UNAUTHORIZED', 'ERR_DENIED_FOREGROUND_LOCATION_PERMISSION', 'ERR_LOCATION_SETTINGS_UNSATISFIED']) {
+  test(code + ' pauses registration until permission and services recover without a dialog', async t => {
+    const access = {code, granted:false, enabled:false};
+    const env = fixture(t, access);
+    env.subscribe('driver:blocked', () => {});
+    await flush();
+    t.mock.timers.tick(60_000); await flush();
+    assert.equal(env.watches.length, 1);
+    access.granted = true;
+    t.mock.timers.tick(60_000); await flush();
+    assert.equal(env.watches.length, 1);
+    env.active(false);
+    access.enabled = true;
+    env.active(true); await flush();
+    assert.equal(env.watches.length, 2);
+    assert.equal(env.watches[1].options.mayShowUserSettingsDialog, false);
+  });
 }
 
 for (const key of ['driver:trip', 'passenger:booking']) {

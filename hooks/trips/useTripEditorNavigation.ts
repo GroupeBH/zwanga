@@ -158,8 +158,7 @@ export function useTripEditorNavigation({
       return;
     }
 
-    const referenceError = getTripEditReferenceError(editReferences, departureAddress, arrivalAddress,
-      editDepartureSelection, editArrivalSelection);
+    const referenceError = getTripEditReferenceError(editReferences);
     if (referenceError) {
       showFeedback('error', referenceError);
       return;

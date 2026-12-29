@@ -1,6 +1,6 @@
 import { ManualAddressStatus } from '@/components/address/ManualAddressStatus';
 import { RequestReferenceField } from './RequestReferenceField';
-import { requiresRequestReference } from '@/features/trip-request/requestReference';
+import { suggestRequestReference } from '@/features/trip-request/requestReference';
 import { Colors } from '@/constants/styles';
 import { toggleRequestVehicleType } from '@/features/trip-request/vehicleSelection';
 import { requestVehicleEstimate } from '@/features/trip-request/vehicleEstimate';
@@ -61,8 +61,8 @@ export function RequestRouteStep({
   departureLocation,
   arrivalLocation,
 }: Props & Partial<Pick<RequestTripController, 'departureLocation' | 'arrivalLocation'>>) {
-  const departureRequired = requiresRequestReference(departureAddress, departureLocation);
-  const arrivalRequired = requiresRequestReference(arrivalAddress, arrivalLocation);
+  const departureSuggested = suggestRequestReference(departureAddress, departureLocation);
+  const arrivalSuggested = suggestRequestReference(arrivalAddress, arrivalLocation);
   return (<Animated.View entering={FadeIn} style={styles.routeSetup}>
     <View style={styles.routeSetupHeader}>
       <Text style={styles.routeSetupTitle}>Où allez-vous ?</Text>
@@ -109,7 +109,7 @@ export function RequestRouteStep({
             <ManualAddressStatus status={departureManualGeocodeStatus} appearance={styles} />
           </View>
         ) : null}
-        {hasDepartureAddress && <RequestReferenceField target="departure" required={departureRequired}
+        {hasDepartureAddress && <RequestReferenceField target="departure" suggested={departureSuggested}
           value={departureReference} onChangeText={setDepartureReference} collapsible />}
       </View>
 
@@ -150,7 +150,7 @@ export function RequestRouteStep({
             <ManualAddressStatus status={arrivalManualGeocodeStatus} appearance={styles} />
           </View>
         ) : null}
-        {hasArrivalAddress && <RequestReferenceField target="arrival" required={arrivalRequired}
+        {hasArrivalAddress && <RequestReferenceField target="arrival" suggested={arrivalSuggested}
           value={arrivalReference} onChangeText={setArrivalReference} collapsible />}
       </View>
     </View>

@@ -14,6 +14,7 @@ function fixture() {
   };
   const api = endpoints => new Proxy(endpoints, { get: (target, property) => target[property] ?? (() => [() => {}, {}]) });
   const load = loader({ react: hooks.react,
+    '@/store/api/reviewApi': { useGetMyRatedTripsQuery: () => ({}) },
     '@/store/hooks': { useAppSelector: select => select({ auth: { user: state.user }, zwangaApi: { config: { online: state.online } } }) },
     '@/store/selectors': { selectUser: value => value.auth.user },
     '@/hooks/useAppIsActive': { useScreenIsActive: () => state.active },

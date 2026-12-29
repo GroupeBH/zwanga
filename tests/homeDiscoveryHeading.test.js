@@ -15,8 +15,8 @@ for (const isDriver of [true, false]) {
   test(`Home discovery aligns the ${isDriver ? 'driver' : 'passenger'} heading independently of its subtitle`, t => {
     const hooks = hookHarness(); t.after(() => hooks.unmount());
     let dimensions = { width: 390, height: 844, fontScale: 1 };
-    const stubs = ['HomeDriverEarnings', 'HomeDestinationShortcuts', 'HomeEntryStatus',
-      'HomeSheetLoadingState', 'HomeSuggestionCard', 'SwipeableHomePriority'];
+    const stubs = ['HomeDriverEarnings', 'DriverPauseReminder', 'HomeDestinationShortcuts', 'HomeEntryStatus',
+      'HomeSheetLoadingState', 'HomeSuggestionCard', 'SwipeableHomePriority', 'HomeSheetFrame'];
     const load = loader({
       react: { ...React, ...hooks.react },
       'react-native': { View: 'View', Text: 'Text', ScrollView: 'Scroll', TouchableOpacity: 'Button',

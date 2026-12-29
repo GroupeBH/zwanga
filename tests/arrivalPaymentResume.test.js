@@ -172,7 +172,9 @@ test('a paid booking remains pinned until closed, then older cash reminders stay
   render().setCompletionSummary({ bookingId: 'cash' });
   assert.equal(render().isPaymentDeferred, true, 'a late settlement summary must not undo the user dismissal');
   render().resumePayment(); assert.equal(render().isPaymentDeferred, false);
+  render().deferPayment();
   bookings = bookings.map(booking => booking.id === 'cash' ? { ...booking, cashReceivedAt: '2026-09-23T10:00:00Z' } : booking);
+  assert.equal(render().isPaymentDeferred, false, 'the driver receipt reopens rating after Pas encore');
   assert.equal(render().paymentAlreadySucceeded, true, 'cash received by the driver enables finishing, not changing modes');
   render().acknowledgeBooking('cash', false, '2026-09-23T10:00:00Z');
   assert.equal(storedState.cash.acknowledgedCashReceivedAt, '2026-09-23T10:00:00Z');

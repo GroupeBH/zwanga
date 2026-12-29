@@ -4,7 +4,7 @@ import {
   useGetMyActivityTripsQuery as useGetMyTripsQuery,
   useGetTripByIdQuery
 } from '@/store/api/tripApi';
-import { getDriverTripReservationCounts, rankDriverUpcomingTrips } from '@/features/home/homeDriverTripPriority';
+import { getDriverTripReservationCounts, nextDriverPublication, rankDriverUpcomingTrips } from '@/features/home/homeDriverTripPriority';
 import { useMemo } from 'react';
 import { displayReadOptions, useDisplayReadsEnabled, useDisplayRefetch } from '@/hooks/useDisplayReads';
 import { sharedTripsOptions as sharedActivityQueryOptions, sharedBookingsOptions } from '@/features/activity/activityQueryOptions';
@@ -81,7 +81,11 @@ export function useHomeDriverActivity({ isDriver, isFocused, currentUser, tracke
       ...displayReadOptions(enabled && Boolean(driverReservationHighlightTrip?.id) && !ongoingDriverTrip, HOME_ACTIVITY_POLL_MS),
     },
   );
+  const nextPublication = useMemo(() => isDriver && enabled && tripsReady && !tripsFailed
+    ? nextDriverPublication(myDriverTrips, currentUser?.id) ?? null : undefined,
+  [currentUser?.id, isDriver, enabled, myDriverTrips, tripsReady, tripsFailed]);
   return {
+    nextPublication,
     driverDataPrepared: (bookingsReady || bookingsFailed) && (!isDriver || tripsReady || tripsFailed),
     driverAnnouncementReady: !isDriver || (tripsReady && (!driverReservationHighlightTrip || (highlightReady && !highlightFetching))),
     ongoingDriverTrip,

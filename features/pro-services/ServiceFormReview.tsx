@@ -17,14 +17,18 @@ export function ServiceFormReview({
   revision,
   offering,
   active = true,
-  localTrial = false,
+  callback = false,
+  children,
+  dossier = false,
   contactErrors = {},
 }: {
   controller: ReturnType<typeof useProServiceForm>;
   offering: ProOffering;
   revision?: IntakeRevision;
   active?: boolean;
-  localTrial?: boolean;
+  callback?: boolean;
+  children?: React.ReactNode;
+  dossier?: boolean;
   contactErrors?: FormErrors;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -42,9 +46,9 @@ export function ServiceFormReview({
       {offering.code !== 'documents' && <View style={f.intro}>
         <Text style={f.title}>Tout est correct ?</Text>
       </View>}
-      {offering.intake ? <IntakeReview offering={offering} application={intakeApplication(c.form, c.fixedDocuments)} /> :
+      {dossier ? null : offering.intake ? <IntakeReview indicative={callback} offering={offering} application={intakeApplication(c.form, c.fixedDocuments)} /> :
         offering.code === 'documents' && <DocumentEstimateReview documents={c.form.documents}
-        application={c.uncertain ? undefined : intakeApplication(c.form, c.fixedDocuments)}
+        application={callback || c.uncertain ? undefined : intakeApplication(c.form, c.fixedDocuments)}
         fixedDocuments={c.fixedDocuments} additionsOnly={c.additionsOnly} active={active} vehicleType={vehicleType} options={offering.documentOptions} />}
       <View style={isDocument ? undefined : f.reviewSection}>
         <View style={f.reviewHeader}>
@@ -93,14 +97,14 @@ export function ServiceFormReview({
         </View>
         {contactOpen ? <ServiceContactStep controller={c} inlineErrors={contactErrors} />
           : !isDocument && <Text style={f.reviewValue}>{c.form.fullName}{'\n'}<Text style={s.text}>{c.form.phone}</Text></Text>}
-        {isDocument && !c.additionsOnly && !c.locked && <>
+        {isDocument && !callback && !c.additionsOnly && !c.locked && <>
           <TouchableOpacity accessibilityRole="button" accessibilityState={{ expanded: detailsOpen }}
             style={f.disclosure} onPress={() => setDetailsOpen(!detailsOpen)}>
             <Ionicons name={detailsOpen ? 'chevron-up' : 'chevron-down'} size={18} color="#B34117" />
-            <Text style={[f.editLabel, s.flex]}>{detailsOpen ? 'Masquer les précisions'
+            <Text style={[f.editLabel, s.flex]}>{detailsOpen ? 'Masquer les précisions' : dossier ? 'Commentaire (facultatif)'
               : hasDetails ? 'Vérifier mes précisions' : 'Véhicule et commentaire (facultatif)'}</Text>
           </TouchableOpacity>
-          {detailsOpen && <DocumentDetailsFields controller={c} />}
+          {detailsOpen && <DocumentDetailsFields controller={c} commentOnly={dossier} />}
         </>}
         {offering.code !== 'documents' && <>
           {!!c.form.description && <Text style={s.text}>{c.form.description}</Text>}
@@ -109,18 +113,18 @@ export function ServiceFormReview({
           </Text>}
         </>}
       </View>
-      {(!isDocument || !!offering.intake || c.continuation || offering.documentContractEnabled) && <View style={f.reassurance}>
+      {!callback && (!dossier || !!revision) && (!isDocument || !!offering.intake || c.continuation || offering.documentContractEnabled) && <View style={f.reassurance}>
         <Ionicons name="shield-checkmark-outline" size={21} color="#405568" />
         <Text style={[s.text, s.flex]}>
           {revision?.mode === 'full' ? 'Votre nouvelle signature remplace la version précédente. Tout rendez-vous en cours sera annulé. Zwanga proposera un nouveau créneau.' :
             revision ? 'Vous signez un contrat distinct. Le dossier initial et ses versements restent inchangés. Sa clôture et son règlement sont nécessaires avant la validation du nouveau contrat.' :
-            offering.intake ? 'Vous allez joindre vos pièces puis signer le contrat. Aucun paiement maintenant.' :
+            offering.intake ? 'Aucun paiement maintenant.' :
             c.continuation ? 'Devis distinct à accepter. Le dossier initial et ses paiements restent inchangés ; tout engagement encore en cours doit être clôturé avant un nouvel accord.' :
             offering.documentContractEnabled ? 'Après le devis, vérifiez vos informations et le contrat. La signature se fait sur papier.' :
             'Devis définitif et contrat à accepter avant engagement.'}
         </Text>
       </View>}
-      {localTrial && <Text style={s.label}>Envoi à Zwanga · distinct du test</Text>}
+      {children}
       <TouchableOpacity
         accessibilityRole="checkbox"
         accessibilityState={{ checked: c.consent, disabled: c.locked }}
@@ -135,7 +139,7 @@ export function ServiceFormReview({
           color="#C34412"
         />
         <Text style={[s.text, s.flex]}>
-          J’autorise Zwanga à me contacter pour cette demande.
+          {callback ? 'J’autorise Zwanga à utiliser mon identité pour ce dossier et à m’appeler.' : 'J’autorise Zwanga à me contacter pour cette demande.'}
         </Text>
       </TouchableOpacity>
       {!!c.errors.consent && (

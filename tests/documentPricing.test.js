@@ -97,7 +97,7 @@ test('the optional requirements show a shared piece once and follow the vehicle 
     {vehicle:'moto',code:'b',pieces:['Identité','Photo']},
     {vehicle:'taxi',code:'a',pieces:['Autre pièce']},
   ];
-  const props = {active:true,controller,offering:{documentOptions:[],intake:{prices}}};
+  const props = {active:true,controller,forSignature:true,offering:{documentOptions:[],intake:{prices}}};
   const tree = f.render(props);
   assert.doesNotMatch(text(tree),/Identité|Photo/);
   nodes(tree).find(n=>n.props?.accessibilityState?.expanded===false).props.onPress();

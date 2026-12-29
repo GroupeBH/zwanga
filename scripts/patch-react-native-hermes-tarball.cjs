@@ -11,13 +11,32 @@ const after = [
   '          if (this.path.startsWith("facebook-hermes-") || this.path.startsWith("meta-hermes-")) {',
 ].join('\n');
 
-function patchHermesBuild(input) {
-  if (input.includes(marker)) return input;
-  const source = input.replace(/\r\n/g, '\n');
-  if (source.split(before).length !== 2) {
-    throw new Error('[hermes-tarball-patch] React Native Hermes unzip code changed; review this patch.');
+// CMake interprets backslashes in values embedded in the generated Hermes
+// import file. Use slash-separated paths for the host compiler AND Android.
+const cmakePaths = [
+  ['"-DJSI_DIR=" + jsiDir.absolutePath', '"-DJSI_DIR=" + jsiDir.absoluteFile.invariantSeparatorsPath'],
+  ['"-DJSI_DIR=${jsiDir}"', '"-DJSI_DIR=${jsiDir.invariantSeparatorsPath}"'],
+  ['"-DIMPORT_HERMESC=${File(hermesBuildDir, "ImportHermesc.cmake").toString()}"',
+    '"-DIMPORT_HERMESC=${File(hermesBuildDir, "ImportHermesc.cmake").invariantSeparatorsPath}"'],
+];
+
+function patchHermesBuild(input, platform = process.platform) {
+  let source = input;
+  if (!source.includes(marker)) {
+    source = source.replace(/\r\n/g, '\n');
+    if (source.split(before).length !== 2) {
+      throw new Error('[hermes-tarball-patch] React Native Hermes unzip code changed; review this patch.');
+    }
+    source = source.replace(before, after);
   }
-  return source.replace(before, after);
+  if (platform === 'win32') {
+    for (const [original, fixed] of cmakePaths) {
+      const matches = source.split(original).length + source.split(fixed).length - 2;
+      if (matches !== 1) throw new Error('[hermes-tarball-patch] Unexpected CMake arguments in Hermes.');
+      source = source.replace(original, fixed);
+    }
+  }
+  return source;
 }
 
 function run(root = process.cwd()) {
@@ -26,12 +45,13 @@ function run(root = process.cwd()) {
     throw new Error(`[hermes-tarball-patch] React Native source not found: ${target}`);
   }
   const source = fs.readFileSync(target, 'utf8');
-  if (source.includes(marker)) {
+  const patched = patchHermesBuild(source);
+  if (source === patched) {
     console.log('[hermes-tarball-patch] Already applied.');
     return;
   }
-  fs.writeFileSync(target, patchHermesBuild(source), 'utf8');
-  console.log('[hermes-tarball-patch] Hermes source tarball accepts the meta-hermes prefix.');
+  fs.writeFileSync(target, patched, 'utf8');
+  console.log('[hermes-tarball-patch] Hermes source build prepared for', process.platform);
 }
 
 if (require.main === module) run();

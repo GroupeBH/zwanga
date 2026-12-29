@@ -5,13 +5,14 @@ import { homeDepartureLabel, homePriceLabel, homeSeatsLabel } from '@/features/h
 import { getPlaceName, getVehicleName } from '@/features/search/searchModel';
 import type { Booking, Trip } from '@/types';
 import { isTripExpired } from '@/features/trip-detail/tripDetailAvailability';
+import { pauseHistoryAt } from '@/utils/rideHistory';
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
 import { styles } from './TripListCards.styles';
 
 export function canManagePublishedTrip(trip: Trip) {
-  if (trip.status === 'completed') return false;
+  if (trip.status === 'completed' || isTripExpired(trip) || pauseHistoryAt(trip) <= Date.now()) return false;
 
   if (trip.status !== 'ongoing' && trip.departureTime) {
     const departureTime = new Date(trip.departureTime).getTime();
@@ -27,7 +28,11 @@ export function getTripStatusBadge(trip: Trip): TripStatusBadge {
   }
 
   switch (trip.status) {
+    case 'cancelled':
+      return { bgColor: Colors.gray[200], textColor: Colors.gray[600], label: 'Annulé' };
     case 'upcoming':
+      if (trip.startedAt) return { bgColor: Colors.gray[200], textColor: Colors.gray[600],
+        label: pauseHistoryAt(trip) <= Date.now() ? 'Pause prolongée' : 'En pause' };
       return { bgColor: 'rgba(247, 184, 1, 0.1)', textColor: Colors.secondary, label: 'À venir' };
     case 'ongoing':
       return { bgColor: 'rgba(52, 152, 219, 0.1)', textColor: Colors.info, label: 'En cours' };
@@ -50,6 +55,8 @@ export function getBookingStatusBadge(booking: Booking): TripStatusBadge {
       return { bgColor: 'rgba(156, 163, 175, 0.1)', textColor: Colors.gray[600], label: 'Annulée' };
     case 'completed':
       return { bgColor: 'rgba(46, 204, 113, 0.1)', textColor: Colors.success, label: 'Terminée' };
+    case 'expired':
+      return { bgColor: Colors.gray[200], textColor: Colors.gray[600], label: 'Expirée' };
     case 'no_show':
       return { bgColor: 'rgba(59, 130, 246, 0.1)', textColor: Colors.info, label: 'Non embarqué' };
     case 'boarding_uncertain':
@@ -84,6 +91,8 @@ function tripIdentity(trip: Trip) {
 export const PublishedTripCard = React.memo(function PublishedTripCard({
   canManage, onDelete, onDetails, onEdit, status, trip,
 }: PublishedTripCardProps) {
+  const expired = isTripExpired(trip);
+  const longPause = pauseHistoryAt(trip) <= Date.now();
   return (
     <View style={styles.card}>
       <CompactTripCard
@@ -96,10 +105,11 @@ export const PublishedTripCard = React.memo(function PublishedTripCard({
         metadata={`${homeDepartureLabel(trip.departureTime)} · ${homeSeatsLabel(trip.availableSeats, true)}`}
         priceText={trip.tripRequestId ? requestTripPriceLabel(trip) : homePriceLabel(trip.price)}
         priceHint={trip.price > 0 ? (trip.tripRequestId ? 'pour le trajet' : '/ place') : undefined}
-        accessibilityLabel="Gérer ce trajet"
+        accessibilityLabel={expired ? 'Consulter ce trajet expiré'
+          : longPause ? 'Consulter ce trajet en pause prolongée' : 'Gérer ce trajet'}
         onPress={() => onDetails(trip.id)}
       />
-      {(canManage || !trip.tripRequestId) && (
+      {!expired && !longPause && (canManage || !trip.tripRequestId) && (
         <View style={styles.actions}>
           {canManage && (
             <TouchableOpacity style={styles.action} accessibilityRole="button"

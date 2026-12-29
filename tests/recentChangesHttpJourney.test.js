@@ -147,21 +147,22 @@ for (const online of [true, false]) test(`request form to HTTP and detail naviga
   assert.deepEqual(f.routes, [{ pathname: '/request-details/[id]', params: { id: 'local-created' } }]);
 });
 
-test('a map-only departure cannot POST without a reference; entering it allows one local HTTP submission', async t => {
+for (const reference of [' ', 'Devant la pharmacie']) test('map pickup rejects overlong text then posts once with ' +
+    (reference.trim() ? 'a landmark' : 'no landmark'), async t => {
   const f = await fixture(t, false), steps = [];
   const { useRequestSubmission } = f.load('hooks/trip-request/useRequestSubmission.ts');
-  const props = requestProps({ departureReference: ' ', setRequestFormStep: step => steps.push(step),
+  const props = requestProps({ departureReference: 'x'.repeat(201), setRequestFormStep: step => steps.push(step),
     setAddressSectionStep: step => steps.push(step) });
   const render = () => f.hooks.render(() => useRequestSubmission(props));
   await render().handleCreateRequest();
-  assert.match(render().submissionError, /Ajoutez un repère au départ/);
+  assert.match(render().submissionError, /200/);
   assert.deepEqual(steps, ['route', 'departure']);
   assert.equal(f.posts.length, 0); assert.deepEqual(f.routes, []);
-  props.departureReference = 'Devant la pharmacie';
+  props.departureReference = reference;
   const ready = render(); await Promise.all([ready.handleCreateRequest(), ready.handleCreateRequest()]);
   assert.equal(render().submissionError, null);
   assert.equal(f.posts.length, 1); assert.equal(f.posts[0].path, '/trip-requests');
-  assert.equal(f.posts[0].body.departureReference, 'Devant la pharmacie');
+  assert.equal(f.posts[0].body.departureReference, reference.trim() || undefined);
   assert.equal(f.routes.length, 1);
 });
 

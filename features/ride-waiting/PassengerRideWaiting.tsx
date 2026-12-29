@@ -81,7 +81,7 @@ export function PassengerRideWaitingStatus({ model }: Props) {
 
 /**
  * The second step of a stop request (conditions, optional reason, send), the waiting fees already included in the price,
- * and the retry when the state is unknown. The request itself starts from the action tile of the ride panel (`model.openRequest`).
+ * and the retry when the state is unknown. The request itself starts from the action tile of the ride panel with one tap. The reason editor is optional.
  */
 export function PassengerRideWaitingActions({ model }: Props) {
   const [note, setNote] = useState<string | null>(null);
@@ -93,8 +93,16 @@ export function PassengerRideWaitingActions({ model }: Props) {
   const terms = waiting?.terms;
   const working = busy !== null;
   const total = waiting && waiting.totalFeeAmount > 0 ? waiting.totalFeeAmount : 0;
-  if (!(model.canRequest && model.confirming && terms) && !total && !model.statusUnavailable) return null;
+  if (!(model.canRequest && terms) && !total && !model.statusUnavailable) return null;
   return <View testID="passenger-ride-waiting-actions" style={styles.container}>
+    {model.canRequest && !model.confirming && terms && <TouchableOpacity accessibilityRole="button"
+      accessibilityHint="Ajouter un motif avant de demander l’arrêt" disabled={working} onPress={model.openRequest}
+      style={styles.reason}>
+      <Text style={[styles.text, { flex: 1 }]}>Arrêt · {terms.maxBillableMinutes && terms.ratePerMinute
+        ? `${terms.freeMinutes ? `${terms.freeMinutes} min offertes · ` : ''}${formatFare(terms.ratePerMinute)}/min · max. ${formatFare(terms.maxBillableMinutes * terms.ratePerMinute)}`
+        : 'Sans frais d’attente'}</Text>
+      <Text style={styles.linkText}>Motif</Text>
+    </TouchableOpacity>}
     {model.canRequest && model.confirming && terms && <View style={[styles.card, styles.confirm]}>
       <View style={styles.copy}>
         <Text style={styles.stopTitle}>Arrêt temporaire</Text>

@@ -9,6 +9,7 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -35,6 +36,9 @@ export function ServiceLayout({
   headerActions?: React.ReactNode;
   compact?: boolean;
 }>) {
+  const { height, fontScale } = useWindowDimensions();
+  // Leave a usable viewport for the form when text is enlarged or the keyboard shrinks the window.
+  const inlineFooter = compact && height < 280 + 215 * fontScale;
   return (
     <SafeAreaView
       style={s.screen}
@@ -87,8 +91,9 @@ export function ServiceLayout({
           scrollIndicatorInsets={{ bottom: bottomOverlay }}
         >
           {children}
+          {!!footer && inlineFooter && <View style={s.inlineFooter}>{footer}</View>}
         </ScrollView>
-        {!!footer && <View style={s.footer}>{footer}</View>}
+        {!!footer && !inlineFooter && <View style={s.footer}>{footer}</View>}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -149,6 +154,7 @@ export const s = StyleSheet.create({
   },
   heading: { fontSize: 20, fontWeight: "700", color: "#172D3B", flex: 1 },
   content: { padding: 20, paddingBottom: 28, gap: 16 },
+  inlineFooter: { gap: 10, paddingTop: 12, borderTopWidth: 1, borderTopColor: "#E7EBEE" },
   footer: {
     paddingHorizontal: 20,
     paddingTop: 12,

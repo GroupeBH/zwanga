@@ -52,7 +52,8 @@ export const HomeHeader = React.memo(function HomeHeader({
       {isDriver && !ongoing && !hasRequestPickup ? (
         <View style={[styles.mapHeader, fontScale > 1.3 && styles.largeMapHeader]} pointerEvents="box-none">
           <View style={[styles.driverStatusSlot, fontScale > 1.3 && styles.largeDriverStatusSlot]} pointerEvents="box-none">
-            {driverAccount ? <HomeDriverStatus active={isScreenActive} onPress={() => router.push('/driver-availability')} />
+            {driverAccount ? <HomeDriverStatus active={isScreenActive} onPress={() => router.push('/driver-availability')}
+              onOpenTrip={id => router.push(`/trip/${id}`)} />
               : <TouchableOpacity style={styles.driverStatus} accessibilityRole="button" onPress={onDriverSetup}
                 accessibilityLabel="Compléter mon profil conducteur">
                 <View style={[styles.driverStatusDot, styles.driverStatusWarn]} />

@@ -121,12 +121,6 @@ export const f = StyleSheet.create({
   vehicleIconSelected: { backgroundColor: "#FFE3D2" },
   vehicleLabel: { color: "#172D3B", fontSize: 16, lineHeight: 21, fontWeight: "700" },
   tileHead: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between" },
-  counter: { alignSelf: "flex-start", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 12, backgroundColor: "#FFF3EA" },
-  counterText: { color: "#A83B13", fontSize: 13, lineHeight: 18, fontWeight: "700" },
-  pager: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: -6 },
-  dots: { flexDirection: "row", alignItems: "center", gap: 6 },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: "#D5DEE3" },
-  dotActive: { width: 20, backgroundColor: "#D84D16" },
   docPrice: { color: "#172D3B", fontSize: 14, lineHeight: 20, fontWeight: "700" },
   reassurance: {
     flexDirection: "row",

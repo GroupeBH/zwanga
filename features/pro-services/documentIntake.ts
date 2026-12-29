@@ -38,7 +38,7 @@ export function intakeApplication(form: ProApplication, fixed: string[] = []): P
   };
 }
 
-export function priceSelection(options: IntakeOptions, app: ProApplication) {
+export function priceSelection(options: IntakeOptions, app: ProApplication, requirePieces = true) {
   if (!validIntakePolicy(options) || !Array.isArray(app.documents) || !app.documents.every(nonblank) ||
       new Set(app.documents).size !== app.documents.length) return null;
   const rows = [...app.documents].sort().map(code =>
@@ -46,7 +46,7 @@ export function priceSelection(options: IntakeOptions, app: ProApplication) {
   if (!rows.length || rows.some(row => !row)) return null;
   const pieces = [...new Set(rows.flatMap(row => row!.pieces))];
   const base = rows.reduce((sum, row) => sum + row!.amountMinor, 0);
-  if (base > MAX_AMOUNT || !pieces.length || pieces.length > MAX_FILES) return null;
+  if (base > MAX_AMOUNT || (requirePieces && (!pieces.length || pieces.length > MAX_FILES))) return null;
   const rate = (value: number, bps: number) => Math.floor((value * bps + 5000) / 10000);
   const charges = rate(base, options.dossierRateBps) + rate(base, options.creditRateBps);
   const fees = charges + rate(charges, options.taxRateBps);

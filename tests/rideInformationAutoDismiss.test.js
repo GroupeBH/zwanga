@@ -25,29 +25,29 @@ function fixture(t) {
   return { h, state, props, visibility, render, ready: async () => { render(); await Promise.resolve(); render(); } };
 }
 
-test('pure navigation information dismisses after six seconds, not on repeated renders', async t => {
+test('pure navigation information dismisses after four seconds, not on repeated renders', async t => {
   const f = fixture(t); await f.ready();
   t.mock.timers.tick(3000); f.props.onDismiss = () => f.state.closed++; f.render();
-  t.mock.timers.tick(2999); assert.equal(f.state.closed, 0);
+  t.mock.timers.tick(999); assert.equal(f.state.closed, 0);
   t.mock.timers.tick(1); assert.equal(f.state.closed, 1);
   t.mock.timers.tick(30000); assert.equal(f.state.closed, 1);
-  assert.equal(RIDE_INFORMATION_DURATION_MS, 6000);
+  assert.equal(RIDE_INFORMATION_DURATION_MS, 4000);
 });
 
 for (const hidden of ['priority', 'background']) test(`no timeout while hidden by ${hidden}; resume gets a fresh reading interval`, async t => {
-  const f = fixture(t); await f.ready(); t.mock.timers.tick(5000);
+  const f = fixture(t); await f.ready(); t.mock.timers.tick(3000);
   if (hidden === 'priority') f.visibility.value = false; else f.state.active = false;
   f.render(); t.mock.timers.tick(60000); assert.equal(f.state.closed, 0);
   f.visibility.value = true; f.state.active = true; f.render();
-  t.mock.timers.tick(5999); assert.equal(f.state.closed, 0);
+  t.mock.timers.tick(3999); assert.equal(f.state.closed, 0);
   t.mock.timers.tick(1); assert.equal(f.state.closed, 1);
 });
 
 test('new passenger/stage gets a new deadline and old notice cannot close it', async t => {
-  const f = fixture(t); await f.ready(); t.mock.timers.tick(5000);
+  const f = fixture(t); await f.ready(); t.mock.timers.tick(3000);
   f.props.noticeKey = 'dropoff:other-booking'; f.render();
   t.mock.timers.tick(1000); assert.equal(f.state.closed, 0);
-  t.mock.timers.tick(5000); assert.equal(f.state.closed, 1);
+  t.mock.timers.tick(3000); assert.equal(f.state.closed, 1);
 });
 
 for (const change of ['unmount', 'session', 'disabled', 'no-key']) test(`no late dismissal after ${change}`, async t => {
@@ -63,7 +63,7 @@ for (const change of ['unmount', 'session', 'disabled', 'no-key']) test(`no late
 test('VoiceOver/TalkBack retain manual dismissal and listeners are removed on unmount', async t => {
   const f = fixture(t); f.state.reader = true; await f.ready();
   t.mock.timers.tick(60000); assert.equal(f.state.closed, 0);
-  f.state.readerChanged(false); f.render(); t.mock.timers.tick(5000);
+  f.state.readerChanged(false); f.render(); t.mock.timers.tick(3000);
   f.state.readerChanged(true); f.render(); t.mock.timers.tick(60000);
   assert.equal(f.state.closed, 0); f.h.unmount(); assert.equal(f.state.subscriptions, 0);
 });

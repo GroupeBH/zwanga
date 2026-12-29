@@ -17,9 +17,9 @@ const booking = { id: 'booking', tripId: 'trip', passengerId: 'passenger', statu
   numberOfSeats: 3, paymentAmount: 3000, paymentCurrency: 'CDF', paymentMode: 'electronic', paymentStatus: 'pending', passengerDestination: 'Destination de test' };
 const noop = () => {};
 
-test('one payment modal keeps the same content component from selection through receipt, with one close action', () => {
+test('one payment modal goes from selection to rating, retaining receipt, recovery and interruption decisions', () => {
   const hooks = hookHarness();
-  const state = { arrivalBooking: booking, isAuthenticated: true, isAppActive: true, isResumeReady: true, insets: { bottom: 0 },
+  const state = { user: { id: 'passenger' }, arrivalBooking: booking, isAuthenticated: true, isAppActive: true, isResumeReady: true, insets: { bottom: 0 },
     selectedMode: 'electronic', selectedChannel: 'mpesa', paymentAmount: 3000, paymentCurrency: 'CDF', mobileMoneyPhone: '+243000000000',
     isBeforeArrival: false, paymentAlreadySucceeded: false, completionSummary: null, paymentHistory: [],
     setCompletionSummary: noop, deferPayment: noop, deferEarlyPayment: noop, acknowledgeBooking: noop };
@@ -35,6 +35,9 @@ test('one payment modal keeps the same content component from selection through 
     '@/hooks/destination-change/useDestinationContinuation': { useDestinationContinuation: (id, enabled) => {
       continuationRead = { id, enabled }; return enabled ? continuation : null;
     } },
+    '@/features/navigation/RideToast': { RideToast: 'Toast' },
+    '@/features/rating/RideRatingPrompt': { RideRatingPrompt: 'Rating' },
+    '@/features/arrival-payment/ArrivalPaymentReceipt': { ArrivalPaymentReceipt: 'Receipt' },
     '@/components/PaymentModalAnnouncement': { PaymentModalAnnouncement: 'Announcement' },
     '@/hooks/arrival-payment/usePassengerCashDeclaration': { usePassengerCashDeclaration: () => ({ declare: noop, busy: false }) },
     'expo-web-browser': { maybeCompleteAuthSession: noop }, '@/components/forms/FormLayout': { FormModal: 'Modal' },
@@ -96,14 +99,24 @@ test('one payment modal keeps the same content component from selection through 
   assert.equal(find(tree, 'Modal').props.visible, true); assert.equal(find(tree, 'Fields').props.completionSummary, null);
   submitting = true; tree = render(); assert.equal(find(tree, 'Actions').props.isBusy, true); assert.equal(find(tree, 'Fields').props.isBusy, true);
   submitting = false; state.paymentAlreadySucceeded = true; state.arrivalBooking = { ...booking, paymentStatus: 'succeeded', paymentReference: 'REF-TEST' };
-  tree = render(); assert.equal(all(tree).filter(node => node.type === 'Fields').length, 1);
-  assert.equal(find(tree, 'Fields').props.completionSummary.paymentReference, 'REF-TEST');
+  tree = render(); assert.equal(find(tree, 'Fields'), undefined);
+  assert.equal(find(tree, 'Rating').props.tripId, 'trip');
+  assert.equal(find(tree, 'Rating').props.details.props.summary.paymentReference, 'REF-TEST');
   assert.match(announcement.message.text, /Paiement de 3\s000 francs congolais confirmé/);
-  assert.equal(find(tree, 'Actions').props.onDone, done); assert.equal(find(tree, 'Modal').props.onRequestClose, done);
+  assert.equal(find(tree, 'Rating').props.onClose, done); assert.equal(find(tree, 'Modal').props.onRequestClose, done);
+  state.paymentError = '';
+  const arrived = state.arrivalBooking;
+  state.arrivalBooking = { ...arrived, status: 'accepted', droppedOff: false };
+  tree = render();
+  assert.equal(find(tree, 'Modal').props.visible, false);
+  assert.equal(find(tree, 'Toast').props.onClose, done);
+  assert.equal(find(tree, 'Rating'), undefined, 'paying early must not rate a ride still in progress');
+  state.arrivalBooking = arrived;
   continuation = { bookingId: 'booking', status: 'rejected' }; tree = render();
   assert.deepEqual(continuationRead, { id: 'booking', enabled: true });
   assert.equal(navigationParams.continuationBookingId, 'booking');
   assert.equal(find(tree, 'Actions').props.onContinueJourney, continueJourney);
+  assert.equal(find(tree, 'Rating'), undefined, 'a rejected destination retains its continuation action');
   state.completionSummary = { bookingId: 'booking', mode: 'cash', amount: 3000, currency: 'CDF', cashInstructions: true };
   state.arrivalBooking = { ...booking, paymentMode: 'cash', paymentStatus: 'not_required' };
   state.paymentAlreadySucceeded = false;

@@ -20,7 +20,7 @@ interface DriverNavigationControlsProps {
   foundation: ReturnType<typeof useDriverNavigationFoundation>;
   onContacts: () => void;
   contactsEnabled: boolean;
-  tripActions: { handleEditTripFromNavigation: () => void; handlePauseTripFromNavigation: () => void; handleShareTrip: () => Promise<void>; };
+  tripActions: { handleEditTripFromNavigation: () => void; handlePauseTripFromNavigation: (reason?: 'emergency' | 'other') => void; handleShareTrip: () => Promise<void>; };
   voice: { speakNavigationMessage: (message: string, options?: { force?: boolean; }) => Promise<void>; buildInstructionSpeech: (step: RouteStep, intro?: string) => string; buildWaypointSpeech: (waypoint: Waypoint) => string; toggleVoiceGuidance: () => void; };
   passengerPresentation: { passengerStats: { totalPassengers: number; pendingPickups: number; pendingDropoffs: number; completedPickups: number; completedDropoffs: number; inVehicle: number; passengers: { name: string; pickedUp: boolean; droppedOff: boolean; id: string; }[]; }; fitVehicleAndPassengers: () => void; };
   forceRecalculateRoute: () => void;
@@ -84,8 +84,8 @@ export function DriverNavigationControls({
     { key: 'interrupt', icon: interruptionPending ? 'hourglass-outline' : onboard ? 'stop-circle' : 'pause-circle',
       label: interruptionPending ? 'Suivi' : onboard ? 'Arrêt' : 'Pause',
       accessibilityLabel: interruptionPending ? 'Voir la demande d’arrêt' : onboard ? 'Demander un arrêt anticipé' : 'Mettre le trajet en pause',
-      hint: interruptionPending ? 'Voir les réponses des passagers.' : 'Une confirmation sera demandée.',
-      disabled: pausing, busy: pausing,
+      hint: interruptionPending ? 'Voir les réponses des passagers.' : onboard ? 'Demande l’accord des passagers à bord.' : 'Met le trajet en pause immédiatement.',
+      disabled: pausing || (!bookings && !interruptionPending), busy: pausing,
       onPress: () => {
         if (!foundation.data.isPausingTrip && !foundation.data.isRequestingDriverInterruption && !foundation.data.isCancellingDriverInterruption) {
           tripActions.handlePauseTripFromNavigation();
@@ -100,6 +100,9 @@ export function DriverNavigationControls({
       onPress: () => setOptionsVisible(value => !value) },
   ];
   const options: { label: string; icon: IconName; action: () => void; disabled?: boolean; busy?: boolean; hint?: string; switchOn?: boolean }[] = [
+    ...(onboard && !interruptionPending ? [{ label: 'Arrêt d’urgence', icon: 'warning-outline' as const,
+      disabled: pausing, hint: 'Envoie une demande urgente aux passagers à bord.',
+      action: () => { void tripActions.handlePauseTripFromNavigation('emergency'); } }] : []),
     { label: 'Ma position', icon: 'locate', hint: 'Recentre la carte sur votre véhicule.', action: recenterOnMyPosition },
     { label: 'Son du guidage', icon: voiceOn ? 'volume-high' : 'volume-mute', switchOn: voiceOn,
       hint: voiceOn ? 'Coupe les annonces vocales.' : 'Réactive les annonces vocales.', action: voice.toggleVoiceGuidance },

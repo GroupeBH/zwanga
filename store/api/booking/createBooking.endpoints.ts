@@ -155,8 +155,8 @@ updateBookingStatus: builder.mutation<Booking, { id: string; status: BookingStat
       transformResponse: (response: ServerBooking) => mapServerBookingToClient(response),
       invalidatesTags: (result) =>
         result
-          ? [{ type: 'Booking', id: result.id }, { type: 'Trip', id: result.tripId }, bookingListTag, tripListTag, myTripsListTag]
-          : [bookingListTag, tripListTag, myTripsListTag],
+          ? [{ type: 'Booking', id: result.id }, { type: 'Trip', id: result.tripId }, bookingListTag, tripListTag, myTripsListTag, { type: 'DriverDispatch', id: 'PRESENCE' }]
+          : [bookingListTag, tripListTag, myTripsListTag, { type: 'DriverDispatch', id: 'PRESENCE' }],
     }),
 cancelBooking: builder.mutation<void, string>({
       query: (id: string) => ({
@@ -165,6 +165,7 @@ cancelBooking: builder.mutation<void, string>({
         timeout: CRITICAL_MUTATION_TIMEOUT_MS,
       }),
       invalidatesTags: (_result, _error, id: string) => [
+        { type: 'DriverDispatch', id: 'PRESENCE' },
         { type: 'Booking', id },
         bookingListTag,
         tripListTag,
@@ -263,13 +264,14 @@ setBookingEmergencyContacts: builder.mutation<
       invalidatesTags: (result) =>
         result
           ? [
+              { type: 'DriverDispatch', id: 'PRESENCE' },
               { type: 'Booking', id: result.id },
               { type: 'Trip', id: result.tripId },
               bookingListTag,
               tripListTag,
               myTripsListTag,
             ]
-          : [bookingListTag, tripListTag, myTripsListTag],
+          : [bookingListTag, tripListTag, myTripsListTag, { type: 'DriverDispatch', id: 'PRESENCE' }],
     })
   };
 }

@@ -5,7 +5,7 @@ const { loader } = require('./helpers/loadTypeScript.cjs');
 const { hookHarness } = require('./helpers/hookHarness.cjs');
 const native = { View: 'View', Text: 'Text', TouchableOpacity: 'Button', ScrollView: 'Scroll',
   ActivityIndicator: 'Spinner', StyleSheet: { create: value => value }, Platform: { OS: 'ios' } };
-const parts = ['HomeDriverStatus', 'HomeDriverEarnings', 'HomeDestinationShortcuts', 'HomeSheetLoadingState', 'SwipeableHomePriority'];
+const parts = ['HomeDriverStatus', 'HomeDriverEarnings', 'HomeDestinationShortcuts', 'HomeSheetLoadingState', 'SwipeableHomePriority', 'HomeSheetFrame', 'DriverPauseReminder'];
 const load = loader({ 'react-native': native, '@expo/vector-icons': { Ionicons: 'Icon' },
   '@/components/location/LocationAccessBanner': { LocationAccessBanner: 'LocationAccess' },
   ...Object.fromEntries(parts.map(name => [`./${name}`, { [name]: name }])) });

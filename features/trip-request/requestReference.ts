@@ -15,8 +15,8 @@ const areaType = /^(?:locality|sublocality(?:_level_\d+)?|administrative_area_le
 const street = /\b(?:avenue|av\.?|boulevard|bd\.?|bld|blvd|rue|route|rte\.?|chauss[eé]e|chemin|all[eé]e|impasse|street|road)\s+\S/i;
 const genericPoint = /^(?:ma position|votre position|position actuelle|localisation actuelle|point (?:de d[eé]part|d.arriv[eé]e|s[eé]lectionn[eé])|destination|position exacte enregistr[eé]e)/i;
 
-/** Validate the label actually shared with the driver, not coordinates alone. */
-export function requiresRequestReference(address: string | null | undefined, location?: Location): boolean {
+/** Offer an optional landmark when the place name alone may be ambiguous. */
+export function suggestRequestReference(address: string | null | undefined, location?: Location): boolean {
   // A latitude/longitude pair locates the pin, but is not a usable meeting landmark.
   if (/^[+-]?\d{1,3}(?:\.\d+)?\s*[,;]\s*[+-]?\d{1,3}(?:\.\d+)?$/.test(address?.trim() || '')) return true;
   const text = cleanLocationText(address || '');
@@ -33,9 +33,9 @@ export function requiresRequestReference(address: string | null | undefined, loc
     !location.placeTypes.some(type => ['street_address', 'route', 'premise', 'establishment', 'point_of_interest'].includes(type)));
 }
 
-export function missingRequestReference(address: string, reference: string, location?: Location) {
-  return requiresRequestReference(address, location) && !reference?.trim();
+export function referenceTooLong(value: string) {
+  return value.trim().length > 200;
 }
 
 export const requestReferenceMessage = (target: 'departure' | 'arrival') =>
-  `Ajoutez un repère ${target === 'departure' ? 'au départ' : 'à l’arrivée'} : bâtiment, commerce ou avenue.`;
+  `Limitez le repère ${target === 'departure' ? 'au départ' : 'à l’arrivée'} à 200 caractères.`;

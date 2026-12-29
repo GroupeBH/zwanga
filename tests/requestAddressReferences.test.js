@@ -41,7 +41,7 @@ test('departure and arrival have separate, labelled optional inputs in both map 
     assert.deepEqual(fields.map(n => n.props.target), ['departure', 'arrival']);
     for (const field of fields) {
       assert.equal(field.props.collapsible, true);
-      assert.equal(field.props.required, false);
+      assert.equal(field.props.suggested, false);
     }
     const inputs = fields.map(field => {
       const optional = field.type(field.props);
@@ -75,11 +75,11 @@ test('empty optional landmarks expand on tap, keep focus when cleared and collap
   props.disabled = true;
   draw().props.onPress();
   assert.equal(draw().type, 'Button');
-  const required = Field({ ...props, required: true, disabled: false });
-  assert.equal(nodes(required).find(n => n.type === 'Input').props.accessibilityLabel, 'Repère au départ, obligatoire');
+  const required = Field({ ...props, suggested: true, disabled: false });
+  assert.equal(nodes(required).find(n => n.type === 'Input').props.accessibilityLabel, 'Repère au départ, facultatif');
 });
 
-test('editing exposes both saved references and marks only coarse addresses as required', () => {
+test('editing exposes both saved references and marks only coarse addresses as suggested', () => {
   const { RequestEditReferences } = load('features/request-detail/RequestEditReferences.tsx');
   const changes = [];
   const tree = RequestEditReferences({ editAddressInputMode: 'manual', editDepartureAddress: 'Gombe',
@@ -87,8 +87,8 @@ test('editing exposes both saved references and marks only coarse addresses as r
     setEditDepartureReference: value => changes.push(value), setEditArrivalReference() {} });
   const fields = nodes(tree).filter(n => n.type.name === 'RequestReferenceField');
   assert.equal(fields.length, 2);
-  assert.equal(fields[0].props.required, true); assert.equal(fields[0].props.value, 'Pharmacie');
-  assert.equal(fields[1].props.required, false); assert.equal(fields[1].props.value, 'Entrée B');
+  assert.equal(fields[0].props.suggested, true); assert.equal(fields[0].props.value, 'Pharmacie');
+  assert.equal(fields[1].props.suggested, false); assert.equal(fields[1].props.value, 'Entrée B');
   fields[0].props.onChangeText('École'); assert.deepEqual(changes, ['École']);
 });
 
@@ -139,10 +139,10 @@ test('publication uses reference labels for both optional fields without changin
   add.forEach(button => button.props.onPress());
   const opened = PublishRouteFields({ ...props, shouldShowDepartureReference: true, shouldShowArrivalReference: true,
     departureReference: 'Entrée principale', arrivalReference: 'Portail bleu' });
-  assert.match(words(opened), /Référence de départ.*Référence d’arrivée/);
-  assert.doesNotMatch(words(opened), /Repère/);
+  assert.match(words(opened), /Repère au départ.*Repère à l’arrivée/);
+  assert.doesNotMatch(words(opened), /obligatoire/);
   const inputs = nodes(opened).filter(n => n.type === 'Input');
-  assert.deepEqual(inputs.map(n => n.props.accessibilityLabel), ['Référence de départ, facultative', 'Référence d’arrivée, facultative']);
+  assert.deepEqual(inputs.map(n => n.props.accessibilityLabel), ['Repère au départ, facultatif', 'Repère à l’arrivée, facultatif']);
   assert.deepEqual(inputs.map(n => n.props.value), ['Entrée principale', 'Portail bleu']);
   inputs[0].props.onChangeText('Pharmacie'); inputs[1].props.onChangeText('Station');
   assert.deepEqual(changes, [['openDeparture', true], ['openArrival', true], ['departure', 'Pharmacie'], ['arrival', 'Station']]);

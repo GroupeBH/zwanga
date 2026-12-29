@@ -14,7 +14,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { RideOverlayScope } from '@/features/navigation/RideOverlayProvider';
 
 export default function RateScreen() {
-  const { active, ratingScopeKey, selectedTags, setSelectedTags, submitInFlightRef, isSubmittingReview, setSubmitSuccessMessage, rating, showDialog, trip, tripId, rateTargetType, selectedPassenger, passengers, comment, createReview, captureRatingSession, goHomeAfterRating, goBackSafely, reportReason, isTripDriver, isTripPassenger, activeTab, setActiveTab, setRateTargetType, setSelectedPassenger, bookingsLoading, bookingsError, refetchBookings, setRating, rateTags, setComment, submitSuccessMessage, reportReasons, setReportReason } = useRatingData();
+  const { active, ratingScopeKey, allRated, selectedTags, setSelectedTags, submitInFlightRef, isSubmittingReview, setSubmitSuccessMessage, rating, showDialog, trip, tripId, rateTargetType, selectedPassenger, passengers, comment, createReview, captureRatingSession, goHomeAfterRating, goBackSafely, reportReason, isTripDriver, isTripPassenger, activeTab, setActiveTab, setRateTargetType, setSelectedPassenger, bookingsLoading, bookingsError, refetchBookings, setRating, rateTags, setComment, submitSuccessMessage, reportReasons, setReportReason } = useRatingData();
 
   const { getRatingText, toggleTag, handleSubmitRating } = useRatingActions({
     selectedTags,
@@ -94,7 +94,10 @@ export default function RateScreen() {
         {activeTab === 'rate' && (
           <Animated.View entering={FadeInDown}>
             {/* Info conducteur / passager */}
-            <RatingParticipantSelector
+            {allRated ? <View style={styles.successMessage}>
+              <Ionicons name="checkmark-circle" size={20} color={Colors.successDark} />
+              <Text style={styles.successMessageText}>Tous les passagers ont déjà été évalués.</Text>
+            </View> : <RatingParticipantSelector
               disabled={locked}
               isTripDriver={isTripDriver}
               rateTargetType={rateTargetType}
@@ -107,7 +110,7 @@ export default function RateScreen() {
               bookingsLoading={bookingsLoading}
               bookingsError={bookingsError}
               refetchBookings={refetchBookings}
-            />
+            />}
 
             {targetReady && <RatingReviewForm key={`${ratingScopeKey}:${rateTargetType}:${selectedPassenger ?? ''}`}
               rating={rating} setRating={setRating} getRatingText={getRatingText}
@@ -211,7 +214,7 @@ export default function RateScreen() {
           </Animated.View>
         )}
       </ScrollView>
-      <View testID="rating-submit-footer" style={ux.footer}>
+      {!allRated && <View testID="rating-submit-footer" style={ux.footer}>
         <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: !canSubmit, busy: isSubmittingReview || isSendingReport }}
           style={[styles.submitButton, ux.footerButton, canSubmit
             ? activeTab === 'report' ? styles.submitButtonDanger : styles.submitButtonActive : styles.submitButtonDisabled]}
@@ -220,7 +223,7 @@ export default function RateScreen() {
             <Text style={styles.submitButtonText}>{activeTab === 'report' ? reportSent ? 'Signalement envoyé' : 'Envoyer le signalement'
               : submitSuccessMessage ? 'Note envoyée' : 'Envoyer la note'}</Text>}
         </TouchableOpacity>
-      </View>
+      </View>}
       </KeyboardAvoidingView>
     </SafeAreaView>
     </RideOverlayScope>

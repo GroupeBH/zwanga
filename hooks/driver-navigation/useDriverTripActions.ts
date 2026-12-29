@@ -61,7 +61,7 @@ export function useDriverTripActions({
   setSecurityModalVisible,
   handleExitNavigation,
 }: Params) {
-  const handlePauseTripFromNavigation = useCallback(() => {
+  const handlePauseTripFromNavigation = useCallback(async (reason: TripInterruptionReason = 'other') => {
     if (
       !tripId ||
       isPausingTrip ||
@@ -93,45 +93,15 @@ export function useDriverTripActions({
       return;
     }
 
-    if (!bookingsRef.current?.some(isPassengerOnBoard)) {
-      showDialog({
-        title: 'Mettre le trajet en pause ?',
-        message: "Vous pourrez reprendre ce trajet plus tard.",
-        variant: 'warning',
-        icon: 'pause-circle-outline',
-        actions: [
-          { label: 'Annuler', variant: 'ghost' },
-          {
-            label: 'Mettre en pause',
-            variant: 'danger',
-            onPress: pauseTripWithoutPassengerConfirmation,
-          },
-        ],
-      });
-      return;
+    if (!bookingsRef.current || trip?.status !== 'ongoing' || trip.id !== tripId) return;
+    if (bookingsRef.current.some(isPassengerOnBoard)) {
+      await sendDriverInterruptionRequest(reason);
+    } else if (reason !== 'emergency') {
+      await pauseTripWithoutPassengerConfirmation();
     }
-
-    showDialog({
-      title: 'Arrêter avant l’arrivée ?',
-      message:
-        'Les passagers à bord doivent tous accepter. Vous reviendrez à l’écran du trajet.',
-      variant: 'warning',
-      icon: 'stop-circle-outline',
-      actions: [
-        { label: 'Annuler', variant: 'ghost' },
-        {
-          label: 'Urgence',
-          variant: 'danger',
-          onPress: () => sendDriverInterruptionRequest('emergency'),
-        },
-        {
-          label: 'Autre raison',
-          variant: 'secondary',
-          onPress: () => sendDriverInterruptionRequest('other'),
-        },
-      ],
-    });
   }, [
+    trip?.id,
+    trip?.status,
     bookingsRef,
     handleExitNavigation,
     activeDriverInterruptionConfirmedCount,

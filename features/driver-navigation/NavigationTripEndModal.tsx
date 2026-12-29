@@ -1,13 +1,14 @@
 import { NavigationTripRevenueSummary } from './NavigationTripRevenueSummary';
-import { TRIP_COMPLETED_MESSAGE } from './tripCompletionCopy';
+import { paidParticipants, pendingCashReceipt } from './paidRequestCompletion';
+import { RideRatingPrompt } from '@/features/rating/RideRatingPrompt';
+import { ConfirmCashReceipt } from '@/features/driver-payments/ConfirmCashReceipt';
 import { TripEndNotice } from './navigationModel';
 import { styles } from '../screen-styles/app/trip/navigate/detail/index';
-import { Colors, Spacing } from '@/constants/styles';
-import type { Trip } from '@/types';
-import { Ionicons } from '@expo/vector-icons';
+import { Spacing } from '@/constants/styles';
+import type { Booking, Trip } from '@/types';
 import React from 'react';
 import { RideModal as Modal } from '@/features/navigation/RideModal';
-import { ActivityIndicator, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import type { EdgeInsets } from 'react-native-safe-area-context';
 import { RideInformationAutoDismiss } from '@/features/navigation/RideInformationAutoDismiss';
 
@@ -16,8 +17,11 @@ interface NavigationTripEndModalProps {
   backgroundDisclosureVisible: boolean;
   securityModalVisible: boolean;
   dismissTripEndNotice: () => void;
+  onDismiss?: () => void;
   insets: EdgeInsets;
   trip: Trip | undefined;
+  driverId?: string;
+  bookings?: Booking[];
   handleRatePassengersFromTripEnd: () => void;
 }
 
@@ -26,12 +30,26 @@ export function NavigationTripEndModal({
   backgroundDisclosureVisible,
   securityModalVisible,
   dismissTripEndNotice,
+  onDismiss,
   insets,
   trip,
+  driverId,
+  bookings,
   handleRatePassengersFromTripEnd,
 }: NavigationTripEndModalProps) {
+  const tripId = tripEndNotice?.tripId;
+  const owned = Boolean(tripId && tripId === trip?.id && driverId && driverId === trip?.driverId);
+  const cash = owned && tripId && pendingCashReceipt(tripId, bookings);
+  const paid = owned && bookings && tripId ? paidParticipants(tripId, bookings) : [];
+  const passengers = Array.from(new Map(paid.filter(row => row.passengerId && row.passengerId !== driverId)
+    .map(row => [row.passengerId, { id: row.passengerId, name: row.passengerName || 'Passager' }])).values());
+  const revenue = tripEndNotice?.revenueSummary
+    ? <NavigationTripRevenueSummary summary={tripEndNotice.revenueSummary} />
+    : <Text style={styles.tripRevenueHint}>{tripEndNotice?.revenueSummaryUnavailable
+      ? 'Consultez vos gains dans l’espace conducteur.' : 'Calcul du gain…'}</Text>;
   return (
     <Modal
+      inApp
       visible={
         Boolean(tripEndNotice) &&
         !backgroundDisclosureVisible &&
@@ -40,72 +58,34 @@ export function NavigationTripEndModal({
       transparent
       animationType="slide"
       onRequestClose={dismissTripEndNotice}
+      onDismiss={onDismiss}
     >
       <View style={styles.waypointModalOverlay}>
-        <RideInformationAutoDismiss noticeKey={tripEndNotice?.tripId} onDismiss={dismissTripEndNotice}
-          enabled={Boolean(tripEndNotice?.revenueSummary || tripEndNotice?.revenueSummaryUnavailable)} />
-        <View style={[styles.waypointModalContent, { paddingBottom: Math.max(insets.bottom, Spacing.xl) + Spacing.lg }]}>
+        <View style={[styles.waypointModalContent, {
+          maxHeight: '90%',
+          // Keep the last row above the gesture area, including Android devices
+          // reporting a zero bottom inset with a separate navigation bar.
+          paddingBottom: Math.max(insets.bottom, Spacing.xl) + Spacing.xl,
+        }]}>
           <View style={styles.waypointModalHandle} />
-          <View style={[styles.waypointModalIcon, { backgroundColor: Colors.success }]}>
-            <Ionicons name="flag" size={32} color={Colors.white} />
-          </View>
-          <Text style={styles.waypointModalTitle}>Trajet terminé</Text>
-          <Text style={styles.waypointModalPassenger}>
-            {trip?.arrival?.name ?? 'Destination finale'}
-          </Text>
-          <View style={styles.waypointModalAddressContainer}>
-            <Ionicons name="location" size={18} color={Colors.gray[500]} />
-            <Text style={styles.waypointModalAddress}>
-              {trip?.arrival?.address ?? trip?.arrival?.name ?? 'Arrivée du trajet'}
-            </Text>
-          </View>
-          <Text style={styles.waypointModalWaitingText}>
-            {TRIP_COMPLETED_MESSAGE}
-          </Text>
-          {tripEndNotice?.revenueSummary ? (
-            <NavigationTripRevenueSummary summary={tripEndNotice.revenueSummary} />
-          ) : tripEndNotice?.revenueSummaryUnavailable ? (
-            <View style={styles.tripRevenueLoading}>
-              <Ionicons name="cloud-offline-outline" size={18} color={Colors.gray[500]} />
-              <Text style={styles.tripRevenueHint}>
-                Le détail du gain reste disponible dans l&apos;espace conducteur.
-              </Text>
-            </View>
-          ) : (
-            <View style={styles.tripRevenueLoading}>
-              <ActivityIndicator size="small" color={Colors.primary} />
-              <Text style={styles.tripRevenueHint}>Calcul du montant du trajet…</Text>
-            </View>
-          )}
-          <View
-            style={[
-              styles.waypointGpsStatus,
-              {
-                backgroundColor: Colors.success + '15',
-                borderColor: Colors.success,
-              },
-            ]}
-          >
-            <Ionicons name="checkmark-circle" size={18} color={Colors.success} />
-            <Text style={[styles.waypointGpsStatusText, { color: Colors.success }]}>
-              Fin du trajet confirmée
-            </Text>
-          </View>
-          <View style={styles.waypointModalActions}>
-            <TouchableOpacity
-              style={styles.waypointModalSecondaryButton}
-              onPress={dismissTripEndNotice}
-            >
-              <Text style={styles.waypointModalSecondaryButtonText}>Plus tard</Text>
+          {cash ? <ScrollView style={{ width: '100%', flexGrow: 0 }} bounces={false}>
+            <Text style={styles.waypointModalTitle}>{cash.passengerName || 'Passager'}</Text>
+            <ConfirmCashReceipt booking={cash} />
+            <TouchableOpacity style={[styles.waypointModalSecondaryButton, { flex: 0, minHeight: 44 }]} onPress={dismissTripEndNotice}>
+              <Text style={styles.waypointModalSecondaryButtonText}>Pas encore</Text>
             </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.waypointModalPrimaryButton}
-              onPress={() => void handleRatePassengersFromTripEnd()}
-            >
-              <Ionicons name="star" size={20} color={Colors.white} />
-              <Text style={styles.waypointModalPrimaryButtonText}>Noter</Text>
+          </ScrollView> : passengers.length > 0 && driverId && tripId ? (
+            <RideRatingPrompt key={`${driverId}:${tripId}`} userId={driverId} tripId={tripId} passengers={passengers}
+              summary="Trajet terminé · Mes gains" details={revenue}
+              onClose={dismissTripEndNotice} onMore={handleRatePassengersFromTripEnd} />
+          ) : <>
+            <RideInformationAutoDismiss noticeKey={tripId} onDismiss={dismissTripEndNotice} />
+            <Text style={styles.waypointModalTitle}>Trajet terminé</Text>
+            <ScrollView bounces={false}>{revenue}</ScrollView>
+            <TouchableOpacity style={[styles.waypointModalSecondaryButton, { flex: 0, minHeight: 44 }]} onPress={dismissTripEndNotice}>
+              <Text style={styles.waypointModalSecondaryButtonText}>Fermer</Text>
             </TouchableOpacity>
-          </View>
+          </>}
         </View>
       </View>
     </Modal>

@@ -7,11 +7,12 @@ const nodes = x => Array.isArray(x) ? x.flatMap(nodes) : React.isValidElement(x)
 
 test('passengers load their bookings and history, never publication-only endpoints even after a role change', () => {
   const hooks = hookHarness(), reads = [];
+  const params = {};
   const state = { auth: { user: { id: 'fixture', role: 'passenger' } } };
   const { useTripsScreenState } = loader({
     react: hooks.react,
     '@/store/hooks': { useAppSelector: fn => fn(state) },
-    'expo-router': { useRouter: () => ({}) },
+    'expo-router': { useRouter: () => ({}), useLocalSearchParams: () => params },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 24 }) },
     '@/contexts/TutorialContext': { useTutorialGuide: () => ({ shouldShow: false }) },
     './useTripEditReferences': { useTripEditReferences: () => ({}) },
@@ -32,6 +33,14 @@ test('passengers load their bookings and history, never publication-only endpoin
   model = hooks.render(useTripsScreenState);
   assert.equal(model.mainTab, 'published');
   assert.deepEqual(reads.slice(1), [['recurring', false], ['vehicles', false]]);
+  model.setMainTab('bookings');
+  model.setSearchQuery('Autre lieu');
+  params.publications = '1';
+  hooks.render(useTripsScreenState);
+  model = hooks.render(useTripsScreenState);
+  assert.deepEqual([model.mainTab, model.subTab, model.searchQuery], ['published', 'upcoming', '']);
+  model.setSubTab('completed');
+  assert.equal(hooks.render(useTripsScreenState).subTab, 'completed');
   state.auth.user.role = 'passenger';
   model.setMainTab('published');
   assert.equal(hooks.render(useTripsScreenState).mainTab, 'bookings');

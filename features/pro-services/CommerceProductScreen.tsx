@@ -45,7 +45,7 @@ export function CommerceProductScreen({ id }: { id: string }) {
     try {
       const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', quality: 1, base64: false, exif: false, allowsEditing: false, allowsMultipleSelection: false });
       if (result.canceled || !current()) return;
-      prepared = await prepareDocumentPhoto(result.assets[0].uri, 5 * 1024 * 1024);
+      prepared = await prepareDocumentPhoto(result.assets[0].uri, 5 * 1024 * 1024, current);
       if (!current()) return;
       if (!prepared) { setMessage('Choisissez une image de moins de 5 Mo.'); return; }
       const form = new FormData();

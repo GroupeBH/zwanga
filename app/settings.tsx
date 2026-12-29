@@ -1,6 +1,7 @@
 import { useSettingsAccountActions } from '../hooks/settings/useSettingsAccountActions';
 import { styles } from '../features/screen-styles/app/settings/index';
 import { UpdateAnnouncementsChoice } from '@/components/UpdateAnnouncementsChoice';
+import { RetentionChoices } from '@/components/RetentionChoices';
 import { TutorialOverlay } from '@/components/TutorialOverlay';
 import { useDialog } from '@/components/ui/DialogProvider';
 import { ICON_BUTTON_TARGET } from '@/constants/accessibility';
@@ -104,6 +105,7 @@ export default function SettingsScreen() {
 
         {/* Notifications */}
         <UpdateAnnouncementsChoice />
+        {user?.id && <RetentionChoices key={user.id} account={user.id} />}
         <Animated.View entering={FadeInDown.delay(100)} style={styles.section}>
           <Text style={styles.sectionLabel}>NOTIFICATIONS</Text>
           <View style={styles.card}>

@@ -2,6 +2,7 @@ import { getTabBarMetrics } from '@/constants/navigation';
 import { Spacing } from '@/constants/styles';
 import { useDisplayReadsEnabled } from '@/hooks/useDisplayReads';
 import { HOME_MAP_PADDING } from '@/features/home/homeMapAppearance';
+import { homeSheetStops, type SheetLevel } from '@/features/home/homeSheetSizing';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Platform, useWindowDimensions, type LayoutChangeEvent,
@@ -59,7 +60,7 @@ export function useHomeSheet({
   hasRequestPickup = false,
 }: Props) {
   const { fontScale } = useWindowDimensions();
-  const [tripsSheetOpen, setTripsSheetOpen] = useState(true);
+  const [sheetLevel, setSheetLevel] = useState<SheetLevel>(1);
   const sheetOffline = !useDisplayReadsEnabled(true);
 
   const firstName = currentUser?.firstName?.trim() || currentUser?.name?.trim().split(/\s+/)[0] || '';
@@ -84,27 +85,28 @@ export function useHomeSheet({
   }, []);
   const viewportHeight = viewport?.width === width ? viewport.height
     : height - (Platform.OS === 'ios' ? 0 : tabBarMetrics.height);
-  const availableHeight = viewportHeight - sheetBottomOffset;
+  const availableHeight = Math.max(0, viewportHeight - sheetBottomOffset);
   // Priorities are overlays, not layout content: adding/removing one must never
   // resize the native map or push the discovery panel down.
-  const openSheetHeight = Math.min(availableHeight * (fontScale > 1.3 ? 0.66 : isDriver ? 0.54 : 0.58), 680);
-
-  const retractedSheetHeight = 78;
-
-  const effectiveTripsSheetOpen = tripsSheetOpen && !isHomeSheetLockedRetracted && !hasRequestPickup;
+  const topInset = insets.top || 0;
+  const stops = useMemo(() => homeSheetStops(availableHeight, topInset, isDriver, fontScale),
+    [availableHeight, topInset, isDriver, fontScale]);
+  const level = sheetLevel === 2 && stops[2] === stops[1] ? 1 : sheetLevel;
+  const locked = isHomeSheetLockedRetracted || hasRequestPickup;
+  const effectiveTripsSheetOpen = level !== 0 && !locked;
 
   // An ongoing ride gets a compact summary with a real navigation action, not
   // the disabled collapsed discovery handle. Leave at least 45% to the map.
   const ongoingSheetHeight = Math.min(288, availableHeight * 0.55);
   const pickupSheetHeight = Math.min(fontScale > 1.3 ? 420 : 350, availableHeight * (fontScale > 1.3 ? 0.66 : 0.58));
   const sheetHeight = hasRequestPickup ? pickupSheetHeight : isHomeSheetLockedRetracted ? ongoingSheetHeight
-    : effectiveTripsSheetOpen ? openSheetHeight : retractedSheetHeight;
+    : stops[level];
 
   const [sheetMeasurement, setSheetMeasurement] = useState<{ height: number; width: number; open: boolean; expectedHeight: number } | null>(null);
   // Native layout events can arrive after blur, rotation, collapse or unmount.
   // Each committed layout context invalidates callbacks from the previous one.
-  const layoutContext = useMemo(() => ({ width, open: effectiveTripsSheetOpen, isScreenActive, sheetHeight }),
-    [width, effectiveTripsSheetOpen, isScreenActive, sheetHeight]);
+  const layoutContext = useMemo(() => ({ width, open: effectiveTripsSheetOpen, isScreenActive, sheetHeight, stops, locked }),
+    [width, effectiveTripsSheetOpen, isScreenActive, sheetHeight, stops, locked]);
   const liveLayoutContext = useRef<typeof layoutContext | null>(null);
   useLayoutEffect(() => {
     // A hidden sheet may settle after a cached/network update. Retain its current
@@ -112,6 +114,18 @@ export function useHomeSheet({
     liveLayoutContext.current = layoutContext;
     return () => { liveLayoutContext.current = null; };
   }, [isScreenActive, layoutContext]);
+  // Resize the native map at most once for a downward pull and once on settlement.
+  // Pixel-by-pixel motion belongs to the handle on the UI thread.
+  const [preview, setPreview] = useState<{ context: typeof layoutContext; down: boolean } | null>(null);
+  const dragging = preview?.context === layoutContext;
+  const beginResize = useCallback((down: boolean) => {
+    if (isScreenActive && !locked && liveLayoutContext.current === layoutContext) setPreview({ context: layoutContext, down });
+  }, [isScreenActive, locked, layoutContext]);
+  const finishResize = useCallback((next: SheetLevel) => {
+    if (!isScreenActive || locked || liveLayoutContext.current !== layoutContext) return;
+    setPreview(null);
+    setSheetLevel(next);
+  }, [isScreenActive, locked, layoutContext]);
   // Measure only to position the map control. Never feed this height back into
   // the sheet itself: its viewport determines its height, without a layout loop.
   const onSheetLayout = useCallback((event: LayoutChangeEvent) => {
@@ -127,7 +141,7 @@ export function useHomeSheet({
   const displayedSheetHeight = sheetMeasurement?.width === width
     && sheetMeasurement.open === effectiveTripsSheetOpen && sheetMeasurement.expectedHeight === sheetHeight ? sheetMeasurement.height : sheetHeight;
   const locationButtonBottom = sheetBottomOffset + displayedSheetHeight + Spacing.md;
-  const mapBottomOffset = sheetBottomOffset + sheetHeight - 26;
+  const mapBottomOffset = sheetBottomOffset + (dragging && preview.down ? stops[0] : sheetHeight) - 26;
   const priorityTop = (insets.top || 0) + Spacing.lg + (fontScale > 1.3 && isDriver ? 150 : 56);
   const priorityBottom = sheetBottomOffset + sheetHeight + 72;
   // On short screens use the space BESIDE the location control instead of
@@ -137,7 +151,7 @@ export function useHomeSheet({
     bottom: compactPriorities ? sheetBottomOffset + sheetHeight + 12 : priorityBottom,
     compact: compactPriorities };
   const homeMapPadding = HOME_MAP_PADDING;
-  const showLocationLegend = !(hasMapPriorities && compactPriorities);
+  const showLocationLegend = !(hasMapPriorities && compactPriorities) && (locked || level !== 2);
 
   const tripCardWidth = Math.min(width - 40, 354);
 
@@ -174,18 +188,19 @@ export function useHomeSheet({
   }, [isRequestsSheetMode, router]);
 
   const toggleTripsSheet = useCallback(() => {
-    if (isHomeSheetLockedRetracted) {
-      return;
-    }
-
-    setTripsSheetOpen((current) => !current);
-  }, [isHomeSheetLockedRetracted]);
+    if (locked || !isScreenActive) return;
+    setPreview(null);
+    setSheetLevel(current => current === 0 ? 1 : 0);
+  }, [locked, isScreenActive]);
+  const sheetSizing = useMemo(() => ({ stops, level, dragging, beginResize, finishResize }),
+    [stops, level, dragging, beginResize, finishResize]);
   return {
     firstName,
     profileInitial,
     unreadNotifications,
     sheetBottomOffset,
     sheetHeight,
+    sheetSizing,
     onSheetLayout,
     effectiveTripsSheetOpen,
     toggleTripsSheet,

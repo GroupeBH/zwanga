@@ -227,12 +227,12 @@ export function ServiceContactStep({ controller: c, inlineErrors }: { controller
   );
 }
 
-export function DocumentDetailsFields({ controller: c }: { controller: Form }) {
+export function DocumentDetailsFields({ controller: c, commentOnly }: { controller: Form; commentOnly?: boolean }) {
   return <View style={f.section}>
-    <Field label="Véhicule concerné" editable={!c.locked} value={c.form.vehicleDescription} maxLength={180}
-      placeholder="Marque et modèle" onChangeText={value => c.change('vehicleDescription', value)} />
-    <Field label="Plaque d’immatriculation" editable={!c.locked} value={c.form.plate} maxLength={40}
-      autoCapitalize="characters" placeholder="Si vous en avez une" onChangeText={value => c.change('plate', value)} />
+    {!commentOnly && <Field label="Véhicule concerné" editable={!c.locked} value={c.form.vehicleDescription} maxLength={180}
+      placeholder="Marque et modèle" onChangeText={value => c.change('vehicleDescription', value)} />}
+    {!commentOnly && <Field label="Plaque d’immatriculation" editable={!c.locked} value={c.form.plate} maxLength={40}
+      autoCapitalize="characters" placeholder="Si vous en avez une" onChangeText={value => c.change('plate', value)} />}
     <Field label="Votre commentaire" editable={!c.locked} value={c.form.description} maxLength={2000} multiline
       placeholder="Par exemple : renouvellement d’un document expiré…" onChangeText={value => c.change('description', value)} />
   </View>;

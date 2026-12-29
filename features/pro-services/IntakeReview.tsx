@@ -1,17 +1,18 @@
 import { Ionicons } from '@expo/vector-icons';
-import React from 'react';
-import { Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { Text, TouchableOpacity, View } from 'react-native';
 import type { ProOffering, ProApplication } from '@/types/proServices';
 import { priceSelection } from './documentIntake';
 import { d, flow } from './documentFlow.styles';
 import { proAmount } from './model';
 
-export function IntakeReview({ offering, application }: { offering: ProOffering; application: ProApplication }) {
+export function IntakeReview({ offering, application, signing, indicative }: { offering: Pick<ProOffering, 'intake' | 'documentOptions'>; application: ProApplication; signing?: boolean; indicative?: boolean }) {
+  const [expanded, setExpanded] = useState(false);
   const policy = offering.intake!;
-  const price = priceSelection(policy, application);
+  const price = priceSelection(policy, application, !indicative);
   if (!price) return <View style={d.notice} accessibilityRole="alert">
     <Ionicons name="alert-circle-outline" size={20} color="#B42318" />
-    <Text style={d.error}>Modifiez les documents. Un tarif ou une pièce manque pour ce véhicule.</Text>
+    <Text style={d.error}>Vérifiez les tarifs des documents pour ce véhicule.</Text>
   </View>;
   const money = (n: number) => proAmount(n, 'USD');
   const min = Math.floor(price.total / 12), max = Math.ceil(price.total / 12);
@@ -22,12 +23,17 @@ export function IntakeReview({ offering, application }: { offering: ProOffering;
   </View>;
   return <View style={{ gap: 12 }}>
     <View style={d.highlight} accessible
-      accessibilityLabel={`Prix total ${money(price.total)}, frais et taxes inclus. Ou 12 mensualités de ${monthly}.`}>
-      <Text style={d.eyebrow}>Prix total</Text>
+      accessibilityLabel={`${indicative ? 'Estimation' : 'Total'} ${money(price.total)}, frais et taxes inclus. 12 mensualités de ${monthly}.`}>
+      <Text style={d.eyebrow}>{indicative ? 'Coût global estimé' : 'Prix total'}</Text>
       <Text style={d.amount}>{money(price.total)}</Text>
-      <Text style={d.body}>Frais et taxes inclus · ou 12 mensualités de {monthly}</Text>
+      <Text style={d.body}>12 mensualités de {monthly} · frais et taxes inclus</Text>
     </View>
-    <View style={d.card}>
+    {indicative && <TouchableOpacity accessibilityRole="button" accessibilityState={{ expanded }}
+      onPress={() => setExpanded(!expanded)} style={[d.row, { minHeight: 44 }]}>
+      <Text style={[d.progressStep, d.fill]}>{expanded ? 'Masquer le détail' : 'Voir les documents et les frais'}</Text>
+      <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} color={flow.accentText} size={18} />
+    </TouchableOpacity>}
+    {(!indicative || expanded) && <View style={d.card}>
       <Text style={d.label}>Détail du prix</Text>
       {price.rows.map(row => line(row.code,
         offering.documentOptions.find(item => item.code === row.code)?.label ?? row.code, money(row.amountMinor)))}
@@ -35,8 +41,8 @@ export function IntakeReview({ offering, application }: { offering: ProOffering;
       <View style={d.divider} />
       {line('total', 'Total', money(price.total), true)}
       {!!policy.repaymentInstructions && <Text style={d.small}>{policy.repaymentInstructions}</Text>}
-    </View>
-    <View style={d.card}>
+    </View>}
+    {!indicative && !signing && <View style={d.card}>
       <View style={d.row}>
         <Ionicons name="document-attach-outline" size={20} color={flow.ink} />
         <Text style={[d.label, d.fill]}>Pièces à joindre · {price.pieces.length}</Text>
@@ -45,10 +51,10 @@ export function IntakeReview({ offering, application }: { offering: ProOffering;
       <View style={d.chips}>{price.pieces.map(piece => <View key={piece} style={d.tag}>
         <Text style={d.tagText}>{piece}</Text>
       </View>)}</View>
-    </View>
-    <View style={d.notice}>
+    </View>}
+    {!indicative && <View style={d.notice}>
       <Ionicons name="calendar-outline" size={20} color={flow.ink} />
       <Text style={[d.body, d.fill]}>Identité vérifiée requise. Après signature, Zwanga proposera un rendez-vous à {policy.city}. Apportez les originaux.</Text>
-    </View>
+    </View>}
   </View>;
 }

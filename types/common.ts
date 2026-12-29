@@ -9,7 +9,7 @@ export type TripRequestVehicleType =
   | 'motorcycle_2_wheels'
   | 'motorcycle_3_wheels';
 
-export type TripStatus = 'upcoming' | 'ongoing' | 'completed' | 'cancelled';
+export type TripStatus = 'upcoming' | 'ongoing' | 'completed' | 'cancelled' | 'expired';
 
 export type RecurringTripStatus = 'active' | 'paused';
 

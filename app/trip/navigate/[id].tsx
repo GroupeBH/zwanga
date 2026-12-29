@@ -104,12 +104,16 @@ function DriverNavigationScreen() {
                   ? 'Trajet terminé'
                   : model.session.foundation.data.trip?.status === 'cancelled'
                     ? 'Trajet annulé'
-                    : 'Navigation en pause'}
+                    : model.session.foundation.data.trip?.status === 'expired'
+                      ? 'Trajet expiré'
+                      : 'Navigation en pause'}
             </Text>
             <Text style={styles.preStartText}>
               {model.session.foundation.data.trip?.status === 'upcoming'
                 ? 'Appuyez sur le bouton pour partir et suivre la carte.'
-                : 'Vous pouvez revenir au trajet.'}
+                : model.session.foundation.data.trip?.status === 'expired'
+                  ? 'Retrouvez les détails de ce trajet dans votre historique.'
+                  : 'Vous pouvez revenir au trajet.'}
             </Text>
             <View style={styles.preStartActions}>
               <TouchableOpacity
@@ -183,6 +187,8 @@ function DriverNavigationScreen() {
 
 
       <NavigationTripEndModal
+        driverId={model.session.foundation.data.driverId}
+        bookings={model.session.foundation.data.offlineBookings ? undefined : model.session.foundation.data.bookings}
         tripEndNotice={model.session.foundation.mapState.tripEndNotice}
         backgroundDisclosureVisible={model.session.foundation.mapState.backgroundDisclosureVisible}
         securityModalVisible={assistanceOrSecurityVisible}
@@ -263,7 +269,7 @@ function DriverNavigationScreen() {
         setWaypointModalVisible={model.session.foundation.mapState.setWaypointModalVisible}
         openReportForWaypoint={model.pickupActions.openReportForWaypoint}
       />
-      <NavigationAssistanceModals assistance={assistance} role="driver" insets={model.session.foundation.data.insets}
+      <NavigationAssistanceModals tripId={model.session.foundation.data.tripId} assistance={assistance} role="driver" insets={model.session.foundation.data.insets}
         blocked={model.session.foundation.mapState.backgroundDisclosureVisible} />
     </View>
     </RideOverlayScope>

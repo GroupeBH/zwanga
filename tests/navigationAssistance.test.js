@@ -231,15 +231,26 @@ test('assistance mounts only the requested sheet and yields to location permissi
   props.assistance.panel = 'contacts'; assert.equal(NavigationAssistanceModals(props).type, 'Contacts');
 });
 
-test('SOS lists the existing emergency contacts and never calls on opening', () => {
+test('SOS keeps police calls separate and requires confirmation before notifying support', async () => {
+  const prompts = []; const sent = [];
   const calls = []; const hooks = hookHarness();
-  const load = loader({ react: { ...React, ...hooks.react }, 'react-native': { ...native, Modal: 'Modal', Linking: { openURL: async url => calls.push(url) } },
+  const load = loader({ react: { ...React, ...hooks.react }, 'react-native': { ...native, Modal: 'Modal', Alert: { alert: (...args) => prompts.push(args) }, Linking: { openURL: async url => calls.push(url) } },
+    '@/store/api/safetyApi': { useCreateSafetyAlertMutation: () => [(data) => {
+      sent.push(data); return { unwrap: async () => ({}) };
+    }, { isLoading: false }] },
     '@expo/vector-icons': { Ionicons: 'Icon' }, '../screen-styles/app/trip/detail/index': { styles: {} },
     '@/components/ui/DialogProvider': { useDialog: () => ({ showDialog() {} }) },
     '@/constants/policeContacts': { POLICE_CONTACTS: [{ id: 'test-only', label: 'Numéro de test', phone: '123456' }] },
   });
   const { TripSosModal } = load('features/trip-detail/TripSosModal.tsx');
-  const tree = TripSosModal({ sosModalVisible: true, closeSosModal() {}, insets: { bottom: 34 } });
+  const tree = hooks.render(() => TripSosModal({ sosModalVisible: true, tripId: 'trip', bookingId: 'booking', closeSosModal() {}, insets: { bottom: 34 } }));
+  assert.deepEqual(sent, []); assert.deepEqual(prompts, []);
+  all(tree).find(n => n.props?.accessibilityLabel === 'Alerter l’assistance Zwanga').props.onPress();
+  assert.deepEqual(sent, []); assert.equal(prompts[0][2][0].style,'cancel');
+  const confirm = prompts[0][2][1].onPress;
+  await Promise.all([confirm(), confirm()]);
+  assert.deepEqual(sent, [{ type: 'emergency', tripId: 'trip', bookingId: 'booking' }]);
+  assert.equal(prompts[1][0], 'SOS enregistré');
   assert.equal(tree.props.visible, true);
   const { PoliceContactPanel } = load('components/PoliceContactPanel.tsx');
   hooks.render(() => PoliceContactPanel({})); assert.deepEqual(calls, []); hooks.unmount();

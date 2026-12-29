@@ -5,27 +5,26 @@ const { hookHarness } = require('./helpers/hookHarness.cjs');
 const options = Array.from({ length: 13 }, (_, i) => ({ code: `doc-${i}`, label: `Document ${i}` }));
 const nodes = n => n == null || typeof n === 'boolean' ? [] : Array.isArray(n) ? n.flatMap(nodes) : [n, ...nodes(n.props?.children)];
 
-test('document paging cannot jump pages, double advance, or retain a reviewed state after a catalogue/vehicle change', () => {
+test('one catalogue requires a fresh explicit choice when the vehicle or document list changes', () => {
   const h = hookHarness();
-  const { useDocumentPages } = loader({ react: h.react })('features/pro-services/useDocumentPages.ts');
+  const { useDocumentReview } = loader({ react: h.react })('features/pro-services/useDocumentReview.ts');
   let active = true, context = 'moto', docs = options;
-  const render = () => h.render(() => useDocumentPages(docs, context, active));
-  let p = render(); assert.equal(p.reviewed, false); p.change(3); assert.equal(render().page, 0);
-  p = render(); p.change(1); p.change(1); assert.equal(render().page, 1);
-  p.change(2); assert.equal(render().page, 1, 'a stale first-page callback cannot skip another page');
-  assert.equal(p.confirm(), false);
-  render().change(2); render().change(3); assert.equal(render().reviewed, false);
+  const render = () => h.render(() => useDocumentReview(docs, context, active));
+  const initial = render();
+  assert.equal(initial.reviewed, false);
+  assert.equal(initial.confirm(), true);
+  assert.equal(render().reviewed, true);
+  active = false; assert.equal(render().confirm(), false);
+  active = true; context = 'taxi'; assert.equal(render().reviewed, false);
+  assert.equal(initial.confirm(), false);
   assert.equal(render().confirm(), true);
-  render().change(2); assert.equal(render().reviewed, true);
-  active = false; assert.equal(render().confirm(), false); render().change(3); assert.equal(render().page, 2);
-  active = true; context = 'taxi'; assert.equal(render().page, 0); assert.equal(render().reviewed, false);
-  docs = [...options, { code: 'other', label: 'Autre' }]; assert.equal(render().page, 0);
-  docs = options.slice(0, 1); assert.equal(render().reviewed, false); assert.equal(render().last, true); h.unmount();
+  docs = [...options, { code: 'other', label: 'Autre' }]; assert.equal(render().reviewed, false);
+  h.unmount();
 });
 
 for (const mode of ['create', 'full', 'add_documents', 'renewal']) test(`${mode}: first selection can continue immediately, browsing is optional and never submits`, () => {
   const h = hookHarness(); let calls = 0, active = true, back;
-  const c = { step: mode === 'add_documents' ? 0 : 1, additionsOnly: mode === 'add_documents', locked: false,
+  const c = { autosave: { files: { current: new Map() } }, consent: false, step: mode === 'add_documents' ? 0 : 1, additionsOnly: mode === 'add_documents', locked: false,
     fixedDocuments: mode === 'add_documents' ? ['doc-0'] : [], errors: {},
     form: { documents: mode === 'add_documents' ? ['doc-0'] : [], documentVehicleType: 'moto', phone:'00000000', fullName:'Compte Test' },
     next: () => { c.step++; }, goTo: next => { c.step = next; }, submit: () => { calls++; } };
@@ -36,7 +35,7 @@ for (const mode of ['create', 'full', 'add_documents', 'renewal']) test(`${mode}
     '@expo/vector-icons': { Ionicons: 'Icon' }, 'expo-router': { router: {} },
     './ServiceLayout': { ServiceLayout: 'Layout', ServiceButton: 'Action', s: {} },
     './useProServiceForm': { useProServiceForm: () => c }, './ServiceFormFields': {},
-    './DocumentVehicleStep': {}, './ServiceFormReview': {}, './DocumentSupportLink': {},
+    './DocumentIdentityStep': { DocumentIdentityStep: 'Identity' }, './DocumentBasket': { DocumentBasket: 'Basket' }, './DocumentVehicleStep': {}, './ServiceFormReview': {}, './DocumentSupportLink': {},
     './DocumentSelectionStep': { DocumentSelectionStep: 'Documents' },
   })('features/pro-services/ServiceRequestForm.tsx');
   const render = () => h.render(() => ServiceRequestForm({ offering, initial: {}, active,
@@ -44,20 +43,21 @@ for (const mode of ['create', 'full', 'add_documents', 'renewal']) test(`${mode}
   const action = tree => nodes(tree.props.footer).find(n => n.type === 'Action');
   const selection = tree => nodes(tree).find(n => n.type === 'Documents');
   let tree = render();
-  assert.equal(action(tree).props.title, 'Voir les documents suivants');
-  action(tree).props.onPress(); action(tree).props.onPress();
-  assert.equal(selection(render()).props.navigation.page, 1);
-  back(); assert.equal(selection(render()).props.navigation.page, 0);
+  assert.equal(action(tree).props.disabled, true);
+  action(tree).props.onPress();
+  assert.equal(calls, 0);
+  assert.equal(selection(tree).props.offering.documentOptions.length, 13);
   c.form.documents.push('doc-1');
   tree = render();
   assert.equal(action(tree).props.title, 'Continuer avec ma sélection (1)');
-  selection(tree).props.navigation.change(1);
-  assert.equal(selection(render()).props.navigation.page, 1);
-  back();
-  assert.equal(selection(render()).props.navigation.page, 0);
-  assert.equal(calls, 0);
+  assert.deepEqual(nodes(tree.props.footer).find(n => n.type === 'Basket').props.application.documents, ['doc-1']);
+  assert.equal(typeof back, mode === 'add_documents' ? 'undefined' : 'function');
   c.locked = true; tree = render(); assert.equal(action(tree).props.disabled, true); action(tree).props.onPress(); assert.equal(calls, 0);
   c.locked = false; action(render()).props.onPress(); assert.equal(c.step, mode === 'add_documents' ? 1 : 2);
+  assert.equal(action(render()).props.disabled, true);
+  nodes(render()).find(n => n.type === 'Identity').props.onChange({ source: 'kyc' });
+  assert.equal(action(render()).props.disabled, true);
+  c.consent = true;
   action(render()).props.onPress(); assert.equal(calls, 1);
   offering = { ...offering, documentOptions: [...options, { code: 'new', label: 'Nouveau' }] };
   tree = render(); assert.equal(action(tree).props.title, 'Vérifier les documents disponibles');

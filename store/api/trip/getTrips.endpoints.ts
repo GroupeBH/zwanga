@@ -160,7 +160,10 @@ resumeRecurringTrip: builder.mutation<RecurringTripTemplate, string>({
         timeout: CRITICAL_MUTATION_TIMEOUT_MS,
       }),
       transformResponse: (response: ServerTrip) => mapServerTripToClient(response),
-      invalidatesTags: (_result, _error, { id }: { id: string }) => [
+      invalidatesTags: (_result, _error, { id, updates }) => [
+        ...(updates?.status === 'cancelled' ? [
+          { type: 'DriverDispatch' as const, id: 'PRESENCE' }, { type: 'TripRequest' as const, id: 'LIST' }, bookingListTag,
+        ] : []),
         { type: 'Trip', id },
         { type: 'MyTrips', id },
         tripListTag,
@@ -190,6 +193,7 @@ resumeRecurringTrip: builder.mutation<RecurringTripTemplate, string>({
       }),
       transformResponse: (response: ServerTrip) => mapServerTripToClient(response),
       invalidatesTags: (_result, _error, id: string) => [
+        { type: 'DriverDispatch', id: 'PRESENCE' },
         { type: 'Trip', id },
         { type: 'MyTrips', id },
         tripListTag,
@@ -206,6 +210,7 @@ resumeRecurringTrip: builder.mutation<RecurringTripTemplate, string>({
       }),
       transformResponse: (response: ServerTrip) => mapServerTripToClient(response),
       invalidatesTags: (_result, _error, id: string) => [
+        { type: 'DriverDispatch', id: 'PRESENCE' },
         { type: 'Trip', id },
         { type: 'MyTrips', id },
         tripListTag,

@@ -29,6 +29,23 @@ function fixture(waiting = {}, destination = {}) {
   return { props, hooks, calls, render: () => hooks.render(() => Component(props)) };
 }
 
+test('early dropoff uses the ride panel scroll area and reserves one action for the fare and reason chosen', () => {
+  const f = fixture(); Object.assign(f.props.data, { isScreenActive: true, isOnline: true, isRequestingPassengerInterruption: false });
+  f.props.data.booking.pickedUp = true;
+  f.props.interruption.exitPreview = { content: React.createElement('Estimate'),
+    close: () => f.calls.push('close'), send: () => f.calls.push('request') };
+  const tree = f.render();
+  const scroll = all(tree).find(n => n.type === 'Scroll');
+  assert.ok(all(scroll).some(n => n.type === 'Estimate'));
+  assert.equal(all(tree).some(n => n.type === 'RideDetails' || n.type === 'QuickAction'), false);
+  const send = all(scroll).find(n => n.type === 'Button' && words(n) === 'Demander l’arrêt');
+  assert.equal(send.props.disabled, false);
+  send.props.onPress(); assert.deepEqual(f.calls, ['request']);
+  f.props.data.isRequestingPassengerInterruption = true;
+  assert.equal(all(f.render()).find(n => n.type === 'Button' && words(n) === 'Envoi…').props.disabled, true);
+  f.hooks.unmount();
+});
+
 test('pending early dropoff exposes one compact withdrawal action, disabled offline or while saving, hidden after arrival', () => {
   const f = fixture();
   Object.assign(f.props.data, { isScreenActive: true, isOnline: true });
@@ -161,14 +178,14 @@ test('before boarding the panel reads: the driver’s status, who is coming and 
 });
 
 test('onboard: time left and destination, what awaits an answer, the confirmation, then three actions and « Plus »; nothing is lost', () => {
-  const waiting = { canRequest: true, openRequest: () => f.calls.push('stop') };
+  const waiting = { canRequest: true, confirmRequest: () => f.calls.push('stop'), openRequest: () => f.calls.push('editor') };
   const destination = { canRequest: true, openPicker: () => f.calls.push('destination') };
   const f = fixture(waiting, destination);
   Object.assign(f.props.data, { isOnline: true, isScreenActive: true, passengerId: 'p', bookingId: 'b' });
   Object.assign(f.props.data.trip, { driverId: 'd' });
   Object.assign(f.props.data.booking, { pickedUp: true, passengerId: 'p' });
   f.props.presentation = { ...f.props.presentation, displayedRouteDuration: '12 min', displayedRouteDistance: '5 km', remainingDistanceMeters: 5000, isRoadRouteAvailable: true };
-  f.props.interruption = { canRequestPassengerInterruption: true, openPassengerInterruptionDialog: () => f.calls.push('leave') };
+  f.props.interruption = { canRequestPassengerInterruption: true, openPassengerExit: () => f.calls.push('leave') };
   f.props.tripActions.handleShareTrip = () => f.calls.push('share');
   f.props.onContact = () => f.calls.push('contact');
   let tree = f.render();

@@ -82,6 +82,7 @@ test('editing retains its original snapshot while the server refreshes, and neve
   const Screen = loader({
     react: harness.react, 'react-native': native,
     'expo-router': { router: {}, useLocalSearchParams: () => ({ id }) },
+    '@/store/hooks': { useAppSelector: () => ({ id: 'owner' }) }, '@/store/selectors': { selectUser: () => {} },
     '@/features/pro-services/ServiceLayout': layout,
     '@/features/pro-services/ServiceRequestForm': form,
     '@/hooks/useAppIsActive': { useScreenIsActive: () => true },

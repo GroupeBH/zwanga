@@ -94,6 +94,7 @@ test('the actual management hook starts the list from seeded trip and exposes th
   const query = (name, result) => (arg, options) => { calls.push({ name, arg, options }); return { ...result(), refetch: async () => ({}) }; };
   const api = endpoints => new Proxy(endpoints, { get: (target, key) => target[key] ?? (() => [() => {}, {}]) });
   const load = loader({ react: hooks.react,
+    '@/store/api/reviewApi': { useGetMyRatedTripsQuery: () => ({}) },
     '@/store/hooks': { useAppSelector: selector => selector({ auth: { user: { id: 'driver' } }, zwangaApi: { config: { online } } }) },
     '@/store/selectors': { selectUser: state => state.auth.user },
     '@/hooks/useAppIsActive': { useScreenIsActive: () => true },

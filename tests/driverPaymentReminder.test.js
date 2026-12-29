@@ -42,9 +42,12 @@ test('payment request notification opens the specific passenger ride without cha
 test('arrival retains digital collection and exposes cash receipt before a request can close', () => {
   const arrived = { ...booking, status: 'completed', droppedOff: true };
   assert.equal(driverPaymentReminder(trip, 'd', [arrived], undefined, null, now), arrived);
-  const cash = { ...arrived, paymentMode: 'cash' };
+  const cash = { ...arrived, paymentMode: 'cash', paymentStatus: 'not_required' };
   assert.equal(requestCashToCollect({ ...trip, tripRequestId: 'r' }, 'd', [cash]), cash);
-  assert.equal(requestCashToCollect(trip, 'd', [cash]), null);
+  assert.equal(requestCashToCollect(trip, 'd', [cash]), cash);
+  assert.equal(requestCashToCollect(trip, 'd', [{ ...cash, paymentStatus: 'succeeded' }]), null);
+  assert.equal(requestCashToCollect(trip, 'd', [{ ...cash, paymentStatus: 'pending' }]), null);
+  assert.equal(requestCashToCollect(trip, 'other', [cash]), null);
   assert.equal(requestCashToCollect({ ...trip, tripRequestId: 'r' }, 'd', [{ ...cash, cashReceivedAt: 'date' }]), null);
 });
 

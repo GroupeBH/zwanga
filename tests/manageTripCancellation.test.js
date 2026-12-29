@@ -132,6 +132,26 @@ test('booking cancellation still requires confirmation, refuses a boarded passen
   assert.equal(env.calls.feedback.at(-1).type, 'success'); assert.equal(env.params.processing, null); env.h.unmount();
 });
 
+test('manage pause needs no dialog, guards against double taps and awaits passengers when onboard', async () => {
+  for (const onboard of [true, false]) {
+    const h = hookHarness(), request = deferred(), writes = [], dialogs = [];
+    const { useManageTripActions } = loader({
+      react: h.react, 'react-native': native, '@/hooks/navigation/useTripStartTransition': { useTripStartTransition: () => ({}) },
+      '@/services/analytics': { trackEvent: async () => {} },
+    })('hooks/manage-trip/useManageTripActions.ts');
+    const mutation = payload => { writes.push(payload); return { unwrap: () => request.promise }; };
+    const actions = h.render(() => useManageTripActions({
+      trip: { ...trip, status: 'ongoing' }, showDialog: d => dialogs.push(d), showFeedback: () => {}, refreshAll: async () => {},
+      visibleBookings: onboard ? [{ status: 'accepted', pickedUp: true }] : [],
+      pauseTrip: mutation, requestDriverTripInterruption: mutation,
+    }));
+    const pending = actions.handlePauseTrip(); await actions.handlePauseTrip();
+    assert.equal(writes.length, 1);
+    if (onboard) assert.equal(writes[0].reason, 'other'); else assert.equal(writes[0], trip.id);
+    assert.equal(dialogs.length, 0); request.resolve({}); await pending; h.unmount();
+  }
+});
+
 test('trip cancellation coalesces repeated confirmation and goes Home only after server success', async () => {
   const h = hookHarness(); const request = deferred(), dialogs = [], writes = [], feedback = []; let exits = 0;
   const { useManageTripActions } = loader({

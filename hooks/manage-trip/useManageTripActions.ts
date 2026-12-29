@@ -14,6 +14,7 @@ import { getApiErrorMessage } from '@/utils/errorHelpers';
 import { getTripLocationCoordinate } from '@/utils/tripCoordinates';
 import type { Router } from 'expo-router';
 import { useRef } from 'react';
+import { isPendingTripInterruption } from '@/utils/tripInterruption';
 
 interface Params {
   trip: Trip | undefined;
@@ -134,51 +135,23 @@ export function useManageTripActions({
     }
   };
 
-  const handlePauseTrip = async () => {
-    if (!trip) return;
-    const passengersOnBoard = (visibleBookings ?? []).filter(
+  const pauseLock = useRef(false);
+  const handlePauseTrip = async (reason: TripInterruptionReason = 'other') => {
+    if (trip?.status !== 'ongoing' || !visibleBookings || pauseLock.current || isPendingTripInterruption(trip.interruptionRequest?.status)) return;
+    const passengersOnBoard = visibleBookings.some(
       (booking) =>
         booking.status === 'accepted' &&
         hasPassengerBoarded(booking) &&
         !hasPassengerDroppedOff(booking),
     );
 
-    if (passengersOnBoard.length === 0) {
-      showDialog({
-        variant: 'warning',
-        title: 'Interrompre le trajet',
-        message: "Aucun passager n'est à bord. Vous pouvez interrompre ce trajet directement.",
-        actions: [
-          { label: 'Annuler', variant: 'ghost' },
-          {
-            label: 'Interrompre',
-            variant: 'secondary',
-            onPress: pauseTripWithoutPassengerConfirmation,
-          },
-        ],
-      });
-      return;
+    pauseLock.current = true;
+    try {
+      if (passengersOnBoard) await sendDriverInterruptionRequest(reason);
+      else if (reason !== 'emergency') await pauseTripWithoutPassengerConfirmation();
+    } finally {
+      pauseLock.current = false;
     }
-
-    showDialog({
-      variant: 'warning',
-      title: 'Demander une interruption',
-      message:
-        'Cette interruption devra être confirmée par tous les passagers à bord avant de prendre effet.',
-      actions: [
-        { label: 'Annuler', variant: 'ghost' },
-        {
-          label: 'Urgence',
-          variant: 'danger',
-          onPress: () => sendDriverInterruptionRequest('emergency'),
-        },
-        {
-          label: 'Autre raison',
-          variant: 'secondary',
-          onPress: () => sendDriverInterruptionRequest('other'),
-        },
-      ],
-    });
   };
 
   const handleOpenNavigation = () => {

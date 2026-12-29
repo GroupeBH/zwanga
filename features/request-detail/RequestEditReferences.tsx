@@ -1,6 +1,6 @@
 import { RequestReferenceField } from '@/components/trip-request/RequestReferenceField';
 import type { MapLocationSelection } from '@/features/location-picker/locationPickerModel';
-import { requiresRequestReference } from '@/features/trip-request/requestReference';
+import { suggestRequestReference } from '@/features/trip-request/requestReference';
 
 export interface RequestEditReferenceProps {
   editDepartureLocation: MapLocationSelection | null;
@@ -19,7 +19,7 @@ export function RequestEditReferences(props: RequestEditReferenceProps & {
     const address = departure ? props.editDepartureAddress : props.editArrivalAddress;
     const location = props.editAddressInputMode === 'map'
       ? departure ? props.editDepartureLocation : props.editArrivalLocation : null;
-    return <RequestReferenceField key={target} target={target} required={requiresRequestReference(address, location)}
+    return <RequestReferenceField key={target} target={target} suggested={suggestRequestReference(address, location)}
       value={departure ? props.editDepartureReference : props.editArrivalReference}
       onChangeText={departure ? props.setEditDepartureReference : props.setEditArrivalReference} />;
   })}</>;

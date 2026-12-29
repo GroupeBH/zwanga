@@ -101,7 +101,7 @@ export function DriverNavigationTopPanel({ model, assistance, onCompleteTrip, do
     <DriverRideWaiting bookings={data.bookings} trip={data.trip} onPendingChange={setStopOpen}
       actions={actions} active={actionsActive} />
     {cashToCollect && data.isScreenActive && !offline && !hasUrgentDropoff && !hasPendingBooking && <View>
-      <Text style={styles.collectionTitle}>Arrivée confirmée · règlement en attente</Text>
+      <Text style={styles.collectionTitle}>{cashToCollect.passengerName || 'Passager'} · Arrivée confirmée</Text>
       <ConfirmCashReceipt booking={cashToCollect} />
     </View>}
     {!stepId && reminder}

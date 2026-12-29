@@ -10,12 +10,17 @@ export async function discardDocumentPhoto(uri: string) {
   } catch { /* Temporary files can already have been evicted. */ }
 }
 
-export async function prepareDocumentPhoto(uri: string, maxBytes = MAX_BYTES): Promise<string | null> {
+export async function prepareDocumentPhoto(uri: string, maxBytes = MAX_BYTES, current = () => true): Promise<string | null> {
+  // Native steps cannot be interrupted. After leaving the form, release their
+  // results in the finally blocks without starting the next costly step.
+  if (!current()) return null;
   const { Image, ImageManipulator, SaveFormat } = await photoModules();
   const { getInfoAsync } = await import('expo-file-system/legacy');
+  if (!current()) return null;
   // Request sampling in the native decoder instead of resizing a full camera bitmap in JS.
   const source = await Image.loadAsync(uri, { maxWidth: MAX_EDGE, maxHeight: MAX_EDGE });
   try {
+    if (!current()) return null;
     const context = ImageManipulator.manipulate(source);
     try {
       if (Math.max(source.width, source.height) > MAX_EDGE) {
@@ -24,11 +29,14 @@ export async function prepareDocumentPhoto(uri: string, maxBytes = MAX_BYTES): P
       const image = await context.renderAsync();
       try {
         for (const compress of [0.8, 0.6]) {
+          if (!current()) return null;
           const photo = await image.saveAsync({ format: SaveFormat.JPEG, compress });
           if (!photo.uri || photo.uri === uri) throw new Error('Copie temporaire indisponible');
           let keep = false;
           try {
+            if (!current()) return null;
             const info = await getInfoAsync(photo.uri);
+            if (!current()) return null;
             if (!info.exists || info.isDirectory || !Number.isSafeInteger(info.size) || info.size <= 0)
               throw new Error('Photo illisible');
             if (info.size <= maxBytes) {

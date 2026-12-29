@@ -9,6 +9,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.media.AudioManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -61,6 +62,11 @@ public final class RideAlertAudioService extends Service {
     return end;
   }
   static boolean allowed(Context c, String channel) {
+    return allowedSound(c, channel) != null;
+  }
+  // Reuse the URI checked for this start. A second Binder read could find
+  // a deleted channel. The player keeps checking policy throughout playback.
+  private static Uri allowedSound(Context c, String channel) {
     try {
       AudioManager audio = (AudioManager)c.getSystemService(AUDIO_SERVICE);
       NotificationManager manager = (NotificationManager)c.getSystemService(NOTIFICATION_SERVICE);
@@ -68,19 +74,19 @@ public final class RideAlertAudioService extends Service {
           audio.getMode() != AudioManager.MODE_NORMAL || audio.getRingerMode() != AudioManager.RINGER_MODE_NORMAL ||
           audio.getStreamVolume(AudioManager.STREAM_NOTIFICATION) == 0 ||
           manager.getCurrentInterruptionFilter() != NotificationManager.INTERRUPTION_FILTER_ALL ||
-          !RideNotificationBundle.channel(channel)) return false;
+          !RideNotificationBundle.channel(channel)) return null;
       NotificationChannel settings = manager.getNotificationChannel(channel);
-      if (settings == null || settings.getImportance() < 3 || settings.getSound() == null) return false;
+      if (settings == null || settings.getImportance() < 3 || settings.getSound() == null) return null;
       NotificationChannel visible = manager.getNotificationChannel(CHANNEL);
-      if (visible != null && (visible.getImportance() < 4 || visible.getSound() != null)) return false;
+      if (visible != null && (visible.getImportance() < 4 || visible.getSound() != null)) return null;
       if (Build.VERSION.SDK_INT >= 28 && visible != null && visible.getGroup() != null) {
         NotificationChannelGroup presentationGroup = manager.getNotificationChannelGroup(visible.getGroup());
-        if (presentationGroup != null && presentationGroup.isBlocked()) return false;
+        if (presentationGroup != null && presentationGroup.isBlocked()) return null;
       }
       NotificationChannelGroup group = Build.VERSION.SDK_INT >= 28 && settings.getGroup() != null ?
         manager.getNotificationChannelGroup(settings.getGroup()) : null;
-      return group == null || !group.isBlocked();
-    } catch (Exception ignored) { return false; }
+      return group == null || !group.isBlocked() ? settings.getSound() : null;
+    } catch (Exception ignored) { return null; }
   }
   static boolean startPublished(Context c, String id) {
     Bundle report = null;
@@ -137,16 +143,18 @@ public final class RideAlertAudioService extends Service {
   @Override public int onStartCommand(Intent intent, int flags, int startId) {
     if (intent == null) { stopSelfResult(startId); return START_NOT_STICKY; }
     String nextId = intent.getStringExtra("card");
-    Notification found = null; Bundle read = null; boolean current = false;
+    Notification found = null; Bundle read = null; Uri sound = null;
     try {
       found = nextId == null ? null : RidePresentationExpiry.find(this, nextId);
       read = data(found);
-      current = read != null && identity(read).equals(intent.getStringExtra("identity")) &&
+      if (read != null && identity(read).equals(intent.getStringExtra("identity")) &&
         NativeRideDelivery.owns(this, read.getString("driverId")) && !NativeRideDelivery.foreground() &&
-        deadline(read, System.currentTimeMillis()) > System.currentTimeMillis() && allowed(this, originalChannel(found));
+        deadline(read, System.currentTimeMillis()) > System.currentTimeMillis()) {
+        sound = allowedSound(this, originalChannel(found));
+      }
     } catch (Exception ignored) { /* An unreadable card is an obsolete alert. */ }
     final Notification live = found; final Bundle data = read;
-    if (!current) {
+    if (sound == null) {
       // The alert became obsolete between startForegroundService() and this delivery
       // (card removed, application opened, deadline passed, sound no longer allowed).
       if (!foreground) { acknowledgeForegroundStart(); stopSelfResult(startId); }
@@ -179,7 +187,7 @@ public final class RideAlertAudioService extends Service {
       foreground = true; active = new WeakReference<>(this);
       banner = new RideUnlockBanner(this);
       main.postDelayed(() -> { if (valid()) RidePresentationExpiry.schedulePublished(this, id); }, 150);
-      player = new RideAlertAudioSession(this, manager.getNotificationChannel(channel).getSound(),
+      player = new RideAlertAudioSession(this, sound,
         Math.max(0, deadline - System.currentTimeMillis()), this::valid,
         () -> main.post(() -> { if (generation == attempt) finishAlert(); }),
         (stage, reason) -> audioObservation(this, data, stage, reason));

@@ -21,7 +21,8 @@ export function ProfileDriverAvailabilityEntry() {
     </View>
     <View style={styles.copy}>
       <Text style={[menuStyles.menuText, styles.title]}>Localisation et alertes</Text>
-      <Text style={styles.description}>{data.needsLocationRefresh
+      <Text style={styles.description}>{data.activeTripId ? 'En trajet'
+        : data.driverOnline === false ? 'Hors ligne' : data.needsLocationRefresh
         ? 'Actualisez votre position pour recevoir les commandes proches.'
         : 'Partage de position et réglages des notifications'}</Text>
     </View>

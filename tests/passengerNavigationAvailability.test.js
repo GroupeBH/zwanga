@@ -22,6 +22,17 @@ test('old departure dates never expire ongoing or paused rides; completed rides 
   assert.equal(resolve({ ...base, booking: { ...booking, status: 'completed' } }).feedback.title, 'Trajet terminé');
 });
 
+test('an expired pause closes tracking but a finished passenger keeps access to receipts', () => {
+  const expired = { ...trip, status: 'expired', startedAt: trip.departureTime };
+  const feedback = resolve({ ...base, booking, trip: expired }).feedback;
+  assert.equal(feedback.title, 'Trajet expiré');
+  assert.doesNotMatch(feedback.message, /sans démarrage/);
+  assert.equal(resolve({ ...base, booking: { ...booking, status: 'expired' }, trip }).feedback.title, 'Trajet expiré');
+  for (const done of [{ status: 'completed' }, { droppedOff: true }]) {
+    assert.equal(resolve({ ...base, booking: { ...booking, ...done }, trip: expired }).feedback, null);
+  }
+});
+
 test('expiry and cancellation use confirmed facts rather than a generic missing reservation', () => {
   for (const current of [{ ...trip, status: 'upcoming' }, { ...trip, status: 'completed', isExpired: true }]) {
     assert.equal(resolve({ ...base, booking, trip: current }).feedback.title, 'Trajet expiré');

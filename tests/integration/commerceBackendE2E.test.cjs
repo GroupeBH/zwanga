@@ -226,10 +226,13 @@ test('actual product screen sends the selected quote and comment to the admin wi
 });
 
 test('public website consumes the real catalogue and renders the same prices without private costs', async () => {
-  const p = await product(), original = process.env.NEXT_PUBLIC_API_PUBLIC_URL;
-  process.env.NEXT_PUBLIC_API_PUBLIC_URL = backend.baseUrl;
+  const p = await product(), original = process.env.API_PUBLIC_URL;
+  process.env.API_PUBLIC_URL = backend.baseUrl;
   try {
-    const commerce = loader()('../zwanga-web/lib/commerce.ts');
+    // The web alias points to the web project, while the shared loader defaults to mobile.
+    const serverApi = loader()('../zwanga-web/lib/server-api.ts');
+    const commerce = loader({ '@/lib/server-api': serverApi })('../zwanga-web/lib/commerce.ts');
+    assert.equal(serverApi.serverApiBase(), backend.baseUrl);
     const fetched = await commerce.publicCommerce(`products/${p.id}`);
     assert.equal(fetched.prices.cashTotalMinor, '80000');
     assert.doesNotMatch(JSON.stringify(fetched), /acquisitionMinor|marginMinor|creditorId/);
@@ -238,5 +241,5 @@ test('public website consumes the real catalogue and renders the same prices wit
     const text = tree.filter(n => typeof n === 'string').join(' ');
     assert.match(text, /800 FC/); assert.match(text, /Payer à crédit/);
     assert.ok(tree.find(n => n.type === 'a' && n.props.href === `zwanga://services/catalogue/${p.id}`));
-  } finally { if (original === undefined) delete process.env.NEXT_PUBLIC_API_PUBLIC_URL; else process.env.NEXT_PUBLIC_API_PUBLIC_URL = original; }
+  } finally { if (original === undefined) delete process.env.API_PUBLIC_URL; else process.env.API_PUBLIC_URL = original; }
 });

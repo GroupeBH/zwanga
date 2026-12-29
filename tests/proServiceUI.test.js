@@ -115,7 +115,7 @@ test('form back subscription is removed when inactive and does not dismiss anoth
   const harness = hookHarness();
   let listeners = 0;
   let dismissals = 0;
-  const c = { step: 1, errors: {}, locked: false, goTo() {}, form: { documents: ['permis'], fullName: 'Test', phone: '00000000' } };
+  const c = { autosave: { files: { current: new Map() } }, step: 1, errors: {}, locked: false, goTo() {}, form: { documents: ['permis'], fullName: 'Test', phone: '00000000' } };
   const { ServiceRequestForm } = loader({
     react: harness.react,
     'react-native': nativeUI({
@@ -125,6 +125,7 @@ test('form back subscription is removed when inactive and does not dismiss anoth
     }),
     '@expo/vector-icons': { Ionicons: 'Icon' }, 'expo-router': { router: {} },
     './useProServiceForm': { useProServiceForm: () => c },
+    './DocumentIdentityStep': { DocumentIdentityStep: 'Identity' }, './DocumentBasket': {}, './DocumentGarage': {},
     './ServiceLayout': { ServiceLayout: 'Layout', ServiceButton: 'ServiceButton', s: {} },
     './ServiceFormFields': { ServiceNeedStep: 'Need', ServiceContactStep: 'Contact' },
     './DocumentSelectionStep': { DocumentSelectionStep: 'Documents' },

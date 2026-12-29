@@ -1,5 +1,6 @@
 import { FeedbackState } from '../../features/manage-trip/manageTripModel';
 import { useScreenIsActive } from '@/hooks/useAppIsActive';
+import { usePendingPassengerRatings } from '@/hooks/rating/useTripRatingStatus';
 import { displayReadOptions, useDisplayReadsEnabled, useDisplayRefetch, useDisplayReadData } from '@/hooks/useDisplayReads';
 import { useDialog } from '@/components/ui/DialogProvider';
 import { ownsTrip } from '@/features/activity/tripParticipation';
@@ -98,6 +99,8 @@ export function useManageTripState() {
     manageBookingPreview(trip, user?.id, focusBookingId, focusedBooking, list),
   [trip, user?.id, focusBookingId, focusedBooking, list]);
   const refetchBookings = useDisplayRefetch(readsEnabled && Boolean(tripId && isOwner), tripId, rawRefetchBookings);
+  const pendingRatingIds = usePendingPassengerRatings(trip, bookings, user?.id,
+    readsEnabled && isOwner && online && !bookingsError);
   const [acceptBooking, { isLoading: isAccepting }] = useAcceptBookingMutation();
   const [rejectBooking, { isLoading: isRejecting }] = useRejectBookingMutation();
   const [cancelBooking, { isLoading: isCancellingBooking }] = useCancelBookingMutation();
@@ -139,6 +142,7 @@ export function useManageTripState() {
     setRefreshing,
     refetchTrip,
     refetchBookings,
+    pendingRatingIds,
     setLocallyAcceptedBookingIds,
     bookings,
     locallyAcceptedBookingIds,

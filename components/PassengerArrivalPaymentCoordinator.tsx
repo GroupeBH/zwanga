@@ -19,7 +19,10 @@ import { DRC_PAYMENT_PHONE_REGEX } from '../features/arrival-payment/paymentPoli
 import { styles } from '../features/screen-styles/components/PassengerArrivalPaymentCoordinator/index';
 import { FormModal as Modal } from '@/components/forms/FormLayout';
 import { PassengerInterruptionChoice } from '@/components/trip/PassengerInterruptionChoice';
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
+import { RideToast } from '@/features/navigation/RideToast';
+import { RideRatingPrompt } from '@/features/rating/RideRatingPrompt';
+import { ArrivalPaymentReceipt } from '@/features/arrival-payment/ArrivalPaymentReceipt';
 import { resolvePaymentReceipt } from '@/features/arrival-payment/resolvePaymentReceipt';
 import {
   KeyboardAvoidingView,
@@ -49,7 +52,7 @@ function ArrivalPaymentSession() {
   const state = useArrivalPaymentState();
   const cashDeclaration = usePassengerCashDeclaration(state.isSessionCurrent);
   const interruptionChoice = state.interruptionChoice;
-  // Already paid/free bookings open their receipt immediately, not another confirmation step.
+  // Paid/free rides share the receipt and the rating sheet at arrival.
   const receipt = useMemo(() => resolvePaymentReceipt(state.completionSummary, state.arrivalBooking,
     state.paymentAlreadySucceeded, state.wallet, state.paymentHistory),
   [state.completionSummary, state.arrivalBooking, state.paymentAlreadySucceeded, state.wallet, state.paymentHistory]);
@@ -143,8 +146,16 @@ function ArrivalPaymentSession() {
     openCardPaymentUrl: provider.openCardPaymentUrl,
   });
 
-  const isModalVisible = state.isAppActive && state.isResumeReady && !state.isClosingForNavigation && Boolean(
+  const [openedReceipt, setOpenedReceipt] = useState<string>();
+  const showEarlyReceiptToast = Boolean(receipt?.beforeArrival && !receipt.cashInstructions && !interruptionChoice &&
+    openedReceipt !== receipt.bookingId && !paymentPending && !state.paymentError && !state.isBusy);
+  const visible = state.isAppActive && state.isResumeReady && !state.isClosingForNavigation && Boolean(
     interruptionChoice || (!state.isPaymentDeferred && (state.completionSummary || state.arrivalBooking)));
+  const isModalVisible = visible && !showEarlyReceiptToast;
+  const ratingTripId = receipt && !receipt.beforeArrival && !receipt.cashInstructions && !continuation
+    ? receipt.ratingTripId : undefined;
+  const ratedTrip = state.arrivalBooking?.id === receipt?.bookingId && state.arrivalBooking?.trip?.id === ratingTripId
+    ? state.arrivalBooking?.trip : undefined;
   const paymentAnnouncement = passengerPaymentAnnouncement({
     bookingId: state.arrivalBooking?.id, amount: state.paymentAmount, currency: state.paymentCurrency,
     receipt, pending: paymentPending, failed: Boolean(state.paymentError), beforeArrival: state.isBeforeArrival,
@@ -189,6 +200,11 @@ function ArrivalPaymentSession() {
 
   return (
     <>
+    {visible && showEarlyReceiptToast && receipt && <RideToast noticeKey={receipt.bookingId}
+      title={receipt.amount ? `Paiement confirmé · ${formatMoney(receipt.amount, receipt.currency)}` : 'Trajet gratuit'}
+      onClose={navigation.handleDismissSummary} onOpen={() => setOpenedReceipt(receipt.bookingId)} openLabel="Voir le reçu">
+      <PaymentModalAnnouncement message={paymentAnnouncement} enabled />
+    </RideToast>}
     <PendingPaymentReminder visible={state.isAppActive && state.isPaymentDeferred && !isModalVisible}
       bottom={state.insets.bottom + 80} onResume={state.resumePayment} />
     <Modal
@@ -245,6 +261,13 @@ function ArrivalPaymentSession() {
                 onCash={cashFallback.canSwitch ? cashFallback.run : submission.payCash} onClose={state.deferPayment}
                 onResumeCard={state.hasCardPaymentToResume ? navigation.handleResumeCardPayment : undefined}
                 onHelp={() => { state.deferPayment(); state.router.push('/support'); }} />
+            ) : receipt && ratingTripId && state.user?.id ? (
+              <RideRatingPrompt key={`${state.user.id}:${ratingTripId}`} userId={state.user.id} tripId={ratingTripId}
+                driver={ratedTrip?.driverId ? { id: ratedTrip.driverId, name: ratedTrip.driverName } : undefined}
+                summary={receipt.amount ? `Payé · ${formatMoney(receipt.amount, receipt.currency)}` : 'Trajet gratuit'}
+                details={<ArrivalPaymentReceipt summary={receipt} />}
+                onInvoice={receipt.invoiceUrl ? navigation.handleOpenInvoice : undefined}
+                onMore={navigation.handleRateDriver} onClose={navigation.handleDismissSummary} />
             ) : state.arrivalBooking || receipt ? (
               <>
                 <ArrivalPaymentFields

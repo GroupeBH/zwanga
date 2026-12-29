@@ -20,7 +20,7 @@ export function ManageTripActionsFooter({
 }: ManageTripActionsFooterProps) {
   const [withdrawing, setWithdrawing] = useState(false);
   const trip = state.trip;
-  if (!trip) return null;
+  if (!trip || (trip.status === 'completed' && !trip.canReprogram && !state.pendingRatingIds.length)) return null;
   const interruptionPending = isPendingTripInterruption(trip.interruptionRequest?.status);
   return (
     <View style={[styles.stickyFooter, { paddingBottom: Math.max(state.insets.bottom, 16) + 16 }]}>
@@ -105,8 +105,8 @@ export function ManageTripActionsFooter({
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.footerSecondaryAction, styles.pauseTripFooterButton]}
-            onPress={actions.handlePauseTrip}
-            disabled={state.isPausingTrip || state.isRequestingDriverInterruption || interruptionPending}
+            onPress={() => void actions.handlePauseTrip()}
+            disabled={!state.bookings || state.bookingsFetching || state.bookingsOffline || state.isPausingTrip || state.isRequestingDriverInterruption || interruptionPending}
             activeOpacity={0.8}
             accessibilityRole="button"
             accessibilityLabel={interruptionPending ? 'Interruption en attente de confirmation' : 'Interrompre le trajet'}

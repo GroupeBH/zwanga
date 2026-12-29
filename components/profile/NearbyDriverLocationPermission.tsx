@@ -12,14 +12,14 @@ import { isDriverAccount } from '@/utils/accountRole';
 import { getNearbyDriverLocationHealth, subscribeNearbyDriverHealth } from '@/services/nearbyDriverLocationHealth';
 
 /** Explicit choice first, followed by the real system permission. */
-export function NearbyDriverLocationPermission({ available, driverOnline }: { available: boolean; driverOnline?: boolean }) {
+export function NearbyDriverLocationPermission({ available, driverOnline, activeTripId }: { available: boolean; driverOnline?: boolean; activeTripId?: string | null }) {
   const user = useAppSelector(selectUser);
   const userId = user?.id;
   const driver = isDriverAccount(user);
   const active = useScreenIsActive();
   const [send] = useSetDriverPresenceMutation();
   const flow = useNearbyLocationPermission({ userId, driver, active, available, deferTrackingToCoordinator: driverOnline !== undefined,
-    stopDispatch: driverOnline ? async () => (await send({ available: false }).unwrap()).driverOnline === false : undefined });
+    stopDispatch: driverOnline && !activeTripId ? async () => (await send({ available: false }).unwrap()).driverOnline === false : undefined });
   const [deliveryMessage, setDeliveryMessage] = useState('');
   const [showUsage, setShowUsage] = useState(false);
   useEffect(() => {

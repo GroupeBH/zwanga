@@ -53,19 +53,11 @@ function environment(overrides = {}) {
   return { params, render, events, dialogs, mutations, unmount: hooks.unmount, hardwareBack: () => backHandler?.() };
 }
 
-test('without onboard passengers: one confirmation pauses and leaves, with no success/exit popup', async () => {
+test('without onboard passengers: one tap pauses and leaves with no popup', async () => {
   const app = environment();
-  app.render().handlePauseTripFromNavigation();
-  assert.equal(app.mutations.length, 0, 'opening the confirmation is not consent to interrupt');
-  assert.equal(app.dialogs.length, 1);
-  const dialog = app.dialogs[0];
-  assert.match(dialog.message, /reprendre ce trajet plus tard/);
-  assert.equal(dialog.actions.find(a => a.label === 'Annuler').onPress, undefined);
-  const interruptAction = dialog.actions.find(a => a.label === 'Mettre en pause');
-  assert.equal(interruptAction.variant, 'danger', 'the interruption action uses the red danger style');
-  await interruptAction.onPress();
+  await app.render().handlePauseTripFromNavigation();
   assert.deepEqual(app.mutations, [{ type: 'pause', id: 'trip-1' }]);
-  assert.equal(app.dialogs.length, 1);
+  assert.equal(app.dialogs.length, 0);
   assert.equal(app.events.filter(e => e === 'exit').length, 1);
   assert.ok(app.events.includes('stop-background:trip-1'));
   assert.ok(app.events.indexOf('cleanup') < app.events.indexOf('exit'));
@@ -76,16 +68,12 @@ test('without onboard passengers: one confirmation pauses and leaves, with no su
 for (const [label, reason] of [['Urgence', 'emergency'], ['Autre raison', 'other']]) {
   test(`with onboard passengers: ${label} requests approval then exits without pausing the trip`, async () => {
     const app = environment({ bookingsRef: { current: [{ status: 'accepted', pickedUp: true }] } });
-    app.render().handlePauseTripFromNavigation();
-    const dialog = app.dialogs[0];
-    assert.match(dialog.message, /passagers à bord doivent tous accepter/);
-    assert.match(dialog.message, /reviendrez à l’écran du trajet/);
-    await dialog.actions.find(a => a.label === label).onPress();
+    await app.render().handlePauseTripFromNavigation(reason === 'emergency' ? reason : undefined);
     assert.equal(app.mutations.length, 1);
     assert.equal(app.mutations[0].type, 'request');
     assert.equal(app.mutations[0].body.reason, reason);
     assert.deepEqual(app.mutations[0].body.coordinates, { latitude: -4.38, longitude: 15.32 });
-    assert.equal(app.dialogs.length, 1);
+    assert.equal(app.dialogs.length, 0);
     assert.ok(app.events.includes('exit'));
     assert.ok(!app.events.some(e => e.startsWith('stop-background')));
     app.unmount();

@@ -30,8 +30,9 @@ export function TripEditModal(props: TripEditModalProps) {
     pending.current = true; setLocalSaving(true); Keyboard.dismiss();
     const departure = props.editRouteMode === 'manual' ? props.editDepartureManualAddress : getLocationText(props.editDepartureSelection, '');
     const arrival = props.editRouteMode === 'manual' ? props.editArrivalManualAddress : getLocationText(props.editArrivalSelection, '');
-    if (!departure.trim() || !arrival.trim() || getTripEditReferenceError(props.editReferences, departure, arrival,
-      props.editDepartureSelection, props.editArrivalSelection)) scrollRef.current?.scrollTo({ y: 0, animated: true });
+    if (!departure.trim() || !arrival.trim() || getTripEditReferenceError(props.editReferences)) {
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
+    }
     try { await props.handleSaveTrip(); }
     finally { pending.current = false; if (mounted.current) setLocalSaving(false); }
   };

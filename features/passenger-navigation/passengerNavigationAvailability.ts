@@ -1,4 +1,5 @@
 import type { Booking, Trip } from '@/types';
+import { hasPassengerFinishedRide } from '@/features/activity/tripParticipation';
 import { isTripExpired } from '@/features/trip-detail/tripDetailAvailability';
 
 export type PassengerNavigationFeedback = {
@@ -31,8 +32,11 @@ export function passengerNavigationAvailability(p: Params): { loading: boolean; 
   if (p.booking?.status === 'cancelled' || p.booking?.status === 'rejected') return unavailable(
     p.booking.status === 'rejected' ? 'Réservation refusée' : 'Réservation annulée',
     'Cette réservation ne donne plus accès au suivi du trajet.');
-  if (!p.trip?.startedAt && isTripExpired(p.trip)) return unavailable('Trajet expiré',
-    'Le départ prévu est passé sans démarrage. Vous pouvez choisir un autre trajet.', false, 'time-outline');
+  if ((p.booking?.status === 'expired' || isTripExpired(p.trip)) && !hasPassengerFinishedRide(p.booking)) {
+    return unavailable('Trajet expiré', p.trip?.startedAt
+      ? 'Ce trajet a expiré. Vous pouvez choisir un autre trajet.'
+      : 'Le départ prévu est passé sans démarrage. Vous pouvez choisir un autre trajet.', false, 'time-outline');
+  }
   // Completed rides keep their normal screen: payment, rating and receipts remain reachable.
   if (p.booking && p.trip) return { loading: false, feedback: null };
   if (p.booking?.status === 'completed') return unavailable('Trajet terminé',

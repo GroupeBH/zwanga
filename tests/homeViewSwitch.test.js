@@ -93,6 +93,8 @@ test('Home keeps both role tabs, the same map and active rides while changing vi
     './HomeDriverEarnings': { HomeDriverEarnings: 'Earnings' }, './HomeDestinationShortcuts': { HomeDestinationShortcuts: 'Shortcuts' },
     './HomeEntryStatus': { HomeEntryStatus: 'EntryStatus' }, './HomeSheetLoadingState': { HomeSheetLoadingState: 'Loading' },
     './HomeSuggestionCard': { HomeSuggestionCard: 'Suggestion' }, './SwipeableHomePriority': { SwipeableHomePriority: 'Priority' },
+    './HomeSheetFrame': { HomeSheetFrame: 'SheetFrame' },
+    './DriverPauseReminder': { DriverPauseReminder: 'PauseReminder' },
     '@/components/location/LocationAccessBanner': { LocationAccessBanner: 'Location' },
     'react-native-safe-area-context': { SafeAreaView: 'SafeArea' },
     '@/features/navigation/homePreparationContext': { useReportHomePrepared: () => null },

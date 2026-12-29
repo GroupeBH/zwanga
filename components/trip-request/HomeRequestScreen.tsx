@@ -19,7 +19,7 @@ import { HomeRequestChoices } from './HomeRequestChoices';
 import { HomeRequestExtras } from './HomeRequestExtras';
 import { HomeRequestMap } from './HomeRequestMap';
 import { RequestReferenceField } from './RequestReferenceField';
-import { missingRequestReference, requiresRequestReference } from '@/features/trip-request/requestReference';
+import { referenceTooLong, suggestRequestReference } from '@/features/trip-request/requestReference';
 
 type Props = { form: RequestTripController; navigation: ReturnType<typeof useRequestFormNavigation> };
 
@@ -63,7 +63,7 @@ export function HomeRequestScreen({ form, navigation }: Props) {
             const address = target === 'departure' ? form.departureAddress : form.arrivalAddress;
             const title = form.traveller?.draft ? (target === 'departure' ? 'Départ de l’invité' : 'Arrivée de l’invité')
               : target === 'departure' ? 'Départ' : 'Arrivée';
-            const required = requiresRequestReference(address, target === 'departure' ? form.departureLocation : form.arrivalLocation);
+            const suggested = suggestRequestReference(address, target === 'departure' ? form.departureLocation : form.arrivalLocation);
             return <View key={target}><TouchableOpacity style={s.location} onPress={() => flow.openPicker(target)}
               disabled={flow.locked || (form.isDestinationRecovery && target === 'arrival')} accessibilityRole="button"
               accessibilityState={{ disabled: flow.locked || (form.isDestinationRecovery && target === 'arrival') }}
@@ -75,7 +75,7 @@ export function HomeRequestScreen({ form, navigation }: Props) {
               </View>
               {!(form.isDestinationRecovery && target === 'arrival') && <Ionicons name="pencil-outline" size={16} color={Colors.gray[600]} />}
             </TouchableOpacity>
-              {required && <RequestReferenceField target={target} required disabled={flow.locked}
+              {suggested && <RequestReferenceField target={target} suggested disabled={flow.locked}
                 value={target === 'departure' ? form.departureReference : form.arrivalReference}
                 onChangeText={target === 'departure' ? form.setDepartureReference : form.setArrivalReference} />}
             </View>;
@@ -108,8 +108,7 @@ export function HomeRequestScreen({ form, navigation }: Props) {
         {form.submissionError && <Text style={s.error} accessibilityLiveRegion="polite">{form.submissionError}</Text>}
         <TouchableOpacity style={[s.submit, disabled && s.disabled]} disabled={disabled} accessibilityRole="button"
           accessibilityState={{ disabled, busy: form.isCreating || !ready }} onPress={() => {
-            if (missingRequestReference(form.departureAddress, form.departureReference, form.departureLocation) ||
-              missingRequestReference(form.arrivalAddress, form.arrivalReference, form.arrivalLocation)) {
+            if (referenceTooLong(form.departureReference) || referenceTooLong(form.arrivalReference)) {
               navigation.scrollRef.current?.scrollTo({ y: 0, animated: true });
             }
             flow.submit();

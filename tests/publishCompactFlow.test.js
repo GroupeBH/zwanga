@@ -21,7 +21,7 @@ test('two stages keep itinerary/date then summary/vehicle/price with one direct 
   for (const [step, expected] of [['route', ['PublishRouteStep', 'PublishScheduleStep']],
     ['pricing', ['PublishConfirmationStep', 'PublishVehicleStep', 'PublishPricingStep']]]) {
     const model = publishCompactFixture(step);
-    Object.assign(model.route, { departureReferenceRequired: true, arrivalReferenceRequired: false,
+    Object.assign(model.route, { departureReferenceSuggested: true, arrivalReferenceSuggested: false,
       shouldShowDepartureReference: true, shouldShowArrivalReference: false });
     const names = ['PublishRouteStep', 'PublishScheduleStep', 'PublishVehicleStep', 'PublishPricingStep', 'PublishConfirmationStep'];
     const mocks = Object.fromEntries(names.map(name => [`../features/publish/${name}`, { [name]: name }]));
@@ -35,8 +35,8 @@ test('two stages keep itinerary/date then summary/vehicle/price with one direct 
     assert.equal(nodes.find(n => n.type === 'ScrollView').key, step, 'new step starts at the top');
     if (step === 'route') {
       const fields = nodes.find(n => n.type === 'PublishRouteStep').props;
-      assert.equal(fields.departureReferenceRequired, true);
-      assert.equal(fields.arrivalReferenceRequired, false);
+      assert.equal(fields.departureReferenceSuggested, true);
+      assert.equal(fields.arrivalReferenceSuggested, false);
       assert.equal(fields.shouldShowDepartureReference, true);
     }
     if (step === 'pricing') {

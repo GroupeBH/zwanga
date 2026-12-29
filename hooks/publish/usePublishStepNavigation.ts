@@ -11,8 +11,8 @@ interface Params {
   setStep: React.Dispatch<React.SetStateAction<PublishStep>>;
   hasDepartureAddress: boolean;
   hasArrivalAddress: boolean;
-  missingReferenceTarget: 'departure' | 'arrival' | null;
-  onMissingReference: (target: 'departure' | 'arrival') => void;
+  invalidReferenceTarget: 'departure' | 'arrival' | null;
+  onInvalidReference: (target: 'departure' | 'arrival') => void;
   setAddressSectionStep: React.Dispatch<React.SetStateAction<AddressSectionStep>>;
   showDialog: ReturnType<typeof useDialog>['showDialog'];
   isPublishIdentityVerified: boolean;
@@ -33,8 +33,8 @@ export function usePublishStepNavigation({
   setStep,
   hasDepartureAddress,
   hasArrivalAddress,
-  missingReferenceTarget,
-  onMissingReference,
+  invalidReferenceTarget,
+  onInvalidReference,
   setAddressSectionStep,
   showDialog,
   isPublishIdentityVerified,
@@ -76,8 +76,8 @@ export function usePublishStepNavigation({
         });
         return false;
       }
-      if (missingReferenceTarget) {
-        onMissingReference(missingReferenceTarget);
+      if (invalidReferenceTarget) {
+        onInvalidReference(invalidReferenceTarget);
         return false;
       }
       if (!isPublishIdentityVerified) {

@@ -121,10 +121,9 @@ export function useTripDetailEditRoute({
       return;
     }
 
-    const referenceError = getTripEditReferenceError(editReferences, departureAddress, arrivalAddress,
-      editDepartureSelection, editArrivalSelection);
+    const referenceError = getTripEditReferenceError(editReferences);
     if (referenceError) {
-      showDialog({ variant: 'warning', title: 'Repère requis', message: referenceError });
+      showDialog({ variant: 'warning', title: 'Repère trop long', message: referenceError });
       return;
     }
     Keyboard.dismiss();

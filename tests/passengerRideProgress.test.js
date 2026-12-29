@@ -56,6 +56,16 @@ test('resume after missed pickup and dropoff announces the latest stage only; ac
 });
 
 const cache = loader({ '../bookingApi': { bookingApi: {} } })('store/api/booking/passengerProgressCache.ts');
+test('delayed progress cannot reopen an expired reservation or an expired trip', () => {
+  const expiredTrip = { ...trip, status: 'expired' };
+  const closed = { ...booking, trip: expiredTrip, status: 'expired' };
+  cache.mergePassengerProgress(closed, booking);
+  assert.equal(closed.status, 'expired');
+  const stale = { ...booking, trip: expiredTrip };
+  cache.mergePassengerProgress(stale, booking);
+  assert.equal(stale.trip.status, 'expired');
+});
+
 test('cache merge preserves identity, newer reads, closed rides and independent trip progress', () => {
   const current = structuredClone(booking);
   cache.mergePassengerProgress(current, picked);
@@ -218,14 +228,14 @@ test('definitive denial blocks stale cache; transient failure retries; foreign r
   assert.equal(render().notice, null, 'late activity cache cannot revive a denied reservation');
 });
 
-test('the global confirmation is an in-app overlay below payment/SOS, not a competing native modal', () => {
+test('a passenger progress update goes through the non-blocking toast queue', () => {
   const { PassengerRideProgressCoordinator } = loader({ react: React,
     'react-native': { View: 'View', ScrollView: 'Scroll', Text: 'Text', TouchableOpacity: 'Button', StyleSheet: { create: value => value } },
     '@expo/vector-icons': { Ionicons: 'Icon' },
     '@/store/hooks': { useAppSelector: select => select({ auth: { user: { id: 'passenger' }, isAuthenticated: true } }) },
     '@/store/selectors': { selectUser: state => state.auth.user, selectIsAuthenticated: () => true },
     '@/services/tokenSession': { getTokenSessionVersion: () => 3 },
-    '@/features/navigation/RideModal': { RideModal: 'Modal' },
+    '@/features/navigation/RideToast': { RideToast: 'Toast' },
     '@/features/navigation/RideInformationAutoDismiss': { RideInformationAutoDismiss: 'AutoDismiss' },
     '@/features/navigation/RideOverlayProvider': { useRideOverlay: () => ({ active: null }) },
     '@/hooks/notifications/usePaymentAnnouncement': { useScreenAnnouncement() {} },
@@ -234,7 +244,8 @@ test('the global confirmation is an in-app overlay below payment/SOS, not a comp
   const session = PassengerRideProgressCoordinator();
   assert.equal(session.key, 'passenger:3');
   const panel = session.type(session.props);
-  assert.equal(panel.props.inApp, true);
-  assert.equal(panel.props.visible, true);
-  assert.equal(panel.props.priority, 10);
+  assert.equal(panel.type, 'Toast');
+  assert.match(panel.props.noticeKey, /:pickup$/);
+  assert.equal(panel.props.title, model.passengerProgressNotice(picked).title);
+  assert.equal(typeof panel.props.onClose, 'function');
 });

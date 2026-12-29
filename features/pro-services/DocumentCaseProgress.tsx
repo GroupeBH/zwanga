@@ -6,6 +6,9 @@ import { DocumentIllustration } from './DocumentIllustration';
 
 export function DocumentCaseProgress({ item, action }: { item: ProCase; action?: React.ReactNode }) {
   const progress = documentProgress(item.status);
+  if (item.callback && (item.status === 'submitted' || item.status === 'reviewing')) {
+    progress.next = 'Zwanga vous appellera pour fixer le rendez-vous.';
+  }
   if (item.status === 'cancelled' && item.currentDocumentId) {
     progress.next = 'Vous avez un autre dossier en cours.';
   } else if (item.status === 'cancelled' && item.canCreateNew) {

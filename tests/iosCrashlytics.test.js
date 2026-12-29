@@ -1,6 +1,21 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { validateIosCrashlytics, validateIosDidit, validateIosRuntimePods } = require('../scripts/validate-ios-crashlytics.cjs');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { expectedIosVersions, validateInstalledPods, stageIosLock } = require('../scripts/validate-ios-crashlytics.cjs');
+const { validateIosCrashlytics, validateIosDidit, validateIosRuntimePods, validateIosMapAndLocationPods } = require('../scripts/validate-ios-crashlytics.cjs');
+
+test('both iOS map providers and ExpoLocation must match installed sources after pod install', () => {
+  const installed = 'PODS:\n  - react-native-maps (1.20.1):\n  - react-native-google-maps (1.20.1):\n  - ExpoLocation (19.0.8):\n';
+  const validate = value => validateIosMapAndLocationPods(value, '1.20.1', '19.0.8');
+  assert.deepEqual(validate(installed), []);
+  for (const pod of ['react-native-maps', 'react-native-google-maps', 'ExpoLocation']) {
+    const mismatch = installed.replace(pod + ' (', pod + ' (0.');
+    assert.match(validate(mismatch)[0], new RegExp(pod));
+    assert.match(validate(installed.replace(pod, 'Other'))[0], new RegExp(pod));
+  }
+});
 
 test('iOS checks require image processing and thermal monitoring pods and respect optional FCM', () => {
   const lock = 'PODS:\n  - ZwangaEnergy (1.0.0)\n  - ExpoImage (3.0.0)\n  - ExpoImagePicker (17.0.0)\n  - ExpoImageManipulator (14.0.0)\n' +
@@ -28,6 +43,41 @@ test('iOS build guard requires installed pods AND the native symbol-upload phase
 });
 test('EAS validates the iOS native integration after CocoaPods installation', () => {
   assert.match(require('../package.json').scripts['eas-build-post-install'], /validate-ios-crashlytics\.cjs --eas/);
+});
+
+test('resolved iOS package versions and the installed sandbox must agree', () => {
+  const wanted = expectedIosVersions(false);
+  assert.equal(wanted.RNFBMessaging, undefined);
+  assert.equal(wanted.ExpoAdapterGoogleSignIn, wanted.RNGoogleSignin);
+  for (const name of ['Expo', 'EXConstants', 'ExpoAsset', 'ExpoFileSystem', 'RNGoogleSignin',
+    'RNSVG', 'RNFBCrashlytics', 'Firebase/Crashlytics']) assert.ok(wanted[name]);
+  const resolved = 'PODS:\n' + Object.entries(wanted).map(([name, version]) =>
+    `  - ${name} (${version}):\n`).join('') + '\nDEPENDENCIES:\n';
+  assert.deepEqual(validateInstalledPods(resolved, '\uFEFF' + resolved.replaceAll('\n', '\r\n'), wanted), []);
+  assert.match(validateInstalledPods(resolved, '', wanted)[0], /Manifest\.lock/);
+  assert.match(validateInstalledPods(resolved, resolved + 'extra', wanted)[0], /Manifest\.lock/);
+  assert.match(validateInstalledPods(resolved, resolved, expectedIosVersions(true))[0], /RNFBMessaging/);
+  const stale = resolved.replace(`Expo (${wanted.Expo})`, 'Expo (private/path)');
+  const errors = validateInstalledPods(stale, stale, wanted);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /^Expo /);
+  assert.doesNotMatch(errors[0], /private/);
+});
+
+test('only the validated iOS lock is staged and stale staged output is removed on failure', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'zwanga-pods-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const { build } = require('../eas.json');
+  const output = 'dist/ios-native/Podfile.lock';
+  for (const profile of [build.dev, build.production]) {
+    assert.deepEqual(profile.ios.buildArtifactPaths, [output]);
+    assert.ok(profile.ios.cache.key);
+  }
+  assert.notEqual(build.production.ios.cache.key, build.dev.ios.cache.key);
+  stageIosLock(lock, [], root);
+  assert.equal(fs.readFileSync(path.join(root, output), 'utf8'), lock);
+  stageIosLock(lock, ['invalid install'], root);
+  assert.equal(fs.existsSync(path.join(root, output)), false);
 });
 
 test('iOS guard also rejects a missing, outdated or wrong-variant Didit native SDK', () => {

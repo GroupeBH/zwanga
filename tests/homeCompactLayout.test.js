@@ -7,7 +7,7 @@ let homeFontScale = 1;
 const native = { View: 'View', Text: 'Text', TouchableOpacity: 'Button', ScrollView: 'Scroll',
   useWindowDimensions: () => ({ width: 390, height: 844, fontScale: homeFontScale, scale: 3 }),
   StyleSheet: { create: value => value }, Platform: { OS: 'ios', select: value => value.ios } };
-const parts = ['HomeDriverStatus', 'HomeDriverEarnings', 'HomeDestinationShortcuts', 'HomeSheetLoadingState', 'SwipeableHomePriority'];
+const parts = ['HomeDriverStatus', 'HomeDriverEarnings', 'HomeDestinationShortcuts', 'HomeSheetLoadingState', 'SwipeableHomePriority', 'HomeSheetFrame', 'DriverPauseReminder'];
 const load = loader({ 'react-native': native, '@expo/vector-icons': { Ionicons: 'Icon' },
   '@/components/location/LocationAccessBanner': { LocationAccessBanner: 'LocationAccess' },
   './HomeBackgroundLocationButton': { HomeBackgroundLocationButton: 'LocationPermission' },

@@ -9,11 +9,12 @@ import { getPickerCoordinate, pickerDisplayRoute, samePickerPoint, type PickerCo
 type Props = {
   enabled: boolean; target: PickerCoordinate; route: PickerCoordinate[]; restrictToRoute: boolean;
   preserveRouteGeometry?: boolean;
+  guidePoint?: boolean; adjusting?: boolean;
   onPanStart: () => void; onSettle: (point: PickerCoordinate) => void; onPress: (point: PickerCoordinate) => void;
 };
 
 /** The native map does not rerender for search text, address lookup or footer state. */
-export const LocationPickerMap = memo(function LocationPickerMap({ enabled, target, route, restrictToRoute, preserveRouteGeometry = false, onPanStart, onSettle, onPress }: Props) {
+export const LocationPickerMap = memo(function LocationPickerMap({ enabled, target, route, restrictToRoute, preserveRouteGeometry = false, guidePoint, adjusting, onPanStart, onSettle, onPress }: Props) {
   const mapRef = useRef<MapView>(null);
   const [attempt, setAttempt] = useState(0);
   const attemptRef = useRef(attempt);
@@ -179,8 +180,13 @@ export const LocationPickerMap = memo(function LocationPickerMap({ enabled, targ
         <Text style={styles.loadingHint}>La recherche reste disponible.</Text>
       </View>}
       {ready && <>
-        <View pointerEvents="none" style={styles.hint}><Text style={styles.hintText}>{!tilesReady ? 'Chargement du fond de carte…' : restrictToRoute ? 'Touchez le trajet ou faites glisser la carte' : 'Touchez un point ou faites glisser la carte'}</Text></View>
+        {guidePoint && tilesReady ? <View pointerEvents="none" style={[styles.hint, styles.guide]} accessibilityLiveRegion="polite">
+          <Ionicons name={adjusting ? 'move-outline' : 'hand-left-outline'} size={19} color={Colors.white} />
+          <Text style={styles.guideText}>{adjusting ? 'Relâchez pour placer le repère'
+            : restrictToRoute ? 'Touchez le trajet' : 'Touchez un point ou déplacez la carte'}</Text>
+        </View> : <View pointerEvents="none" style={styles.hint}><Text style={styles.hintText}>{!tilesReady ? 'Chargement du fond de carte…' : restrictToRoute ? 'Touchez le trajet ou faites glisser la carte' : 'Touchez un point ou faites glisser la carte'}</Text></View>}
         <View pointerEvents="none" style={styles.pinAnchor}>
+          {guidePoint && <View style={styles.targetRing} />}
           <View style={styles.shadow} />
           <Animated.View style={[styles.pin, pinStyle]}><Ionicons name="location" size={44} color={Colors.primary} /></Animated.View>
         </View>
@@ -199,6 +205,10 @@ const styles = StyleSheet.create({
   loadingHint: { color: Colors.gray[600], fontSize: 13 },
   hint: { position: 'absolute', alignSelf: 'center', top: 14, backgroundColor: Colors.white, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 20, maxWidth: '92%' },
   hintText: { color: Colors.gray[700], fontSize: 12, textAlign: 'center' },
+  guide: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#1E294A', paddingVertical: 11 },
+  guideText: { flexShrink: 1, textAlign: 'center', color: Colors.white, fontWeight: '600', fontSize: 14 },
+  targetRing: { position: 'absolute', left: -18, top: -18, width: 36, height: 36, borderRadius: 18,
+    backgroundColor: 'rgba(255,107,53,0.16)', borderWidth: 2, borderColor: Colors.primary },
   pinAnchor: { position: 'absolute', top: '50%', left: '50%', width: 0, height: 0 },
   pin: { position: 'absolute', left: -22, bottom: -2 },
   shadow: { position: 'absolute', width: 12, height: 5, borderRadius: 6, backgroundColor: '#00000030', left: -6, top: -2 },

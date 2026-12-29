@@ -1,4 +1,5 @@
 import { Colors } from '@/constants/styles';
+import { ACTION_COLORS } from '@/constants/actionColors';
 import { useScreenIsActive } from '@/hooks/useAppIsActive';
 import { useAppSelector } from '@/store/hooks';
 import type { Booking } from '@/types';
@@ -35,14 +36,14 @@ function CashReceiptSession({ booking, announce }: { booking: Booking; announce:
     {booking.mixedPaymentAt && <Text style={styles.hint}>
       Déjà réglé en jetons : {formatMoney(Number(booking.mixedTokenAmount), booking.paymentCurrency)}. Reste en cash : {formatMoney(amount, booking.paymentCurrency)}.
     </Text>}
-    <Text style={styles.hint}>Confirmez uniquement après avoir reçu {formatMoney(amount, booking.paymentCurrency)} du passager.</Text>
+    <Text style={styles.hint}>Avez-vous reçu {formatMoney(amount, booking.paymentCurrency)} en cash ?</Text>
     {Boolean(error) && <Text style={styles.error} accessibilityRole="alert">{error}</Text>}
     <View style={styles.actions}>
       <TouchableOpacity style={[styles.button, styles.primary, !canConfirm && { opacity: 0.5 }]} accessibilityRole="button" disabled={!active || !canConfirm || isLoading}
         accessibilityState={{ disabled: !active || !canConfirm || isLoading, busy: isLoading }}
         onPress={() => void submit()}>
         {isLoading ? <ActivityIndicator color={Colors.white} /> : <Text style={styles.primaryLabel}>
-          J’ai reçu le cash · {formatMoney(amount, booking.paymentCurrency)}
+          Oui, j’ai reçu le cash
         </Text>}
       </TouchableOpacity>
     </View>
@@ -53,9 +54,9 @@ const styles = StyleSheet.create({
   box: { gap: 6, marginTop: 8 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   button: { minHeight: 44, padding: 10, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.gray[100] },
-  primary: { flex: 1, minWidth: 150, backgroundColor: Colors.primary },
-  primaryLabel: { color: Colors.white, fontSize: 12, fontWeight: '700', textAlign: 'center' },
-  hint: { color: Colors.gray[700], fontSize: 12, lineHeight: 18 },
+  primary: { flex: 1, minWidth: 150, backgroundColor: ACTION_COLORS.orange },
+  primaryLabel: { color: Colors.white, fontSize: 15, fontWeight: '700', textAlign: 'center' },
+  hint: { color: Colors.gray[800], fontSize: 15, lineHeight: 21 },
   error: { color: Colors.danger, fontSize: 12 },
   received: { color: Colors.successDark, fontSize: 12, fontWeight: '600', marginTop: 8 },
 });

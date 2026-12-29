@@ -82,7 +82,7 @@ export default function PublishScreen() {
             renderGpsStatus={model.presentation.renderGpsStatus}
             hasDepartureGpsSuggestion={model.route.hasDepartureGpsSuggestion}
             shouldShowDepartureReference={model.route.shouldShowDepartureReference}
-            departureReferenceRequired={model.route.departureReferenceRequired}
+            departureReferenceSuggested={model.route.departureReferenceSuggested}
             departureReference={model.form.departureReference}
             setShowDepartureReference={model.form.setShowDepartureReference}
             setDepartureReference={model.form.setDepartureReference}
@@ -97,7 +97,7 @@ export default function PublishScreen() {
             arrivalManualGeocodeStatus={model.routeResolution.arrivalManualGeocodeStatus}
             hasArrivalGpsSuggestion={model.route.hasArrivalGpsSuggestion}
             shouldShowArrivalReference={model.route.shouldShowArrivalReference}
-            arrivalReferenceRequired={model.route.arrivalReferenceRequired}
+            arrivalReferenceSuggested={model.route.arrivalReferenceSuggested}
             arrivalReference={model.form.arrivalReference}
             setShowArrivalReference={model.form.setShowArrivalReference}
             setArrivalReference={model.form.setArrivalReference}

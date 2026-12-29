@@ -21,6 +21,10 @@ function fixture() {
   }, bookingState: { cancelBookingMutation: mutate('cancelBooking'), isCancellingBooking: false },
   editing: { edit: { isSavingTrip: false }, editor: { openEditModal: () => calls.edit++ } } };
   const load = loader({ react: h.react,
+    '@/store/api/reviewApi': { useGetMyRatedTripsQuery: (args, options) => {
+      env.reviewLookup = { args, options };
+      return env.reviews ?? {};
+    } },
     'expo-router': { useLocalSearchParams: () => env.params ?? {} },
     'react-native': { StyleSheet: { create: x => x }, Platform: { OS: 'ios' } },
     '@/store/api/bookingApi': { useAcceptBookingMutation: mutation('accept'), useRejectBookingMutation: mutation('reject') },
@@ -46,6 +50,57 @@ function fixture() {
   }),
     confirm: () => calls.dialogs.at(-1).actions.find(action => action.onPress).onPress() };
 }
+
+test('completed driver details expose rating actions only for eligible unreviewed people', () => {
+  const f = fixture();
+  f.render();
+  assert.equal(f.env.reviewLookup.options.skip, true);
+  f.model.data.trip.status = 'completed';
+  f.model.data.tripBookings = ['first', 'first', 'second', 'owner'].map(passengerId =>
+    ({ tripId: 'trip', passengerId, status: 'completed' }));
+  f.model.data.tripBookings.push({ tripId: 'trip', passengerId: 'third', status: 'cancelled' },
+    { tripId: 'other', passengerId: 'fourth', status: 'completed' });
+  assert.deepEqual(f.render().state.pendingRatingIds, []);
+  assert.deepEqual(f.env.reviewLookup.args, { userId: 'owner', tripIds: ['trip'] });
+  f.env.reviews = { currentData: { userId: 'owner', ratedTripIds: [], ratedUserIds: [] } };
+  assert.deepEqual(f.render().state.pendingRatingIds, ['first', 'second']);
+  f.env.reviews.currentData = { userId: 'owner', ratedTripIds: ['trip'], ratedUserIds: ['first'] };
+  assert.deepEqual(f.render().state.pendingRatingIds, ['second']);
+  f.env.reviews.currentData.ratedUserIds = ['first', 'second'];
+  assert.deepEqual(f.render().state.pendingRatingIds, []);
+  f.env.reviews.currentData = { userId: 'owner', ratedTripIds: ['trip'] };
+  assert.deepEqual(f.render().state.pendingRatingIds, []);
+  f.model.data.isScreenActive = false;
+  f.render(); assert.equal(f.env.reviewLookup.options.skip, true);
+  f.h.unmount();
+});
+
+test('the driver footer disappears for a fully reviewed published or requested trip', () => {
+  const f = fixture(), h = hookHarness();
+  const { DriverTripActionsBar } = loader({
+    react: h.react, '@expo/vector-icons': { Ionicons: 'Icon' },
+    '@/constants/styles': { Colors: { gray: {} } },
+    'react-native': { View: 'View', Text: 'Text', TouchableOpacity: 'Button' },
+    './DriverTripWorkspace.styles': { driverTripStyles: {} },
+    '@/features/manage-trip/manageTripModel': {},
+    '@/features/request-detail/WithdrawRequestDriverButton': { TripDriverWithdrawal: 'Withdrawal' },
+    '@/features/request-detail/ConflictRequestReturnButton': { ConflictRequestReturnButton: 'Return' },
+  })('features/trip-detail/DriverTripActionsBar.tsx');
+  const render = () => h.render(() => DriverTripActionsBar({ workspace: f.render(), bottomInset: 0 }));
+  f.model.data.trip.status = 'completed';
+  f.model.data.tripBookings = [{ tripId: 'trip', passengerId: 'passenger', status: 'completed' }];
+  assert.equal(render(), null, 'no prompt while checking');
+  f.env.reviews = { currentData: { userId: 'owner', ratedTripIds: [], ratedUserIds: [] } };
+  const primary = render().props.children.find(child => child?.type === 'Button');
+  assert.equal(primary.props.accessibilityLabel, 'Évaluer les passagers');
+  primary.props.onPress();
+  assert.deepEqual(f.calls.navigation, ['/rate/trip']);
+  f.env.reviews.currentData = { userId: 'owner', ratedTripIds: ['trip'], ratedUserIds: ['passenger'] };
+  assert.equal(render(), null);
+  f.model.data.trip.tripRequestId = 'requested';
+  assert.equal(render(), null);
+  f.h.unmount(); h.unmount();
+});
 
 test('owner detail edits in place and starts directly through the existing API transition', async () => {
   const f = fixture(), w = f.render();

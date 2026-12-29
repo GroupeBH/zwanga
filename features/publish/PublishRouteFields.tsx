@@ -25,7 +25,7 @@ interface PublishRouteFieldsProps {
   renderGpsStatus: (hasAddress: boolean, hasGpsSuggestion: boolean, isConfirmed: boolean, label: string) => React.JSX.Element | null;
   hasDepartureGpsSuggestion: boolean;
   shouldShowDepartureReference: boolean;
-  departureReferenceRequired: boolean;
+  departureReferenceSuggested: boolean;
   departureReference: string;
   setShowDepartureReference: React.Dispatch<React.SetStateAction<boolean>>;
   setDepartureReference: React.Dispatch<React.SetStateAction<string>>;
@@ -40,7 +40,7 @@ interface PublishRouteFieldsProps {
   arrivalManualGeocodeStatus: ManualGeocodeStatus;
   hasArrivalGpsSuggestion: boolean;
   shouldShowArrivalReference: boolean;
-  arrivalReferenceRequired: boolean;
+  arrivalReferenceSuggested: boolean;
   arrivalReference: string;
   setShowArrivalReference: React.Dispatch<React.SetStateAction<boolean>>;
   setArrivalReference: React.Dispatch<React.SetStateAction<string>>;
@@ -62,7 +62,7 @@ export function PublishRouteFields({
   renderGpsStatus,
   hasDepartureGpsSuggestion,
   shouldShowDepartureReference,
-  departureReferenceRequired,
+  departureReferenceSuggested,
   departureReference,
   setShowDepartureReference,
   setDepartureReference,
@@ -77,7 +77,7 @@ export function PublishRouteFields({
   arrivalManualGeocodeStatus,
   hasArrivalGpsSuggestion,
   shouldShowArrivalReference,
-  arrivalReferenceRequired,
+  arrivalReferenceSuggested,
   arrivalReference,
   setShowArrivalReference,
   setArrivalReference,
@@ -169,8 +169,8 @@ export function PublishRouteFields({
           {shouldShowDepartureReference ? (
             <View style={styles.referenceField}>
               <View style={styles.referenceHeader}>
-                <Text style={styles.referenceLabel}>Référence de départ{departureReferenceRequired ? ' · obligatoire' : ''}</Text>
-                {!departureReferenceRequired && !departureReference.trim() && (
+                <Text style={styles.referenceLabel}>Repère au départ · facultatif</Text>
+                {!departureReferenceSuggested && !departureReference.trim() && (
                   <TouchableOpacity accessibilityRole="button" accessibilityLabel="Masquer le repère de départ" style={ICON_BUTTON_TARGET} onPress={() => setShowDepartureReference(false)}>
                     <Ionicons name="close" size={16} color={Colors.gray[500]} />
                   </TouchableOpacity>
@@ -179,7 +179,7 @@ export function PublishRouteFields({
               <TextInput
                 style={styles.referenceInput}
                 value={departureReference}
-                accessibilityLabel={`Référence de départ, ${departureReferenceRequired ? 'obligatoire' : 'facultative'}`}
+                accessibilityLabel="Repère au départ, facultatif"
                 maxLength={200}
                 onChangeText={setDepartureReference}
                 placeholder="Ex: station, portail bleu"
@@ -261,8 +261,8 @@ export function PublishRouteFields({
           {shouldShowArrivalReference ? (
             <View style={styles.referenceField}>
               <View style={styles.referenceHeader}>
-                <Text style={styles.referenceLabel}>Référence d’arrivée{arrivalReferenceRequired ? ' · obligatoire' : ''}</Text>
-                {!arrivalReferenceRequired && !arrivalReference.trim() && (
+                <Text style={styles.referenceLabel}>Repère à l’arrivée · facultatif</Text>
+                {!arrivalReferenceSuggested && !arrivalReference.trim() && (
                   <TouchableOpacity accessibilityRole="button" accessibilityLabel="Masquer le repère d’arrivée" style={ICON_BUTTON_TARGET} onPress={() => setShowArrivalReference(false)}>
                     <Ionicons name="close" size={16} color={Colors.gray[500]} />
                   </TouchableOpacity>
@@ -271,7 +271,7 @@ export function PublishRouteFields({
               <TextInput
                 style={styles.referenceInput}
                 value={arrivalReference}
-                accessibilityLabel={`Référence d’arrivée, ${arrivalReferenceRequired ? 'obligatoire' : 'facultative'}`}
+                accessibilityLabel="Repère à l’arrivée, facultatif"
                 maxLength={200}
                 onChangeText={setArrivalReference}
                 placeholder="Ex: entrée principale"
