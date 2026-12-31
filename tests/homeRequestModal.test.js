@@ -57,7 +57,8 @@ for (const os of ['ios', 'android']) test(`${os}: real React StrictMode uses one
   assert.match(words(f.tree()), /5.?000.*pour le trajet/); assert.doesNotMatch(words(f.tree()), /par place/);
   const buttons = nodes(f.tree()).filter(node => node.type === 'Button');
   assert.ok(buttons.some(node => words(node) === 'Ignorer'));
-  assert.match(words(f.tree()), /Voir les détails et négocier le prix/);
+  assert.ok(buttons.some(node => words(node) === 'Négocier le prix'));
+  assert.ok(buttons.some(node => words(node) === 'Voir les détails'));
   assert.ok(buttons.some(node => words(node) === 'Accepter' && !node.props.disabled));
   for (let i = 0; i < 20; i++) {
     const before = f.stats().renders; f.decision.order = { ...f.decision.order }; await f.render();
@@ -69,6 +70,19 @@ for (const os of ['ios', 'android']) test(`${os}: real React StrictMode uses one
   buttons.find(node => words(node) === 'Ignorer').props.onPress(); await f.render();
   assert.equal(f.store.getEntries().length, 0); assert.equal(f.stats().dismissed, 1);
   assert.equal(f.stats().accepted, 0); assert.equal(f.stats().nativePresentations, 0);
+});
+
+test('the driver opens a total price editor in the same home overlay without accepting', async t => {
+  const f = await fixture(t, 'android'); await f.render();
+  const entry = f.store.getActive().id;
+  const negotiate = nodes(f.tree()).find(node => node.type === 'Button' && words(node) === 'Négocier le prix');
+  await React.act(async () => negotiate.props.onPress());
+  assert.equal(f.store.getActive().id, entry);
+  assert.equal(f.tree().props.price, 5000);
+  assert.equal(f.tree().props.decision.vehicle.id, 'car');
+  await React.act(async () => f.tree().props.cancel());
+  assert.match(words(f.tree()), /Négocier le prix/);
+  assert.equal(f.stats().accepted + f.stats().ignored + f.stats().nativePresentations, 0);
 });
 
 test('compact vehicle summary expands inline; references stay attached to each endpoint', async t => {

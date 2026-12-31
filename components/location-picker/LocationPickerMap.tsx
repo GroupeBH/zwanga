@@ -4,7 +4,7 @@ import MapView, { Polyline, PROVIDER_GOOGLE, type Region } from 'react-native-ma
 import { Ionicons } from '@expo/vector-icons';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withTiming } from '@/utils/reanimated';
 import { Colors } from '@/constants/styles';
-import { getPickerCoordinate, pickerDisplayRoute, samePickerPoint, type PickerCoordinate } from '@/features/location-picker/locationPickerModel';
+import { getPickerCoordinate, pickerDisplayRoute, sameMapCenter, samePickerPoint, type PickerCoordinate } from '@/features/location-picker/locationPickerModel';
 
 type Props = {
   enabled: boolean; target: PickerCoordinate; route: PickerCoordinate[]; restrictToRoute: boolean;
@@ -38,6 +38,7 @@ export const LocationPickerMap = memo(function LocationPickerMap({ enabled, targ
   const initialized = useRef(false);
   const lastCenter = useRef(target);
   const moving = useRef(false);
+  const dragging = useRef(false);
   const programmatic = useRef(false);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const unlockTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -53,6 +54,7 @@ export const LocationPickerMap = memo(function LocationPickerMap({ enabled, targ
     loaded.current = false;
     initialized.current = false;
     programmatic.current = false;
+    dragging.current = false;
     moving.current = false;
     lift.value = 0;
     setReady(false);
@@ -72,8 +74,13 @@ export const LocationPickerMap = memo(function LocationPickerMap({ enabled, targ
   }, [attempt, enabled, lift]);
 
   useEffect(() => {
-    if (!ready || !readyRef.current || !mapRef.current || !active.current || samePickerPoint(lastCenter.current, target)) return;
+    if (!ready || !readyRef.current || !mapRef.current || !active.current) return;
+    // Even a nearby new target must be under the pin.
+    if (preserveRouteGeometry
+      ? lastCenter.current.latitude === target.latitude && lastCenter.current.longitude === target.longitude
+      : sameMapCenter(lastCenter.current, target)) return;
     programmatic.current = true;
+    dragging.current = false;
     moving.current = false;
     lift.value = withTiming(0, { duration: 140 });
     if (idleTimer.current) clearTimeout(idleTimer.current);
@@ -83,7 +90,7 @@ export const LocationPickerMap = memo(function LocationPickerMap({ enabled, targ
       lastCenter.current = target;
     } catch { /* Reopening/retrying the map keeps the selected place intact. */ }
     unlockTimer.current = setTimeout(() => { programmatic.current = false; }, 700);
-  }, [lift, ready, target]);
+  }, [lift, ready, target, preserveRouteGeometry]);
 
   const markReady = () => {
     if (!active.current || attemptRef.current !== attempt || !layoutReady.current || !loaded.current) return;
@@ -95,21 +102,26 @@ export const LocationPickerMap = memo(function LocationPickerMap({ enabled, targ
     if (tilesReadyRef.current && loadingTimer.current) clearTimeout(loadingTimer.current);
     setReady(true);
   };
-  const settle = (region: Region) => {
+  const settle = (region: Region, details?: { isGesture?: boolean }) => {
     if (!active.current || attemptRef.current !== attempt || !readyRef.current) return;
     if (idleTimer.current) clearTimeout(idleTimer.current);
     // Intermediate camera callbacks must not repeatedly recenter the map.
     if (programmatic.current) return;
-    const didMove = moving.current;
+    // iOS may send only a final region after onPanDrag. Google also supplies isGesture.
+    const didMove = moving.current || ((dragging.current || details?.isGesture) && !sameMapCenter(lastCenter.current, region));
+    dragging.current = false;
+    if (!didMove) return;
     moving.current = false;
     lift.value = withTiming(0, { duration: 140 });
     lastCenter.current = region;
-    if (didMove) onSettle(region);
+    onSettle(region);
   };
-  const pan = (region: Region) => {
+  const pan = (region: Region, details?: { isGesture?: boolean }) => {
     if (!active.current || attemptRef.current !== attempt || !readyRef.current || programmatic.current) return;
-    if (!moving.current && samePickerPoint(lastCenter.current, region)) return;
     if (!moving.current) {
+      if (details?.isGesture === false && !dragging.current) return;
+      const near = dragging.current || details?.isGesture ? sameMapCenter : samePickerPoint;
+      if (near(lastCenter.current, region)) return;
       moving.current = true;
       lift.value = withTiming(-10, { duration: 120 });
       onPanStart();
@@ -125,6 +137,7 @@ export const LocationPickerMap = memo(function LocationPickerMap({ enabled, targ
       if (idleTimer.current) clearTimeout(idleTimer.current);
       if (unlockTimer.current) clearTimeout(unlockTimer.current);
       moving.current = false;
+      dragging.current = false;
       programmatic.current = true;
       lift.value = withTiming(0, { duration: 140 });
       unlockTimer.current = setTimeout(() => { programmatic.current = false; }, 700);
@@ -158,7 +171,11 @@ export const LocationPickerMap = memo(function LocationPickerMap({ enabled, targ
           }}
           onRegionChange={pan}
           onRegionChangeComplete={settle}
-          onPanDrag={() => { programmatic.current = false; }}
+          onPanDrag={() => {
+            if (!active.current || attemptRef.current !== attempt || !readyRef.current) return;
+            dragging.current = true;
+            programmatic.current = false;
+          }}
           onPress={event => selectPoint(event.nativeEvent.coordinate)}
           onPoiClick={event => selectPoint(event.nativeEvent.coordinate)}
           showsUserLocation={false}

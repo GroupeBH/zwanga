@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { RideModal } from '@/features/navigation/RideModal';
@@ -9,7 +9,9 @@ import { DriverScheduleNotice } from '@/features/request-detail/DriverScheduleNo
 import { useHomeRequestDecision } from '@/hooks/home/useHomeRequestDecision';
 import { formatPrice, placeName } from '@/features/home/homeModel';
 import { homeRequestDepartureLabel, homeSeatsLabel } from '@/features/home/homeCardPresentation';
-import { requestTotalPrice } from '@/features/trip-request/requestPriceDisplay';
+import { requestTotalInputHint, requestTotalPrice, requestUnitPriceInput } from '@/features/trip-request/requestPriceDisplay';
+import { counterOfferPrice } from '@/features/request-detail/counterOfferPolicy';
+import { homePriorityKeys } from '@/features/home/homePriorityDismissal';
 import { styles, colors } from '@/features/home/HomeRequestModal.styles';
 
 export function HomeRequestModal(props: Parameters<typeof useHomeRequestDecision>[0] & { priority?: number }) {
@@ -18,8 +20,10 @@ export function HomeRequestModal(props: Parameters<typeof useHomeRequestDecision
   const insets = useSafeAreaInsets();
   const order = decision.order;
   const [expandedVehicleOrder, setExpandedVehicleOrder] = useState<string | null>(null);
-  const canNegotiate = decision.available && decision.isIdentityVerified && decision.vehicles.length > 0 &&
-    !decision.conflict && !decision.readError && !decision.loading;
+  const [editing, setEditing] = useState('');
+  const editorKey = order && decision.vehicle ? `${homePriorityKeys.nearbyRequest(order)}:${decision.vehicle.id}:${order.numberOfSeats}:${order.maxPricePerSeat}` : '';
+  const showEditor = !!editorKey && editing === editorKey && !decision.conflict && decision.isIdentityVerified;
+  const cancelEdit = () => { if (!decision.busy) setEditing(''); };
   const chooseVehicle = !decision.vehicle || expandedVehicleOrder === order?.id;
   const price = order && requestTotalPrice(order.selectedPricePerSeat ?? order.maxPricePerSeat, order.numberOfSeats);
   const message = decision.error || (decision.readError ? 'Connexion indisponible. Réessayez.'
@@ -30,7 +34,8 @@ export function HomeRequestModal(props: Parameters<typeof useHomeRequestDecision
   // Always use the shared in-app host. Never fall back to a second UIKit presentation.
   if (!store) return null;
   return <RideModal inApp transparent visible={decision.visible} priority={props.priority ?? RIDE_OVERLAY_PRIORITY.panel}
-    onRequestClose={decision.close} onDismiss={decision.onDismiss}>
+    onRequestClose={showEditor ? cancelEdit : decision.close} onDismiss={decision.onDismiss}>
+    {showEditor && order ? <HomeDriverPriceEditor key={editorKey} decision={decision} cancel={cancelEdit} price={price} message={message} /> :
     <View style={[styles.backdrop, { paddingTop: Math.max(16, insets.top), paddingBottom: Math.max(16, insets.bottom) }]}>
       <View style={styles.panel} accessibilityViewIsModal testID="home-request-modal">
         <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
@@ -106,13 +111,50 @@ export function HomeRequestModal(props: Parameters<typeof useHomeRequestDecision
               <Text style={styles.acceptText}>{decision.busy ? 'Acceptation…' : 'Accepter'}</Text>
             </TouchableOpacity>}
           </View>
-          {!decision.conflict && <TouchableOpacity onPress={decision.openDetails} disabled={decision.busy}
-            accessibilityRole="button" style={[styles.link, canNegotiate && styles.negotiate]}>
-            {canNegotiate && <Ionicons name="swap-horizontal" size={19} color={colors.orange} accessible={false} />}
-            <Text style={styles.linkText}>{canNegotiate ? 'Voir les détails et négocier le prix' : 'Voir les détails'}</Text>
-          </TouchableOpacity>}
+          {!decision.conflict && <View style={styles.actions}>
+            {decision.canAccept && <TouchableOpacity onPress={() => setEditing(editorKey)} disabled={decision.busy}
+              accessibilityRole="button" style={[styles.link, styles.negotiate]}>
+              <Ionicons name="swap-horizontal" size={19} color={colors.orange} accessible={false} />
+              <Text style={styles.linkText}>Négocier le prix</Text>
+            </TouchableOpacity>}
+            <TouchableOpacity onPress={decision.openDetails} disabled={decision.busy}
+              accessibilityRole="button" style={styles.link}>
+              <Text style={styles.linkText}>Voir les détails</Text>
+            </TouchableOpacity>
+          </View>}
         </View>
       </View>
-    </View>
+    </View>}
   </RideModal>;
+}
+
+function HomeDriverPriceEditor({ decision, cancel, price, message }: {
+  decision: ReturnType<typeof useHomeRequestDecision>; cancel: () => void; price?: number | null; message: string;
+}) {
+  const [total, setTotal] = useState(() => price ? String(price) : '');
+  const insets = useSafeAreaInsets();
+  const seats = decision.order!.numberOfSeats;
+  const unit = counterOfferPrice(requestUnitPriceInput(total, seats, 0));
+  const hint = requestTotalInputHint(total, seats, 0) || (total && !unit ? 'Maximum de 1 000 000 FC par place.' : '');
+  const disabled = !decision.canAccept || !unit || Number(total) === price || decision.busy;
+  return <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    style={[styles.backdrop, { paddingTop: Math.max(16, insets.top), paddingBottom: Math.max(16, insets.bottom) }]}>
+    <View style={styles.panel}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+        <Text accessibilityRole="header" style={styles.title}>Votre prix pour le trajet</Text>
+        <Text style={styles.metadata}>{placeName(decision.order?.departure)} → {placeName(decision.order?.arrival)}</Text>
+        <Text style={styles.vehicleText}>{homeSeatsLabel(seats)}{price ? ` · Budget ${formatPrice(price)}` : ''}</Text>
+        <TextInput accessibilityLabel="Votre prix total en FC" autoFocus selectTextOnFocus keyboardType="number-pad"
+          maxLength={9} editable={!decision.busy} style={styles.priceInput} value={total} onChangeText={setTotal} placeholder="Total en FC" />
+        {!!(hint || message) && <Text style={styles.message} accessibilityLiveRegion="polite">{hint || message}</Text>}
+        <TouchableOpacity accessibilityRole="button" disabled={disabled} accessibilityState={{ disabled, busy: decision.busy }}
+          style={[styles.button, styles.sendPrice, disabled && styles.disabled]} onPress={() => { if (!disabled) void decision.propose(total); }}>
+          {decision.busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.acceptText}>Envoyer mon prix</Text>}
+        </TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" disabled={decision.busy} onPress={cancel} style={styles.link}>
+          <Text style={styles.linkText}>Retour</Text>
+        </TouchableOpacity>
+      </ScrollView>
+    </View>
+  </KeyboardAvoidingView>;
 }

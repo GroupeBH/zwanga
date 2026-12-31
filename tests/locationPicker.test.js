@@ -629,6 +629,152 @@ test('a resolved suggestion commits once and a stale response cannot replace it'
   assert.equal(app.calls.selected.length, 1);
   assert.equal(app.calls.selected[0].title, 'Gombe');
 });
+const bookingRoad = [
+  { latitude: -4.34, longitude: 15.3 },
+  { latitude: -4.30, longitude: 15.3 },
+  { latitude: -4.30, longitude: 15.38 },
+];
+const pickupOptions = { pickupLimitMeters: 100, routeStatus: 'ready', routeCoordinates: bookingRoad };
+
+test('the first render with a delayed route already targets the suggestion without accepting it', t => {
+  const app = pickerApp(t, { pickupLimitMeters: 100, routeStatus: 'loading', initialLocation: null });
+  app.render();
+  Object.assign(app.props, pickupOptions);
+  const first = app.render();
+  assert.equal(first.cameraTarget.latitude, bookingRoad[0].latitude);
+  assert.equal(first.cameraTarget.longitude, bookingRoad[0].longitude);
+  first.confirm();
+  assert.equal(app.calls.selected.length, 0);
+  assert.equal(app.render().addressLoading, true);
+  t.mock.timers.tick(400);
+  assert.equal(app.calls.reverse.length, 1);
+});
+
+test('a two metre correction across the booking limit invalidates the old pickup and can be reversed', async t => {
+  const app = pickerApp(t, { ...pickupOptions, initialLocation: { ...place, latitude: -4.30, longitude: 15.34 } });
+  const inside = { latitude: -4.30 + 0.00089, longitude: 15.34 };
+  const outside = { ...inside, latitude: inside.latitude + 0.00002 };
+  for (const target of [inside, outside]) {
+    app.render().startPanning();
+    app.render().settleMap(target);
+    app.render().confirm();
+    assert.equal(app.calls.selected.length, 0);
+    t.mock.timers.tick(400);
+    const request = app.calls.reverse.at(-1);
+    assert.equal(request.args.lat, target.latitude);
+    request.resolve({ formattedAddress: 'Avenue de test' });
+    await flush();
+  }
+  app.render().confirm();
+  assert.match(app.render().notice, /100 m/);
+  assert.equal(app.calls.selected.length, 0);
+  app.render().startPanning();
+  app.render().settleMap(inside);
+  app.render();
+  app.render().confirm();
+  assert.equal(app.calls.selected.length, 1);
+  assert.equal(app.calls.selected[0].latitude, inside.latitude);
+  assert.equal(app.calls.reverse.length, 2, 'the first address was cached');
+});
+
+test('booking opens on the closest street segment, resolves its own address, and waits for explicit confirmation', async t => {
+  const initialLocation = { ...place, latitude: -4.309, longitude: 15.34, placeTypes: ['park'],
+    addressComponents: [{ longName: 'Previous point', types: ['route'] }] };
+  const app = pickerApp(t, { ...pickupOptions, initialLocation });
+  const first = app.render();
+  assert.equal(first.suggestedPickup, true);
+  assert.equal(first.cameraTarget.latitude, -4.3);
+  assert.equal(first.cameraTarget.longitude, 15.34);
+  assert.equal(first.selection.latitude, first.cameraTarget.latitude);
+  assert.equal(first.selection.placeTypes, undefined);
+  assert.equal(first.selection.addressComponents, undefined);
+  assert.notEqual(first.selection.address, initialLocation.address);
+  assert.equal(first.addressLoading, true);
+  first.confirm();
+  assert.equal(app.calls.selected.length, 0);
+  t.mock.timers.tick(400);
+  assert.deepEqual(app.calls.reverse.map(r => r.args), [{ lat: -4.3, lng: 15.34, language: 'fr', region: 'cd' }]);
+  app.calls.reverse[0].resolve({ formattedAddress: '12 Avenue du Marché', lat: -4.29, lng: 15.35 });
+  await flush();
+  const ready = app.render();
+  assert.equal(ready.selection.address, '12 Avenue du Marché');
+  assert.equal(app.calls.closed, 0);
+  ready.confirm();
+  assert.equal(app.calls.selected.length, 1);
+  assert.equal(app.calls.selected[0].longitude, 15.34);
+  assert.equal(app.calls.selected[0].latitude, -4.3);
+  assert.equal(initialLocation.latitude, -4.309);
+});
+
+test('without a personal fix the pickup starts at the first road point, without a GPS prompt or implicit booking', t => {
+  const app = pickerApp(t, { ...pickupOptions, initialLocation: null });
+  const state = app.render();
+  assert.equal(state.cameraTarget.latitude, bookingRoad[0].latitude);
+  assert.equal(state.cameraTarget.longitude, bookingRoad[0].longitude);
+  t.mock.timers.tick(8000);
+  assert.equal(app.render().addressUnavailable, true);
+  app.render().close();
+  assert.equal(app.calls.positions, 0);
+  assert.equal(app.calls.permissions, 0);
+  assert.deepEqual(app.calls.selected, []);
+});
+
+test('a guest pickup already on the driver route keeps its original title and address', t => {
+  const initialLocation = { ...bookingRoad[0], title: 'Gare', address: '12 Avenue de la Gare' };
+  const app = pickerApp(t, { ...pickupOptions, initialLocation });
+  const state = app.render();
+  assert.equal(state.addressLoading, false);
+  assert.equal(state.suggestedPickup, false);
+  state.confirm();
+  assert.equal(app.calls.selected[0].address, initialLocation.address);
+  assert.equal(app.calls.reverse.length, 0);
+});
+
+test('retrying a missing road positions the untouched pickup once and never overrides a manual correction', async t => {
+  const app = pickerApp(t, { ...pickupOptions, initialLocation: null, routeStatus: 'unavailable', routeCoordinates: undefined });
+  app.render().confirm();
+  app.props.routeStatus = 'loading';
+  app.render().confirm();
+  assert.equal(app.calls.selected.length, 0);
+  Object.assign(app.props, pickupOptions);
+  app.render();
+  assert.equal(app.render().cameraTarget.latitude, -4.34);
+  assert.equal(app.render().suggestedPickup, true);
+  t.mock.timers.tick(400);
+  const next = { latitude: -4.30045, longitude: 15.35 };
+  app.render().settleMap(next); app.render();
+  assert.equal(app.calls.reverse[0].aborted, true);
+  app.calls.reverse[0].resolve({ formattedAddress: 'Ancien repère' }); await flush();
+  app.props.routeCoordinates = [...bookingRoad];
+  app.render();
+  assert.equal(app.render().suggestedPickup, false);
+  assert.deepEqual(app.render().cameraTarget, next, 'a retried map reopens on the manual selection');
+  t.mock.timers.tick(400);
+  app.calls.reverse[1].resolve({ formattedAddress: 'Rue du port' }); await flush();
+  app.render().confirm();
+  assert.equal(app.calls.selected[0].latitude, next.latitude);
+  assert.equal(app.calls.selected[0].address, 'Rue du port');
+});
+
+test('a pickup chosen during loading is never silently snapped to a road that arrives later', t => {
+  const app = pickerApp(t, { pickupLimitMeters: 100, routeStatus: 'loading' });
+  app.render().choose({ ...place, latitude: -4.37 });
+  Object.assign(app.props, pickupOptions);
+  assert.equal(app.render().cameraTarget.latitude, -4.37);
+  app.render().confirm();
+  assert.equal(app.render().cameraTarget.latitude, -4.37);
+  assert.equal(app.calls.selected.length, 0);
+  assert.match(app.render().notice, /100 m/);
+});
+
+test('bad pickup geometry cannot project or confirm a point across a missing street', t => {
+  const app = pickerApp(t, { ...pickupOptions, routeCoordinates: [bookingRoad[0], { latitude: NaN, longitude: 15 }, bookingRoad[2]] });
+  assert.equal(app.render().suggestedPickup, false);
+  assert.deepEqual(app.render().route, []);
+  app.render().confirm();
+  assert.equal(app.calls.selected.length, 0);
+});
+
 test('an original pickup outside 100 m cannot be moved onto the road; another choice can succeed', async t => {
   const app = pickerApp(t, { pickupLimitMeters: 100, routeStatus: 'ready',
     routeCoordinates: [{ latitude: -4.3, longitude: 15.3 }, { latitude: -4.3, longitude: 15.4 }] });

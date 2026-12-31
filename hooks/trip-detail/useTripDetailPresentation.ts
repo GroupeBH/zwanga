@@ -27,11 +27,8 @@ export function useTripDetailPresentation({
   const tripDepartureName = routeLabels.departure.title;
   const tripArrivalName = routeLabels.arrival.title;
   const tripDepartureTimeLabel = trip?.departureTime ? formatDateTime(trip.departureTime) : '--:--';
-  const tripArrivalTimeLabel = calculatedArrivalTime
-    ? formatDateTime(calculatedArrivalTime.toISOString())
-    : trip?.arrivalTime
-      ? formatDateTime(trip.arrivalTime)
-      : '--:--';
+  const arrivalTime = calculatedArrivalTime?.toJSON() || trip?.arrivalTime;
+  const tripArrivalTimeLabel = arrivalTime ? formatDateTime(arrivalTime) : '--:--';
   const tripPriceLabel = trip?.tripRequestId ? requestTripPriceLabel(trip) : trip?.price === 0 ? 'Gratuit' : `${trip?.price ?? 0} FC`;
   const tripSeatsLabel =
     availableSeats <= 0 ? 'Complet' : `${availableSeats} place${availableSeats > 1 ? 's' : ''}`;
@@ -97,7 +94,7 @@ export function useTripDetailPresentation({
     tripArrivalName,
     tripPriceLabel,
     tripArrivalTimeLabel,
-    tripArrivalClockLabel: rideArrivalTime(trip?.departureTime, calculatedArrivalTime?.toISOString() || trip?.arrivalTime),
+    tripArrivalClockLabel: rideArrivalTime(trip?.departureTime, arrivalTime),
     tripSeatsLabel,
     tripRouteDistanceLabel,
     tripVehicleIconName,

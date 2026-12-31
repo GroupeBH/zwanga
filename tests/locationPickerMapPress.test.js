@@ -34,6 +34,55 @@ function fixture(t, os) {
 }
 
 for (const os of ['android', 'ios']) {
+  test(`${os}: each deliberate fine movement reaches the selection, including a final-only callback`, t => {
+    const app = fixture(t, os);
+    app.ready();
+    const native = app.map().props;
+    const targets = [1, 2, 3].map(i => region({ ...point, longitude: point.longitude + 0.00005 * i }));
+    for (const [index, target] of targets.entries()) {
+      const details = os === 'android' ? { isGesture: true } : undefined;
+      if (os === 'ios') native.onPanDrag();
+      if (index !== 2) native.onRegionChange(target, details);
+      native.onRegionChangeComplete(target, details);
+      native.onRegionChangeComplete(target, details);
+      app.props.target = target;
+      app.render();
+    }
+    t.mock.timers.tick(800);
+    assert.deepEqual(app.settled, targets);
+    assert.deepEqual(app.animations, []);
+    assert.deepEqual(app.pans, [1, 1]);
+  });
+
+  test(`${os}: camera noise and non-gesture callbacks do not select a different point`, t => {
+    const app = fixture(t, os);
+    app.ready();
+    const native = app.map().props;
+    for (const [delta, details] of [[0.00005, undefined], [0.0000001, { isGesture: true }], [0.002, { isGesture: false }]]) {
+      const next = region({ ...point, latitude: point.latitude + delta });
+      native.onRegionChange(next, details);
+      native.onRegionChangeComplete(next, details);
+    }
+    t.mock.timers.tick(500);
+    assert.deepEqual(app.pans, []);
+    assert.deepEqual(app.settled, []);
+  });
+
+  test(`${os}: a road projection under ten metres still centres the pin without generating a manual pan`, t => {
+    const app = fixture(t, os);
+    app.ready();
+    const projected = { ...point, latitude: point.latitude + 0.00005 };
+    Object.assign(app.props, { target: projected, preserveRouteGeometry: true, restrictToRoute: true,
+      route: [projected, { ...projected, longitude: 15.4 }] });
+    app.render();
+    assert.deepEqual(app.animations, [region(projected)]);
+    app.map().props.onRegionChange(region(projected));
+    app.map().props.onRegionChangeComplete(region(projected));
+    t.mock.timers.tick(800);
+    assert.deepEqual(app.pans, []);
+    assert.deepEqual(app.settled, []);
+  });
+
   test(`${os}: the map guide reacts to movement without blocking the map or changing its camera`, t => {
     const app = fixture(t, os);
     app.ready();

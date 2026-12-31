@@ -24,6 +24,7 @@ function fixture(t) {
       dismissPriority: key => { state.ignores.push(key); state.hidden[key] = true; } }) },
     '@/services/tokenSession': { getTokenSessionVersion: () => state.version },
     '@/utils/errorHelpers': { getApiErrorMessage: (_, fallback) => fallback },
+    '@/store/api/counterOfferApi': { useProposeCounterOfferMutation: () => [assert.fail] },
     '@/store/api/tripRequestApi': {
       useGetHomeTripRequestsQuery: (_, options) => { state.reads.push(options); return state.feed; },
       useGetTripRequestByIdQuery: id => ({ currentData: state.feed.currentData?.find(item => item.id === id), refetch: async () => {} }),

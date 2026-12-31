@@ -17,6 +17,7 @@ function fixture() {
     backgroundDisclosureResolverRef: { current: null },
     recalcRouteTimeoutRef: { current: null },
     isExitingRef: { current: false },
+    previousTripStatusRef: { current: 'completed' },
     router: { replace: route => calls.push(['navigate', route]) },
     navigateAfterRelease: (navigate, recover) => {
       effect('release-map'); values.recover = recover;
@@ -48,6 +49,11 @@ function fixture() {
   };
   return { current, values, calls, faults, warnings, unmount: () => h.unmount() };
 }
+
+test('a cached completed status does not suppress the end sheet on a fresh navigation', t => {
+  const f = fixture(); t.after(f.unmount);
+  assert.equal(f.values.previousTripStatusRef.current, null);
+});
 
 for (const [action, route] of [['navigateBackSafely', '/trip/manage/audit-trip'], ['navigateHomeSafely', '/(tabs)']]) {
   test(`${action}: cleanup, map release and destination are preserved; rapid taps do not navigate twice`, t => {

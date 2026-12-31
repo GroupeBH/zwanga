@@ -275,6 +275,8 @@ export function useDriverNavigationExit({
     presentedPassengerDestinationApproachKeysRef.current.clear();
     presentedPassengerDestinationKeysRef.current.clear();
     presentedTripDestinationKeysRef.current.clear();
+    // A cached status is not a completion already shown in this navigation.
+    previousTripStatusRef.current = null;
     void Speech.stop();
   }, [tripId]);
 

@@ -4,6 +4,7 @@ import { calculateDistance } from '@/utils/routeHelpers';
 import { BoundedCache } from '@/utils/boundedCache';
 import { decodeSafePolyline } from '@/utils/routes/safePolyline';
 import { bookingRouteCoordinates } from '@/utils/routes/bookingRouteGeometry';
+import { arrivalAfter, positiveMetric } from '@/utils/routes/routeMetrics';
 
 type LatLng = { latitude: number; longitude: number };
 
@@ -222,8 +223,8 @@ export async function getRouteInfo(origin: LatLng, destination: LatLng, options:
 
       const routeInfo: RouteInfo = {
         coordinates: decodedCoordinates.length > 0 ? decodedCoordinates : fallbackRouteInfo.coordinates,
-        duration: leg?.duration || fallbackRouteInfo.duration,
-        distance: leg?.distance || fallbackRouteInfo.distance,
+        duration: leg && arrivalAfter(Date.now(), leg.duration) ? leg.duration : fallbackRouteInfo.duration,
+        distance: positiveMetric(leg?.distance) ? leg.distance : fallbackRouteInfo.distance,
         geometry: detailed ? 'detailed' : decodedCoordinates.length >= 2 ? 'overview' : 'fallback',
       };
 

@@ -6,7 +6,7 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 const noop = () => {};
 const ref = current => ({ current });
 
-function fixture(t) {
+function fixture(t, previousStatus = 'ongoing') {
   t.mock.timers.enable({ apis: ['Date'], now: 100_000 });
   const hooks = hookHarness('recovery');
   const counts = { trips: 0, bookings: 0, snapshots: 0, gps: 0, writes: 0, presentations: 0 };
@@ -38,11 +38,11 @@ function fixture(t) {
     tryCompleteTripFromNavigation: distance => completions.push(distance), appStateRef: ref('active'),
   };
   const mapState = { ...params, isTripOngoingRef: ref(true), pickupNotice: null, setPickupNoticeCountdown: noop };
-  const refs = { previousTripStatusRef: ref('ongoing') };
+  const refs = { previousTripStatusRef: ref(previousStatus) };
   const render = () => hooks.render(() => {
     const foregroundCompletion = useDriverForegroundCompletion(params);
     useDriverProgressLifecycle({ mapState, foregroundCompletion,
-      data: { ...params, isFocused: params.isScreenActive, isTripOngoing: true }, refs,
+      data: { ...params, isFocused: params.isScreenActive, isTripOngoing: params.trip?.status === 'ongoing' }, refs,
       completion: { presentCompletedTripFromServerSync: params.presentCompletedTripFromServerSync } });
     return foregroundCompletion;
   });
@@ -50,6 +50,20 @@ function fixture(t) {
   return { params, state, counts, completions, render, hooks, appState: next => listener(next),
     release: status => resolveTrip({ data: { status } }) };
 }
+
+test('restored navigation presents the completed trip once and ignores a stale trip', t => {
+  const f = fixture(t, null);
+  f.params.isScreenActive = true;
+  f.params.trip = { id: 'older-trip', status: 'completed' };
+  f.render();
+  assert.equal(f.counts.presentations, 0);
+  f.params.trip = { id: 'trip', status: 'completed' };
+  f.render();
+  f.params.trip = { ...f.params.trip };
+  f.render();
+  assert.equal(f.counts.presentations, 1);
+  assert.equal(f.counts.trips, 0);
+});
 
 test('trip updates do not restart recovery; a hidden navigation never requests GPS or REST', async t => {
   const f = fixture(t);

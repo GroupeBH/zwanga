@@ -195,6 +195,7 @@ function ratingFixture(status = 'ongoing') {
   const f = fixture({ status, driverId: 'd' });
   const state = f.w.state;
   state.userId = 'd'; state.bookings = [cashBooking];
+  state.router.replace = path => f.calls.push(['replace', path]);
   const sheet = () => f.render('DriverTripEndRating', { workspace: f.w })?.props;
   const render = () => { sheet(); return sheet(); };
   const finish = () => { state.trip = { ...state.trip, status: 'completed' }; };
@@ -220,7 +221,12 @@ test('driver detail waits for both completion and cash before offering ratings o
       assert.deepEqual(f.calls, []);
       f.render().onDismiss(); f.render().onDismiss();
       assert.deepEqual(f.calls, ['/rate/trip']);
-    } else prompt.dismissTripEndNotice();
+    } else {
+      prompt.dismissTripEndNotice();
+      assert.deepEqual(f.calls, []);
+      f.render().onDismiss(); f.render().onDismiss();
+      assert.deepEqual(f.calls, [['replace', '/(tabs)']]);
+    }
     f.collect(); assert.ok(!f.render()?.tripEndNotice);
     f.h.unmount();
   }

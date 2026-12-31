@@ -8,7 +8,9 @@ import {
   useGetHomeTripRequestsQuery,
   useGetMyActivityRequestsQuery,
 } from '@/store/api/tripRequestApi';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
+import { passengerOfferAlerts } from '@/features/request-detail/passengerOfferAlert';
+import { rememberRideAlert } from '@/services/rideAlertSession';
 import { displayReadOptions, useDisplayReadsEnabled, useDisplayRefetch } from '@/hooks/useDisplayReads';
 import { sharedBookingsOptions, sharedRequestsOptions } from '@/features/activity/activityQueryOptions';
 import { findOngoingPassengerBooking, hasPassengerFinishedRide, isActivePassengerBooking } from '@/features/activity/tripParticipation';
@@ -30,10 +32,25 @@ export function useHomePassengerActivity({ isFocused, currentUser, isDriver, tra
   });
   const refetchMyBookings = useDisplayRefetch(enabled, 'activity', rawRefetchMyBookings);
 
-  const { data: myTripRequests = EMPTY_HOME_TRIP_REQUESTS, isSuccess: requestsReady, isError: requestsFailed } = useGetMyActivityRequestsQuery(undefined, {
+  const { data: myTripRequests = EMPTY_HOME_TRIP_REQUESTS, isSuccess: requestsReady, isError: requestsFailed, offerReadAt } = useGetMyActivityRequestsQuery(undefined, {
     ...sharedRequestsOptions,
     skip: !enabled || !currentUser?.id,
+    selectFromResult: result => ({
+      ...sharedRequestsOptions.selectFromResult(result),
+      offerReadAt: result.isSuccess && !result.isFetching && !result.isError && result.data?.some(row => row.offers?.length)
+        ? result.startedTimeStamp : undefined,
+    }),
   });
+
+  // Reuse the activity response after reconnect. The same offer key and deadlines
+  // are used by the socket, push and request detail, even for a driver ordering a ride.
+  useEffect(() => {
+    if (!enabled || !currentUser?.id || offerReadAt === undefined) return;
+    for (const request of myTripRequests) {
+      if (request.passengerId !== currentUser.id || !request.offers?.length) continue;
+      for (const alert of passengerOfferAlerts(request, currentUser.id, offerReadAt)) rememberRideAlert(alert);
+    }
+  }, [currentUser?.id, enabled, myTripRequests, offerReadAt]);
 
   const {
     data: availableTripRequests = EMPTY_HOME_TRIP_REQUESTS,

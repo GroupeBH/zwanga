@@ -160,11 +160,13 @@ for (const actor of ['passenger', 'driver']) test(`${actor} sends one immutable 
     '@/utils/errorHelpers': { getApiErrorMessage: () => 'Error' },
   });
   const { NegotiationPriceInput } = local('features/request-detail/NegotiationPriceInput.tsx');
-  const props = { request, offer: { ...offer, negotiationStage: actor === 'driver' ? 'passenger_counter' : 'driver_initial' }, actor, disabled: false, refresh() {}, onBusyChange: value => busy.push(value) };
+  const props = { request: { ...request, maxPricePerSeat: 2500 }, offer: { ...offer, negotiationStage: actor === 'driver' ? 'passenger_counter' : 'driver_initial' }, actor, disabled: false, refresh() {}, onBusyChange: value => busy.push(value) };
   const render = () => hooks.render(() => NegotiationPriceInput(props));
   press(render(), actor === 'driver' ? 'Proposer mon prix ferme' : 'Négocier le prix').props.onPress();
   const input = nodes(render()).find(n => n.type === 'TextInput');
   assert.equal(input.props.autoFocus, true);
+  assert.equal(input.props.value, actor === 'passenger' ? '5000' : '');
+  assert.equal(input.props.selectTextOnFocus, true);
   assert.equal(press(render(), 'Accepter le prix du passager'), undefined);
   input.props.onChangeText('5400');
   const same = press(render(), actor === 'driver' ? 'Envoyer mon prix ferme' : 'Envoyer mon prix');

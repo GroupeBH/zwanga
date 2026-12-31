@@ -43,6 +43,19 @@ test('foreground subscription coalesces refresh, ignores foreign sessions and re
   assert.equal(stops, 1); hooks.unmount();
 });
 
+test('only the visible price shares its read with the socket, never a queued price or cancellation', () => {
+  const { rideRealtimeTags } = loader()('features/notifications/rideRealtimeRefresh.ts');
+  const data = { type: 'driver_offer', ringAlert: 'counter-offer-v1', offerId: id(3), tripRequestId: id(5) };
+  const price = { kind: 'incoming', data };
+  const panel = { id: id(5), data };
+  const detail = (event, shown) => rideRealtimeTags(event, shown).some(tag => tag.type === 'TripRequest' && tag.id === id(5));
+  assert.equal(detail(price, panel), false);
+  assert.equal(detail(price, undefined), true);
+  assert.equal(detail(price, { ...panel, id: id(6) }), true);
+  assert.equal(detail(price, { ...panel, data: { ...data, offerId: id(4) } }), true);
+  assert.equal(detail({ kind: 'changed', requestId: id(5), terminal: true }, panel), true);
+});
+
 test('normal realtime changes target the affected details and lists, reconnect refreshes all activity', () => {
   const { rideRealtimeTags } = loader()('features/notifications/rideRealtimeRefresh.ts');
   const tags = rideRealtimeTags({ kind: 'changed', recipientId: id(1), requestId: id(5), terminal: true });

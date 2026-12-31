@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { getRouteInfo } from '@/utils/routeApi';
+import { arrivalAfter } from '@/utils/routes/routeMetrics';
 import { calculateDistanceMeters, type NavigationCoordinate } from '@/utils/navigation/routeProgress';
 
 type Props = {
@@ -46,13 +47,11 @@ export function useTripDetailArrivalEstimate(props: Props) {
         if (!sample.origin) return;
         pending = true;
         lastRead = { at: Date.now(), coordinate: sample.origin };
-        void getRouteInfo(sample.origin, sample.destination).then(info => {
-          if (!cancelled) latest.current.onEstimate(new Date(Date.now() + info.duration * 1000));
-        }).catch(() => {
+        void getRouteInfo(sample.origin, sample.destination).catch(() => null).then(info => {
           if (cancelled) return;
           const remaining = (100 - Math.min(100, Math.max(0, sample.progress))) / 100;
-          latest.current.onEstimate(sample.duration && sample.duration > 0
-            ? new Date(Date.now() + sample.duration * remaining * 1000) : null);
+          const now = Date.now();
+          latest.current.onEstimate(arrivalAfter(now, info?.duration) ?? arrivalAfter(now, sample.duration, remaining));
         }).finally(() => { pending = false; schedule(); });
       }, delay);
     };

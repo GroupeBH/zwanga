@@ -208,7 +208,7 @@ export function KycWizardModal({
     setIsCameraReady,
     cameraRef,
     setAndroidPictureSize,
-    currentCaptureKey,
+    currentCaptureKey: visible ? currentCaptureKey : null,
     isCapturingRef,
     setIsCapturing,
     setManualCaptureAvailable,

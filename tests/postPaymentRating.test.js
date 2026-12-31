@@ -54,12 +54,62 @@ test('cash confirmed after closing instructions presents one actual receipt, eve
 
 function navigation(receiptValue = build({})) {
   const hooks = hookHarness(), events = []; let current = true;
-  const { useArrivalPaymentNavigation } = loader({ ...mocks, react: hooks.react })('hooks/arrival-payment/useArrivalPaymentNavigation.ts');
+  const read = loader({ ...mocks, react: hooks.react });
+  const { useArrivalPaymentNavigation } = read('hooks/arrival-payment/useArrivalPaymentNavigation.ts');
+  const { registerPassengerRideExit } = read('features/arrival-payment/passengerRideExit.ts');
   const params = { completionSummary: receiptValue, acknowledgeBooking: (...args) => events.push(['ack', ...args]),
     isSessionCurrent: () => current, setCompletionSummary: value => { events.push(['receipt', value]); params.completionSummary = value; },
-    setIsClosingForNavigation: value => events.push(['closing', value]), router: { push: route => events.push(['route', route]) } };
-  return { hooks, params, events, invalidate: () => { current = false; }, render: () => hooks.render(() => useArrivalPaymentNavigation(params)) };
+    setIsClosingForNavigation: value => events.push(['closing', value]), router: {
+      push: route => events.push(['route', route]), replace: route => events.push(['replace', route]),
+    } };
+  return { hooks, params, events, registerPassengerRideExit, invalidate: () => { current = false; }, render: () => hooks.render(() => useArrivalPaymentNavigation(params)) };
 }
+
+test('a paid passenger leaves for home once, after the rating sheet is removed', () => {
+  const f = navigation();
+  const actions = f.render();
+  actions.handleFinishRating(); actions.handleFinishRating(); actions.handleOpenInvoice();
+  assert.equal(f.events.filter(e => e[0] === 'ack').length, 1);
+  assert.equal(f.events.some(e => e[0] === 'replace'), false);
+  f.render().handleModalDismiss(); f.render().handleModalDismiss();
+  assert.deepEqual(f.events.filter(e => ['route', 'replace'].includes(e[0])), [['replace', '/(tabs)']]);
+  f.hooks.unmount();
+});
+
+test('a passenger map releases its own ride only and stale cleanup cannot detach the new screen', () => {
+  for (const id of ['booking', 'different']) {
+    const f = navigation();
+    const old = f.registerPassengerRideExit('old', assert.fail);
+    const detach = f.registerPassengerRideExit(id, () => f.events.push(['safe-exit']));
+    old();
+    f.render().handleFinishRating(); f.render().handleModalDismiss();
+    assert.deepEqual(f.events.filter(e => ['safe-exit', 'replace'].includes(e[0])), id === 'booking' ? [['safe-exit']] : []);
+    detach(); f.hooks.unmount();
+  }
+});
+
+test('early or unconfirmed cash, a continuation and logout do not redirect to home', () => {
+  for (const scenario of ['early', 'cash', 'continuation', 'logout']) {
+    const f = navigation(scenario === 'early' ? build({ status: 'accepted' }) : scenario === 'cash'
+      ? build({ paymentMode: 'cash', paymentStatus: 'not_required' }) : build({}));
+    if (scenario === 'continuation') f.params.continuationBookingId = 'booking';
+    f.render().handleFinishRating();
+    if (scenario === 'logout') f.invalidate();
+    f.render().handleModalDismiss();
+    assert.equal(f.events.some(e => e[0] === 'replace'), false);
+    f.hooks.unmount();
+  }
+});
+
+test('a passenger can still explicitly choose detailed rating when a continuation is offered', () => {
+  const f = navigation();
+  f.params.continuationBookingId = 'booking';
+  f.render().handleRateDriver();
+  f.render().handleModalDismiss();
+  assert.deepEqual(f.events.filter(e => ['route', 'replace'].includes(e[0])),
+    [['route', { pathname: '/rate/[id]', params: { id: 'trip' } }]]);
+  f.hooks.unmount();
+});
 
 test('continuation waits for receipt removal and targets its booking exactly once without payment', () => {
   const f = navigation(build({ paymentMode: 'cash', paymentStatus: 'not_required', cashReceivedAt: '2026-12-09T11:00:00Z' }));

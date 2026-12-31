@@ -33,7 +33,7 @@ function driverModel() {
       tripArrivalCoordinate: { latitude: -4.4, longitude: 15.3 }, isScreenActive: true },
     mapState: { waypoints: [], steps: [], currentStepIndex: 0, routeSectionFocus: 'next', isSocketConnected: true,
       currentLocation: { coords: { latitude: -4.3, longitude: 15.2, accuracy: 10 }, timestamp: 123 } },
-    passengers: { passengerMapLocations: [] }, refs: { currentLocationRef: { current: null } },
+    passengers: { passengerMapLocations: [] }, refs: { currentLocationRef: { current: null }, isExitingRef: { current: false } },
     focusMapOnCoordinates() {}, exitActions: {},
   };
   return { session: { foundation }, presentation: { hasValidTripCoordinates: true, canToggleRouteSections: true,
@@ -319,7 +319,7 @@ test('driver can still access receipts through Options after hiding the banner, 
   hooks.unmount();
 });
 
-test('driver navigation wires contacts to this trip and defers automatic notice modals during assistance', () => {
+function driverNavigationFixture(sos = true) {
   const model = driverModel(); const received = [];
   const completionInputs = [], paidCompletion = { available: false, reopen() {} };
   const mocked = { ...defaults,
@@ -328,7 +328,7 @@ test('driver navigation wires contacts to this trip and defers automatic notice 
     '@/components/trip/NextRequestAfterTrip': { NextRequestAfterTrip: 'NextRequest' },
     '@/features/navigation/RideOverlayProvider': { RideOverlayScope: 'RideOverlayScope' },
     '../../../hooks/driver-navigation/useDriverNavigationController': { useDriverNavigationController: () => model },
-    '@/hooks/navigation/useNavigationAssistance': { useNavigationAssistance: value => { received.push(value); return { ...assistance, isOpen: true, panel: 'sos' }; } },
+    '@/hooks/navigation/useNavigationAssistance': { useNavigationAssistance: value => { received.push(value); return { ...assistance, isOpen: sos, panel: sos ? 'sos' : null }; } },
     '@/features/driver-navigation/DriverNavigationTopPanel': { DriverNavigationTopPanel: 'TopPanel' },
     '@/features/driver-navigation/DriverNavigationGuidance': { DriverNavigationGuidance: 'Guidance' },
     '@/features/driver-navigation/DriverPaidRequestCompletionPrompt': { DriverPaidRequestCompletionPrompt: 'PaidRequestCompletion' },
@@ -347,6 +347,39 @@ test('driver navigation wires contacts to this trip and defers automatic notice 
   const guarded = screen();
   assert.equal(guarded.type, 'DriverAccessGuard');
   assert.equal(received.length, 0, 'driver controllers do not run before the access guard');
+  return { model, received, completionInputs, paidCompletion, hooks, guarded };
+}
+
+test('completed driver navigation drops the refresh card and exits once after the final rating', () => {
+  const { model, hooks, guarded } = driverNavigationFixture(false);
+  const { data, mapState, exitActions, refs } = model.session.foundation;
+  const render = () => hooks.render(guarded.props.children.type);
+  const exits = [];
+  exitActions.navigateHomeSafely = () => { refs.isExitingRef.current = true; exits.push('home'); };
+  exitActions.navigateBackSafely = () => exits.push('manage');
+  model.pickupActions.dismissTripEndNotice = () => { mapState.tripEndNoticeRef.current = null; };
+  data.isTripOngoing = false;
+  data.trip.status = 'upcoming';
+  assert.match(words(render()), /Retour au trajet/);
+  data.trip.status = 'completed';
+  data.bookings = [{ tripId: 'trip', status: 'completed', droppedOff: true, paymentMode: 'cash', paymentAmount: 2000 }];
+  mapState.tripEndNoticeRef = { current: { tripId: 'trip' } };
+  const end = () => all(render()).find(node => node.type === 'NavigationTripEndModal').props;
+  assert.doesNotMatch(words(render()), /Actualiser|Retour au trajet/);
+  assert.deepEqual(exits, []);
+  end().dismissTripEndNotice();
+  assert.deepEqual(exits, ['manage'], 'uncollected cash still has a management path');
+  mapState.tripEndNoticeRef.current = { tripId: 'trip' };
+  data.bookings[0].cashReceivedAt = '2026-01-01T10:00:00Z';
+  const finish = end().dismissTripEndNotice;
+  finish(); finish();
+  assert.deepEqual(exits, ['manage', 'home']);
+  assert.equal(all(render()).find(node => node.type === 'NextRequest').props.blocked, true);
+  hooks.unmount();
+});
+
+test('driver navigation wires contacts to this trip and defers automatic notice modals during assistance', () => {
+  const { model, received, completionInputs, paidCompletion, hooks, guarded } = driverNavigationFixture();
   const tree = hooks.render(guarded.props.children.type);
   const next = all(tree).find(node => node.type === 'NextRequest');
   assert.equal(next.props.trip, model.session.foundation.data.trip);

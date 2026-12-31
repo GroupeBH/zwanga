@@ -9,6 +9,7 @@ import { NavigationPickupBypassModal } from '../../../features/driver-navigation
 import { NavigationWaypointModal } from '../../../features/driver-navigation/NavigationWaypointModal';
 import { NavigationPickupNoticeModal } from '../../../features/driver-navigation/NavigationPickupNoticeModal';
 import { NavigationTripEndModal } from '../../../features/driver-navigation/NavigationTripEndModal';
+import { settledTripBookings } from '@/features/driver-navigation/paidRequestCompletion';
 import { DriverNavigationGuidance } from '@/features/driver-navigation/DriverNavigationGuidance';
 import { KINSHASA_FALLBACK_MAP_COORDINATE } from '../../../features/driver-navigation/navigationModel';
 import { styles } from '../../../features/screen-styles/app/trip/navigate/detail/index';
@@ -65,6 +66,18 @@ function DriverNavigationScreen() {
   }
 
   const currentStep = model.session.foundation.mapState.steps[model.session.foundation.mapState.currentStepIndex];
+  const { data, mapState, refs, exitActions } = model.session.foundation;
+  const completed = data.trip?.status === 'completed';
+  const closeTripEnd = () => {
+    if (!data.isScreenActive || refs.isExitingRef.current || mapState.tripEndNoticeRef.current?.tripId !== data.tripId) return;
+    model.pickupActions.dismissTripEndNotice();
+    // "Pas encore" must leave an outstanding receipt accessible to the driver.
+    if (data.offlineBookings || !settledTripBookings(data.tripId, data.bookings)) {
+      exitActions.navigateBackSafely();
+    } else {
+      exitActions.navigateHomeSafely();
+    }
+  };
   const initialMapCoordinate =
     model.presentation.currentDriverCoordinate ??
     model.session.foundation.data.tripDepartureCoordinate ??
@@ -87,12 +100,12 @@ function DriverNavigationScreen() {
         <NavigationLoading compact label="Préparation de la carte" />
       </View>}
 
-      {!model.session.foundation.data.isTripOngoing && (
+      {!data.isTripOngoing && !completed && (
         <View style={styles.preStartOverlay}>
           <View style={styles.preStartCard}>
             <View style={styles.preStartIconWrap}>
               <Ionicons
-                name={model.session.foundation.data.trip?.status === 'completed' ? 'flag' : model.session.foundation.data.trip?.status === 'cancelled' ? 'close-circle' : 'time-outline'}
+                name={data.trip?.status === 'cancelled' ? 'close-circle' : 'time-outline'}
                 size={26}
                 color={Colors.primary}
               />
@@ -100,13 +113,11 @@ function DriverNavigationScreen() {
             <Text style={styles.preStartTitle}>
               {model.session.foundation.data.trip?.status === 'upcoming'
                 ? model.session.foundation.data.trip.startedAt ? 'Trajet en pause' : 'Prêt à partir ?'
-                : model.session.foundation.data.trip?.status === 'completed'
-                  ? 'Trajet terminé'
-                  : model.session.foundation.data.trip?.status === 'cancelled'
-                    ? 'Trajet annulé'
-                    : model.session.foundation.data.trip?.status === 'expired'
-                      ? 'Trajet expiré'
-                      : 'Navigation en pause'}
+                : data.trip?.status === 'cancelled'
+                  ? 'Trajet annulé'
+                  : data.trip?.status === 'expired'
+                    ? 'Trajet expiré'
+                    : 'Navigation en pause'}
             </Text>
             <Text style={styles.preStartText}>
               {model.session.foundation.data.trip?.status === 'upcoming'
@@ -159,7 +170,7 @@ function DriverNavigationScreen() {
         duration={model.presentation.displayedDurationText}
         distance={model.presentation.displayedDistanceText}
         active={model.session.foundation.data.isScreenActive}
-        onExit={model.handleExitNavigation}
+        onExit={completed ? exitActions.navigateHomeSafely : model.handleExitNavigation}
         onSos={assistance.openSos}
         assistanceEnabled={assistance.enabled}
       />
@@ -192,7 +203,7 @@ function DriverNavigationScreen() {
         tripEndNotice={model.session.foundation.mapState.tripEndNotice}
         backgroundDisclosureVisible={model.session.foundation.mapState.backgroundDisclosureVisible}
         securityModalVisible={assistanceOrSecurityVisible}
-        dismissTripEndNotice={model.pickupActions.dismissTripEndNotice}
+        dismissTripEndNotice={closeTripEnd}
         insets={model.session.foundation.data.insets}
         trip={model.session.foundation.data.trip}
         handleRatePassengersFromTripEnd={model.handleRatePassengersFromTripEnd}
@@ -206,7 +217,7 @@ function DriverNavigationScreen() {
         onOpenRequestDetail={(id, destination) => model.session.foundation.exitActions.navigateSafely(destination ?? {
           pathname: '/request-details/[id]', params: { id },
         })}
-        blocked={assistanceOrSecurityVisible || model.session.foundation.data.offlineTrip ||
+        blocked={assistanceOrSecurityVisible || refs.isExitingRef.current || model.session.foundation.data.offlineTrip ||
           model.session.foundation.data.offlineBookings || Boolean(model.session.foundation.mapState.tripEndNotice) ||
           model.session.foundation.mapState.backgroundDisclosureVisible} />
 

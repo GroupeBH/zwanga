@@ -23,6 +23,7 @@ function runGate(run = spawnSync) {
     ['Dev launcher lifecycle', ['scripts/patch-expo-dev-launcher-lifecycle.cjs', '--check']],
     ['iOS Apple and Google Maps insertion', ['scripts/patch-ios-map-insertion.cjs', '--check']],
     ['GPS buffers and registration cleanup', ['scripts/patch-expo-location-batches.cjs', '--check']],
+    ['Android map and location lifecycle', ['scripts/patch-android-ride-lifecycle.cjs', '--check']],
     ['Native source parity', ['scripts/check-native-sources.cjs']],
     ['TypeScript', ['node_modules/typescript/bin/tsc', '--noEmit']],
     ['ESLint (errors)', ['node_modules/eslint/bin/eslint.js', '.', '--quiet']],

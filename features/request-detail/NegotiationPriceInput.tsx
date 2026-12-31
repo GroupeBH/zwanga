@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import type { DriverOffer, TripRequest } from '@/types';
 import { useNegotiateRequestPriceMutation, useAcceptPassengerPriceMutation } from '@/store/api/priceNegotiationApi';
-import { requestUnitPriceInput, requestTotalInputHint } from '@/features/trip-request/requestPriceDisplay';
+import { requestTotalPrice, requestUnitPriceInput, requestTotalInputHint } from '@/features/trip-request/requestPriceDisplay';
 import { getTokenSessionVersion } from '@/services/tokenSession';
 import { acknowledgeRideAlerts, dismissRideResponseNotice, pendingRideResponseNotices } from '@/services/rideAlertSession';
 import { getApiErrorMessage } from '@/utils/errorHelpers';
@@ -11,8 +11,9 @@ import { negotiationStyles as negotiate } from '@/features/trip-request/negotiat
 import { negotiationActions } from './priceNegotiation';
 
 /** Inline editing avoids an additional native modal over the request/alert overlay. */
-export function NegotiationPriceInput({ request, offer, actor, disabled, refresh, onBusyChange, onEditingChange }: {
+export function NegotiationPriceInput({ request, offer, actor, disabled, refresh, onBusyChange, onEditingChange, canSubmit }: {
   request: TripRequest; offer: DriverOffer; actor: 'passenger' | 'driver'; disabled: boolean;
+  canSubmit?: () => boolean;
   onEditingChange?: (editing: boolean) => void;
   refresh: () => unknown; onBusyChange: (busy: boolean) => void;
 }) {
@@ -26,9 +27,19 @@ export function NegotiationPriceInput({ request, offer, actor, disabled, refresh
     || (price && !amount ? 'Le maximum est de 1 000 000 FC par place.'
       : amount && amount === Number(offer.pricePerSeat) ? 'Ce montant est déjà proposé. Acceptez-le ou changez le prix.' : '');
   const close = () => { setOpen(false); setError(''); setPrice(''); onEditingChange?.(false); };
+  const edit = () => {
+    if (disabled || lock.current || canSubmit?.() === false) return;
+    const budget = requestTotalPrice(request.maxPricePerSeat, request.numberOfSeats);
+    const suggestion = actor === 'passenger' && budget && Number.isSafeInteger(budget) &&
+      budget !== requestTotalPrice(offer.pricePerSeat, request.numberOfSeats) &&
+      counterOfferPrice(requestUnitPriceInput(String(budget), request.numberOfSeats, 0));
+    setPrice(suggestion ? String(budget) : '');
+    setError(''); setOpen(true); onEditingChange?.(true);
+  };
   const pending = sending.isLoading || accepting.isLoading;
   const submit = async (agree: boolean) => {
-    if (disabled || lock.current || (agree ? !actions.accept || actor !== 'driver' : !amount || !!hint || !(actions.counter || actions.final))) return;
+    if (!mounted.current || disabled || lock.current || canSubmit?.() === false ||
+        (agree ? !actions.accept || actor !== 'driver' : !amount || !!hint || !(actions.counter || actions.final))) return;
     const version = getTokenSessionVersion();
     lock.current = true; onBusyChange(true); setError('');
     try {
@@ -55,12 +66,12 @@ export function NegotiationPriceInput({ request, offer, actor, disabled, refresh
     </Pressable>}
     {!open ? <Pressable accessibilityRole="button" disabled={disabled || pending}
       accessibilityState={{ disabled: disabled || pending }} style={[negotiate.button, (disabled || pending) && negotiate.disabled]}
-      onPress={() => { setError(''); setOpen(true); onEditingChange?.(true); }}>
+      onPress={edit}>
       <Text style={negotiate.label}>{actor === 'driver' ? 'Proposer mon prix ferme' : 'Négocier le prix'}</Text>
     </Pressable> : <>
       <Text style={s.hint}>{actor === 'driver' ? 'Votre dernière offre pour tout le trajet' : 'Votre prix pour tout le trajet'}</Text>
       <TextInput accessibilityLabel="Votre prix total en FC" style={s.input} value={price} onChangeText={setPrice}
-        keyboardType="number-pad" autoFocus maxLength={9} placeholder="Total du trajet en FC" editable={!disabled && !pending} />
+        keyboardType="number-pad" autoFocus selectTextOnFocus maxLength={9} placeholder="Total du trajet en FC" editable={!disabled && !pending} />
       {!!hint && <Text style={s.error}>{hint}</Text>}
       <Pressable accessibilityRole="button" disabled={disabled || pending || !amount || !!hint} style={[s.primary, (disabled || pending || !amount || !!hint) && s.disabled]} onPress={() => void submit(false)}>
         {sending.isLoading ? <ActivityIndicator color="white" /> : <Text style={s.white}>{actor === 'driver' ? 'Envoyer mon prix ferme' : 'Envoyer mon prix'}</Text>}

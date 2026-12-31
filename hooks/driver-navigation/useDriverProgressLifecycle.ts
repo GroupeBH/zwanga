@@ -69,16 +69,17 @@ export function useDriverProgressLifecycle({
   const { presentCompletedTripFromServerSync } = completion;
   useEffect(() => {
     const previousStatus = previousTripStatusRef.current;
-    const currentStatus = data.trip?.status ?? null;
+    const currentStatus = data.trip?.id === data.tripId ? data.trip?.status ?? null : null;
 
-    if (previousStatus === 'ongoing' && currentStatus === 'completed' && data.trip) {
+    // A restored navigation can receive the completed trip as its first snapshot.
+    if (previousStatus !== 'completed' && currentStatus === 'completed' && data.trip) {
       presentCompletedTripFromServerSync(data.trip, {
         completedWhileAppInactive: completedDuringInactiveCandidateRef.current,
       });
     }
 
     previousTripStatusRef.current = currentStatus;
-  }, [presentCompletedTripFromServerSync, data.trip, previousTripStatusRef, completedDuringInactiveCandidateRef]);
+  }, [presentCompletedTripFromServerSync, data.trip, data.tripId, previousTripStatusRef, completedDuringInactiveCandidateRef]);
 
   const noticeExpiresAt = mapState.pickupNotice?.expiresAt;
   useEffect(() => {

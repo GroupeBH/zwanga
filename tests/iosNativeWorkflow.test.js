@@ -24,7 +24,9 @@ test('only a verified Podfile.lock is retained, including when the final drift c
   const [, , , install, refresh, prepare, validate, artifact, drift] = pods.steps;
   assert.match(install.run, /^npm ci --strict-peer-deps\b/);
   assert.equal(refresh.if, 'inputs.refresh_pods');
-  assert.match(refresh.run, /^mv ios\/Podfile\.lock .*RUNNER_TEMP/);
+  assert.equal(refresh.run, 'npm run repair:ios-native');
+  assert.equal(require('../package.json').scripts['repair:ios-native'], 'node ./scripts/prepare-ios-native.cjs --refresh-lock');
+  assert.equal(prepare.if, 'inputs.refresh_pods == false');
   assert.equal(prepare.run, 'npm run prepare:ios-native');
   assert.equal(validate.run, 'npm run check:ios-crashlytics');
   assert.match(artifact.uses, /^actions\/upload-artifact@[0-9a-f]{40}$/);
