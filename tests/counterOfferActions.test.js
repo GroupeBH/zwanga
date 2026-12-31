@@ -97,6 +97,42 @@ for (const accept of [true, false]) test(`passenger ${accept ? 'acceptance' : 'r
   assert.equal(f.routes[0].params.viewOnly, 'true', 'consultation must not start a duplicate request');
 });
 
+test('the global price card accepts the verified offer directly and blocks late and duplicate taps', async t => {
+  const f = fixture(t, { checkIdentity: assert.fail });
+  const { PassengerPriceOffer } = f.load('features/request-detail/PassengerPriceOffers.tsx');
+  let current = true, silenced = 0;
+  const panel = { canRespond: () => current, silence: () => { silenced++; }, open: assert.fail };
+  const render = () => f.hooks.render(() => PassengerPriceOffer({
+    request, offer: request.offers[0], panel, enabled: true, refresh: f.refresh,
+  }));
+  const action = press(render(), 'Accepter ce prix');
+  current = false; action.props.onPress(); assert.equal(f.calls.length, 0);
+  current = true; action.props.onPress(); action.props.onPress();
+  assert.equal(silenced, 1);
+  assert.deepEqual(f.calls, [{ kind: 'accept', args: { tripRequestId: 'request', payload: { offerId: 'offer' } } }]);
+  f.resolve(request); await flush();
+  assert.equal(f.refreshes(), 1);
+  assert.deepEqual(f.routes, []);
+});
+
+test('editing a home counteroffer silences the ring and hides competing actions without accepting', t => {
+  const f = fixture(t);
+  const { PassengerPriceOffer } = f.load('features/request-detail/PassengerPriceOffers.tsx');
+  let silenced = 0;
+  const panel = { canRespond: () => true, silence: () => { silenced++; }, open: assert.fail };
+  const render = () => f.hooks.render(() => PassengerPriceOffer({
+    request, panel, offer: { ...request.offers[0], negotiationStage: 'driver_initial' }, enabled: true, refresh: f.refresh,
+  }));
+  const input = nodes(render()).find(node => node.props.onEditingChange);
+  input.props.onEditingChange(true);
+  assert.equal(silenced, 1);
+  assert.equal(press(render(), 'Accepter ce prix'), undefined);
+  assert.equal(press(render(), 'Chercher un autre conducteur'), undefined);
+  input.props.onEditingChange(false);
+  assert.ok(press(render(), 'Accepter ce prix'));
+  assert.deepEqual(f.calls, []);
+});
+
 test('network failure retains a readable error and a new session cannot acknowledge an old price decision', async t => {
   const f = fixture(t), { PassengerPriceOffers } = f.load('features/request-detail/PassengerPriceOffers.tsx');
   const render = () => passengerPanel(f, PassengerPriceOffers);

@@ -103,7 +103,7 @@ function OwnerTripSummary({
             <View style={[styles.tripInlineProgressFill, { width: `${progress}%` }]} />
           </View>
           <Text style={styles.tripInlineProgressEta}>
-            Arrivée estimée : {estimatedArrivalTime ? formatDateTime(estimatedArrivalTime.toISOString()) : tripArrivalTimeLabel}
+            Arrivée estimée : {estimatedArrivalTime && Number.isFinite(estimatedArrivalTime.getTime()) ? formatDateTime(estimatedArrivalTime.toISOString()) : tripArrivalTimeLabel}
           </Text>
         </View>
       )}

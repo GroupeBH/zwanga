@@ -17,6 +17,10 @@ function ringFixture(t, platform) {
   const hooks = hookHarness();
   const io = { state: 'active', plays: [], stops: 0, remote: [], cancelled: [], native: [], nativeCancelled: [], prepared: [], driverRestores: [], silenced: [] };
   const load = loader({ react: hooks.react, 'expo-router': { usePathname: () => '/home' },
+    '@/hooks/useAppIsActive': { useAppIsActive: () => true },
+    '@/services/chatSocket': { chatSocket: { subscribeToRideAlerts: callback => { io.socket = callback; return () => {}; } } },
+    '@/store/hooks': { useAppDispatch: () => () => {} },
+    '@/store/api/baseApi': { baseApi: { util: { invalidateTags: tags => tags } } },
     'react-native': { Platform: { OS: platform }, AppState: { get currentState() { return io.state; },
       addEventListener: (_, cb) => { io.change = cb; return { remove() {} }; } } },
     'expo-notifications': { addNotificationReceivedListener: cb => { io.receive = cb; return { remove() {} }; },
@@ -32,13 +36,32 @@ function ringFixture(t, platform) {
   });
   const session = load('services/rideAlertSession.ts');
   const parse = load('features/notifications/rideAlert.ts').parseRideAlert;
-  hooks.render(() => load('hooks/notifications/useRideRinging.ts').useRideRinging(userId));
+  const { useRideRinging } = load('hooks/notifications/useRideRinging.ts');
+  const { useRideRealtime } = load('hooks/notifications/useRideRealtime.ts');
+  hooks.render(() => { useRideRinging(userId); useRideRealtime(userId, false); });
   t.after(() => hooks.unmount());
   return { io, session, parse, receive: data => io.receive({ request: { identifier: 'response-card', content: { data } } }),
     state: state => { io.state = state; io.change(state); } };
 }
 
 for (const platform of ['ios', 'android']) {
+  test(`${platform}: the first home socket offer rings immediately, with one decision across push and socket`, async t => {
+    const f = ringFixture(t, platform); await tick();
+    const data = { type: 'driver_offer', ringAlert: 'counter-offer-v1', offerId: otherId, passengerId: userId, tripRequestId: requestId,
+      driverId: '00000000-0000-4000-8000-000000000004', pricePerSeat: 2000, numberOfSeats: 2,
+      ringUntil: new Date(Date.now() + 60000).toISOString(), alertExpiresAt: new Date(Date.now() + 120000).toISOString() };
+    const event = { kind: 'incoming', recipientId: userId, eventId: otherId, data };
+    f.io.socket(event);
+    assert.equal(f.io.plays.at(-1), f.parse(data).key);
+    f.io.socket(event); f.receive(data); await tick();
+    const notices = f.session.pendingRideResponseNotices(userId);
+    assert.equal(notices.length, 1);
+    assert.equal(f.session.pendingRideAlerts(userId).length, 1);
+    f.session.dismissRideResponseNotice(notices[0]);
+    f.io.socket({ ...event, eventId: requestId });
+    assert.equal(f.session.pendingRideAlerts(userId).length, 0);
+    assert.equal(f.session.pendingRideResponseNotices(userId).length, 0);
+  });
   test(`${platform}: counteroffer rings even on the request until the passenger explicitly opens or dismisses it`, async t => {
     const f = ringFixture(t, platform); await tick();
     const data = { ...responseData(), type: 'driver_offer', ringAlert: 'counter-offer-v1', offerId: otherId };
@@ -143,6 +166,7 @@ test('response panel appears only in-app, speaks only when visible and opens the
     '@/hooks/useDisplayReads': { displayReadOptions: enabled => ({ skip: !enabled }), useDisplayReadsEnabled: enabled => enabled },
     '@/features/navigation/RideModal': { RideModal: 'RideModal' },
     '@/features/request-detail/RequestPickupSummaryCard': { RequestPickupSummaryCard: 'PickupSummary' },
+    '@/features/request-detail/RidePriceProposal': { RidePriceProposal: 'PriceProposal' },
     '@/features/navigation/RideOverlayProvider': { useRideOverlay: () => ({ active: io.overlay }) },
   });
   const session = load('services/rideAlertSession.ts');

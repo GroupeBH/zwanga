@@ -5,7 +5,8 @@ import { baseApi } from '@/store/api/baseApi';
 import { chatSocket } from '@/services/chatSocket';
 import { getTokenSessionVersion } from '@/services/tokenSession';
 import { displayDriverInvitation, dismissDriverInvitation } from '@/services/driverNotifications';
-import { pendingRideAlertHandoffs, pendingRideEntryAlerts, rememberRideAlert } from '@/services/rideAlertSession';
+import { pendingRideAlertHandoffs, pendingRideEntryAlerts, pendingRideResponseNotices, rememberRideAlert } from '@/services/rideAlertSession';
+import { isCounterOfferAlert } from '@/features/notifications/rideSound';
 import { parseRideAlert } from '@/features/notifications/rideAlert';
 import { revalidatePendingRideAlerts } from '@/services/rideAlertRevalidation';
 import { canShowRequestNotification } from '@/features/notifications/requestVisibility';
@@ -27,7 +28,10 @@ export function useRideRealtime(userId: string | undefined, driverAccount: boole
     const tags = new Map<string, ReturnType<typeof rideRealtimeTags>[number]>();
     const current = () => !disposed && session === getTokenSessionVersion();
     const invalidate = (event: RideRealtimeEvent) => {
-      for (const tag of rideRealtimeTags(event)) tags.set(`${tag.type}:${tag.id ?? '*'}`, tag);
+      const pricePanel = event.kind === 'incoming' && isCounterOfferAlert(event.data)
+        ? pendingRideResponseNotices(userId).find(item => isCounterOfferAlert(item.data))
+        : undefined;
+      for (const tag of rideRealtimeTags(event, pricePanel)) tags.set(`${tag.type}:${tag.id ?? '*'}`, tag);
       // Socket reconnect bursts share one bounded REST/cache refresh.
       if (refresh) return;
       refresh = setTimeout(() => {

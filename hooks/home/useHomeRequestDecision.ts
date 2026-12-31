@@ -11,6 +11,10 @@ import { useIdentityCheck } from '@/hooks/useIdentityCheck';
 import { displayReadOptions, useDisplayReadsEnabled } from '@/hooks/useDisplayReads';
 import { useAppSelector } from '@/store/hooks';
 import { useAcceptTripRequestMutation, useGetTripRequestByIdQuery } from '@/store/api/tripRequestApi';
+import { useProposeCounterOfferMutation } from '@/store/api/counterOfferApi';
+import { acknowledgeRideAlerts } from '@/services/rideAlertSession';
+import { counterOfferPrice } from '@/features/request-detail/counterOfferPolicy';
+import { requestUnitPriceInput } from '@/features/trip-request/requestPriceDisplay';
 import { useGetVehiclesQuery } from '@/store/api/vehicleApi';
 import { getTokenSessionVersion } from '@/services/tokenSession';
 import { getApiErrorMessage } from '@/utils/errorHelpers';
@@ -53,6 +57,7 @@ export function useHomeRequestDecision({ request, userId, enabled, dismissPriori
   const vehiclesQuery = useGetVehiclesQuery(undefined, displayReadOptions(readsEnabled));
   const { isIdentityVerified } = useIdentityCheck();
   const [acceptRequest] = useAcceptTripRequestMutation();
+  const [proposePrice] = useProposeCounterOfferMutation();
   const stale = candidate?.renewedInvitation && detail.currentData &&
     Date.parse(detail.currentData.updatedAt) < Date.parse(candidate.updatedAt);
   const live = !stale && detail.currentData?.id === candidate?.id ? detail.currentData : undefined;
@@ -70,7 +75,8 @@ export function useHomeRequestDecision({ request, userId, enabled, dismissPriori
     isIdentityVerified && Boolean(vehicle) && !loading && !readError && !flight;
   const current = () => session.mounted && getTokenSessionVersion() === version;
   const interactive = () => current() && session.active && AppState.currentState === 'active' && !session.leaving;
-  const decision = { canAccept, key, requestId: order?.id, conflict, ready: readsEnabled && !loading && !flight };
+  const decision = { canAccept, key, requestId: order?.id, vehicleId: vehicle?.id, seats: order?.numberOfSeats,
+    budget: order?.maxPricePerSeat, conflict, ready: readsEnabled && !loading && !flight };
   const latest = useRef(decision);
   latest.current = decision;
 
@@ -97,22 +103,30 @@ export function useHomeRequestDecision({ request, userId, enabled, dismissPriori
     if (!enabled) { pendingRoute.current = null; session.leaving = false; }
   }, [enabled, session]);
 
-  const accept = async () => {
+  const respond = async (choice: 'accept' | { total: string }) => {
     if (!interactive() || session.busy || !canAccept || !latest.current.canAccept ||
       latest.current.key !== key || latest.current.requestId !== live?.id || !live || !vehicle ||
+      latest.current.vehicleId !== vehicle.id || latest.current.seats !== live.numberOfSeats || latest.current.budget !== live.maxPricePerSeat ||
       (candidate?.renewedInvitation && !(Date.parse(candidate.renewedInvitation.expiresAt) > Date.now())) ||
       !isTripRequestWithinAcceptanceWindow(live)) return;
+    const unit = choice === 'accept' ? null : counterOfferPrice(requestUnitPriceInput(choice.total, live.numberOfSeats, 0));
+    if (choice !== 'accept' && (!unit || unit === Number(live.maxPricePerSeat))) return;
     session.busy = true; // Synchronous lock, including two taps before React commits.
     setFlight({ ...live, renewedInvitation: candidate?.renewedInvitation });
     setFailure({ requestId: live.id, message: '' });
     try {
       // Same endpoint as the detail; backend remains authoritative for price, schedule and ownership.
       const departureDate = new Date(Math.min(Math.max(Date.parse(live.departureDateMin), Date.now()), Date.parse(live.departureDateMax)));
-      await acceptRequest({ tripRequestId: live.id, payload: { vehicleId: vehicle.id,
-        departureDate: departureDate.toISOString(), requiresPassengerKyc: false } }).unwrap();
+      if (unit) {
+        await proposePrice({ requestId: live.id, vehicleId: vehicle.id, pricePerSeat: unit }).unwrap();
+        if (current()) acknowledgeRideAlerts(alert => alert.recipientId === userId &&
+          ((alert.kind === 'nearby' && alert.id === live.id) || (alert.kind === 'dispatch' && alert.data.tripRequestId === live.id)));
+      } else {
+        await acceptRequest({ tripRequestId: live.id, payload: { vehicleId: vehicle.id,
+          departureDate: departureDate.toISOString(), requiresPassengerKyc: false } }).unwrap();
+      }
       if (!current()) return;
-      // The existing fulfilled-mutation middleware owns alert/audio cleanup.
-      // Do not start a parallel native cleanup path from this modal.
+      // The existing middleware owns the acceptance alert cleanup.
       dismissPriority(key);
       session.leaving = session.active && AppState.currentState === 'active';
       setClosedKey(key);
@@ -120,7 +134,8 @@ export function useHomeRequestDecision({ request, userId, enabled, dismissPriori
     } catch (error) {
       if (current() && session.active && (error as { status?: number })?.status === 409) void detail.refetch().catch(() => {});
       if (current()) setFailure({ requestId: live.id,
-        message: getApiErrorMessage(error, 'Acceptation non confirmée. Vérifiez la connexion ou ouvrez les détails.') });
+        message: getApiErrorMessage(error, unit ? 'Envoi non confirmé. Vérifiez la commande.'
+          : 'Acceptation non confirmée. Vérifiez la connexion ou ouvrez les détails.') });
     } finally {
       session.busy = false;
       if (current()) setFlight(null);
@@ -140,5 +155,5 @@ export function useHomeRequestDecision({ request, userId, enabled, dismissPriori
       const current = latest.current.conflict?.[action];
       if (current && latest.current.ready && destination?.params.id === current.params.id &&
           current.pathname === destination.pathname && live && isTripRequestWithinAcceptanceWindow(live)) open(current);
-    }, close, openDetails: () => open(), onDismiss, accept, retry };
+    }, close, openDetails: () => open(), onDismiss, accept: () => respond('accept'), propose: (total: string) => respond({ total }), retry };
 }

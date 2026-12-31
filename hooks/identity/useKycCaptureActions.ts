@@ -1,14 +1,16 @@
 import {
   KycCaptureKey,
+  KYC_CAPTURE_MAX_EDGE,
   KYC_CAPTURE_QUALITY,
   ANDROID_CAMERA_RELEASE_DELAY_MS,
   wait,
   chooseKycPictureSize,
 } from '../../features/identity/kycCaptureModel';
+import { discardDocumentPhoto, prepareDocumentPhoto } from '../../features/pro-services/documentPhoto';
 import { CameraView } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import { type AccelerometerMeasurement } from 'expo-sensors';
-import React, { useCallback } from 'react';
+import React, { useCallback, useLayoutEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 
 interface Params {
@@ -46,6 +48,14 @@ export function useKycCaptureActions({
   setCaptures,
   currentCaptureValue,
 }: Params) {
+  const session = useRef(0);
+  useLayoutEffect(() => {
+    isCapturingRef.current = false;
+    setIsCapturing(false);
+    setIsNativeCameraOpening(false);
+    return () => { session.current++; };
+  }, [currentCaptureKey, isCapturingRef, setIsCapturing, setIsNativeCameraOpening]);
+
   const cleanupManualFallbackTimer = () => {
     if (manualFallbackTimerRef.current) {
       clearTimeout(manualFallbackTimerRef.current);
@@ -84,6 +94,8 @@ export function useKycCaptureActions({
       return;
     }
 
+    const id = session.current;
+    const current = () => session.current === id;
     isCapturingRef.current = true;
     setIsCapturing(true);
     setManualCaptureAvailable(false);
@@ -94,41 +106,54 @@ export function useKycCaptureActions({
 
     try {
       const { status } = await ImagePicker.requestCameraPermissionsAsync();
+      if (!current()) return;
       if (status !== 'granted') {
         setManualCaptureAvailable(true);
         return;
       }
 
       await wait(ANDROID_CAMERA_RELEASE_DELAY_MS);
+      if (!current()) return;
 
       const result = await ImagePicker.launchCameraAsync({
         mediaTypes: 'images',
         allowsEditing: true,
         aspect: currentCaptureKey === 'selfie' ? [1, 1] : [3, 2],
-        quality: KYC_CAPTURE_QUALITY,
+        // Use Android's raw exporter. Recompress only after bounded decoding.
+        quality: 1,
         base64: false,
         exif: false,
       });
       const imageUri = result.assets?.[0]?.uri;
+      if (!current()) return;
 
       if (!result.canceled && imageUri) {
-        setCaptures((prev) => ({
-          ...prev,
-          [currentCaptureKey]: imageUri,
-        }));
-        return;
+        const copy = await prepareDocumentPhoto(imageUri, undefined, current, {
+          maxEdge: KYC_CAPTURE_MAX_EDGE, qualities: [KYC_CAPTURE_QUALITY],
+        });
+        if (!current()) {
+          if (copy) await discardDocumentPhoto(copy);
+          return;
+        }
+        if (copy) {
+          setCaptures((prev) => ({ ...prev, [currentCaptureKey]: copy }));
+          return;
+        }
       }
 
       setManualCaptureAvailable(true);
     } catch (error) {
+      if (!current()) return;
       console.warn('[KycWizard] Native camera capture failed:', error);
       setManualCaptureAvailable(true);
     } finally {
-      isCapturingRef.current = false;
-      setIsCapturing(false);
-      setIsNativeCameraOpening(false);
-      setIsDeviceStable(false);
-      setCaptureCountdown(null);
+      if (current()) {
+        isCapturingRef.current = false;
+        setIsCapturing(false);
+        setIsNativeCameraOpening(false);
+        setIsDeviceStable(false);
+        setCaptureCountdown(null);
+      }
     }
   }, [currentCaptureKey]);
 
@@ -139,6 +164,7 @@ export function useKycCaptureActions({
       }
       return;
     }
+    const id = session.current;
     isCapturingRef.current = true;
     setIsCapturing(true);
     setManualCaptureAvailable(false);
@@ -150,7 +176,7 @@ export function useKycCaptureActions({
         exif: false,
         skipProcessing: false,
       });
-      if (photo?.uri) {
+      if (id === session.current && photo?.uri) {
         didCapture = true;
         setCaptures((prev) => ({
           ...prev,
@@ -160,12 +186,14 @@ export function useKycCaptureActions({
     } catch (error) {
       console.warn('Auto capture failed:', error);
     } finally {
-      isCapturingRef.current = false;
-      setIsCapturing(false);
-      setIsDeviceStable(false);
-      setCaptureCountdown(null);
-      if (showManualFallback && !didCapture) {
-        setManualCaptureAvailable(true);
+      if (id === session.current) {
+        isCapturingRef.current = false;
+        setIsCapturing(false);
+        setIsDeviceStable(false);
+        setCaptureCountdown(null);
+        if (showManualFallback && !didCapture) {
+          setManualCaptureAvailable(true);
+        }
       }
     }
   }, [currentCaptureKey, currentCaptureValue]);

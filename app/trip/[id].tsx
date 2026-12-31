@@ -261,6 +261,7 @@ function TripDetailsView({ model, workspace }: DetailProps) {
       <LocationPickerModal
         visible={model.bookingState.showOriginPicker}
         title="Mon point de récupération"
+        confirmLabel="Confirmer ce point"
         initialLocation={model.bookingState.passengerOrigin}
         contextLabel={model.data.trip?.tripRequestId ? undefined : "À 100 m maximum du trajet."}
         pickupLimitMeters={model.data.trip?.tripRequestId ? undefined : 100}

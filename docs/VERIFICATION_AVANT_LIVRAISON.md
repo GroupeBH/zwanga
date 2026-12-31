@@ -32,11 +32,13 @@ Une révision absente de Git ou un groupe de tests incomplet bloque le résultat
 Une fois `.github/workflows/ios-native-check.yml` intégré à la branche par défaut, ouvrir **Actions → Zwanga · Vérification native iOS → Run workflow**. Sélectionner la branche candidate. Cette commande utilise un exécuteur macOS et ne lance ni EAS Build ni une soumission aux stores.
 
 1. Laisser `refresh_pods` décoché pour commencer. Le contrôle sélectionne Xcode 26 et le SDK iOS 26, installe les dépendances, vérifie les sources et les correctifs, puis exécute CocoaPods deux fois, dont une avec `--deployment`.
-2. Si le verrou existant empêche la résolution, relancer avec `refresh_pods` coché. Le verrou initial est alors mis de côté uniquement sur le Mac temporaire. Cette option peut changer d’autres dépendances natives.
+2. Si le verrou existant empêche la résolution ou si ses versions sont obsolètes, relancer avec `refresh_pods` coché. Le Mac temporaire exécute `npm run repair:ios-native`. Cette option recalcule les versions avec CocoaPods et peut donc modifier d’autres dépendances natives. Examiner le diff avant intégration.
 3. Le contrôle vérifie notamment le manifeste, les versions de Firebase, de Didit et des cartes ainsi que la phase Crashlytics. L’artefact `ios-pods-<révision>` contient uniquement `Podfile.lock`, conservé sept jours. Si la résolution échoue, aucun verrou n’est publié.
 4. Si seule la dernière étape échoue, télécharger l’artefact de cette révision, comparer son contenu avec `ios/Podfile.lock`, examiner les changements de versions et intégrer le fichier généré. Relancer sans recalcul. Le contrôle doit être vert sur la révision à livrer.
 
-Sur un Mac local, les commandes équivalentes sont `npm ci --strict-peer-deps`, `npm run prepare:ios-native`, `npm run check:ios-crashlytics` et `git diff --exit-code HEAD -- ios/Podfile.lock`. Ne pas fabriquer le verrou manuellement.
+Sur un Mac local, exécuter `npm ci --strict-peer-deps` puis `npm run prepare:ios-native`. Pour remplacer un verrou obsolète, choisir explicitement `npm run repair:ios-native` à la place de la préparation ordinaire. Le script vérifie Xcode et les sources avant de mettre le verrou de côté. Il exige une première résolution, la validation des modules et du manifeste, une seconde installation avec `--deployment` et une nouvelle validation. Examiner `git diff -- ios/Podfile.lock` puis refaire le contrôle ordinaire sur la révision intégrant le verrou. Ne pas fabriquer le verrou manuellement.
+
+En cas d’échec de la régénération, le script restaure le fichier initial. CocoaPods peut avoir changé le dossier `Pods` ou le projet Xcode. Refaire une installation validée avant de compiler. Si le processus est interrompu brutalement et laisse `ios/Podfile.lock.zwanga-backup`, le script s’arrête au démarrage. Comparer cette sauvegarde à `ios/Podfile.lock` et à la version Git avant de rétablir le verrou voulu et de déplacer la sauvegarde hors du projet.
 
 ## 3. Essai sur appareils physiques
 

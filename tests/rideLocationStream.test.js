@@ -11,13 +11,13 @@ function fixture(t, pending = false) {
     'expo-location': {
       getForegroundPermissionsAsync: async () => ({ granted: pending.granted }),
       hasServicesEnabledAsync: async () => pending.enabled,
-      watchPositionAsync: (options, callback) => {
-      const watch = { options, callback, removed: 0, resolve: null };
+      watchPositionAsync: (options, callback, failed) => {
+      const watch = { options, callback, failed, removed: 0, resolve: null };
       watches.push(watch);
       const subscription = { remove: () => watch.removed++ };
       if (pending === 'reject-first' && watches.length === 1) return Promise.reject(new Error('LOCATION_SETTINGS_UNSATISFIED'));
       if (pending.code && watches.length === 1) return Promise.reject({code:pending.code});
-      return pending === true ? new Promise(resolve => { watch.resolve = () => resolve(subscription); }) : Promise.resolve(subscription);
+      return pending === true || pending.delayed ? new Promise(resolve => { watch.resolve = () => resolve(subscription); }) : Promise.resolve(subscription);
     } },
     './appActivity': {
       isAppActive: () => active,
@@ -34,6 +34,39 @@ function fixture(t, pending = false) {
   t.after(() => subscriptions.forEach(subscription => subscription.remove()));
   return { ...stream, subscribe, fix, watches, active(value) { active = value; activityListener?.(); }, hasActivityListener: () => !!activityListener };
 }
+
+test('a failed registration cannot deliver or stop a later foreground watch', async t => {
+  const env = fixture(t, { delayed: true, granted: true, enabled: true });
+  const lost = [];
+  let fixes = 0;
+  env.subscribe('passenger:recovery', () => fixes++, undefined, {}, value => lost.push(value));
+  await flush();
+  const first = env.watches[0];
+  first.failed('unavailable');
+  first.resolve();
+  await flush();
+  assert.equal(first.removed, 1);
+  assert.deepEqual(lost, [false, true]);
+  env.active(false);
+  t.mock.timers.tick(60000);
+  await flush();
+  assert.equal(env.watches.length, 1);
+  env.active(true);
+  await flush();
+  const second = env.watches[1];
+  second.resolve();
+  await flush();
+  first.callback(env.fix());
+  first.failed('late');
+  assert.equal(second.removed, 0);
+  second.callback(env.fix());
+  assert.equal(fixes, 1);
+  assert.deepEqual(lost, [false, true, false]);
+  env.publishNativeRideLocation('passenger:recovery', env.fix());
+  second.failed('late');
+  assert.equal(second.removed, 1);
+  assert.deepEqual(lost, [false, true, false]);
+});
 
 for (const code of ['ERR_LOCATION_UNAUTHORIZED', 'ERR_DENIED_FOREGROUND_LOCATION_PERMISSION', 'ERR_LOCATION_SETTINGS_UNSATISFIED']) {
   test(code + ' pauses registration until permission and services recover without a dialog', async t => {

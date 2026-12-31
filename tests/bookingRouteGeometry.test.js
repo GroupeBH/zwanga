@@ -146,6 +146,18 @@ test('the booking picker blocks only while its route is missing, exposes retry a
   props.routeStatus = 'ready'; tree = render(); assert.equal(confirm().props.disabled, false);
   assert.equal(tree.find(n => n.type === 'Map').props.preserveRouteGeometry, true);
   assert.equal(inputs.at(-1).routeCoordinates, props.routeCoordinates);
+  props.pickupLimitMeters = 100;
+  props.routeStatus = 'loading';
+  assert.equal(render().find(n => n.type === 'Map').props.enabled, false);
+  props.routeStatus = 'ready';
+  assert.equal(confirm().props.disabled, true, 'missing road data must still offer retry');
+  assert.ok(render().some(n => n.props.accessibilityLabel === 'Réessayer le chargement de l’itinéraire'));
+  picker.route = props.routeCoordinates;
+  picker.suggestedPickup = true;
+  assert.equal(render().find(n => n.type === 'Map').props.enabled, true);
+  assert.equal(confirm().props.disabled, false);
+  assert.ok(render().some(n => n.props.children === 'POINT PROPOSÉ SUR LE TRAJET'));
+  props.pickupLimitMeters = undefined;
   props.routeStatus = undefined; assert.equal(confirm().props.disabled, false, 'ordinary place pickers remain usable without routing');
   h.unmount();
 });

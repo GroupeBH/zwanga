@@ -1,5 +1,6 @@
 import { isValidMapCoordinate } from '../../features/trip-detail/tripDetailModel';
 import { getRouteInfo, type RouteInfo } from '@/utils/routeApi';
+import { arrivalAfter } from '@/utils/routes/routeMetrics';
 import { normalizeTripMapCoordinate } from '@/utils/tripCoordinates';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Trip } from '@/types';
@@ -126,13 +127,7 @@ export function useTripDetailRouteCoordinates({
         setRead({ key, status: 'ready' });
 
         // Calculate arrival time based on departure time + route duration
-        if (info.duration > 0 && departureTime) {
-          const departureDate = new Date(departureTime);
-          const arrivalDate = new Date(departureDate.getTime() + info.duration * 1000);
-          setCalculatedArrivalTime(arrivalDate);
-        } else {
-          setCalculatedArrivalTime(null);
-        }
+        setCalculatedArrivalTime(departureTime ? arrivalAfter(Date.parse(departureTime), info.duration) : null);
 
         setIsLoadingRoute(false);
       })

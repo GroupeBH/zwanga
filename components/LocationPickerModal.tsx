@@ -59,7 +59,9 @@ export function LocationPickerContent({ mapEnabled, title = 'Choisir un lieu', r
   const { choose } = picker;
   const onMapPress = useCallback((point: PickerCoordinate) => choose(pointSelection(point), true), [choose]);
   const busy = picker.resolving || picker.locating;
-  const routeBlocked = props.routeStatus !== undefined && props.routeStatus !== 'ready';
+  const pickup = props.pickupLimitMeters !== undefined;
+  const routeUnavailable = props.routeStatus === 'unavailable' || (pickup && props.routeStatus === 'ready' && picker.route.length < 2);
+  const routeBlocked = props.routeStatus === 'loading' || routeUnavailable;
   const confirmDisabled = props.active === false || busy || picker.addressLoading || picker.panning || picker.searchOpen || picker.needsMapPoint || routeBlocked;
   const panelOpen = picker.searchOpen || favoritesOpen;
   const progress = picker.searchOpen || picker.panning ? null : picker.locating ? 'Localisation en cours…'
@@ -116,7 +118,7 @@ export function LocationPickerContent({ mapEnabled, title = 'Choisir un lieu', r
       </View>}
 
       <View style={styles.workspace} testID="location-picker-workspace">
-        <LocationPickerMap enabled={mapEnabled} target={picker.cameraTarget} route={picker.route} restrictToRoute={restrictToRoute}
+        <LocationPickerMap enabled={mapEnabled && !(pickup && props.routeStatus === 'loading')} target={picker.cameraTarget} route={picker.route} restrictToRoute={restrictToRoute}
           guidePoint={placingPoint} adjusting={placingPoint && picker.panning}
           preserveRouteGeometry={props.routeStatus === 'ready'}
           onPanStart={picker.startPanning} onSettle={picker.settleMap} onPress={onMapPress} />
@@ -159,7 +161,7 @@ export function LocationPickerContent({ mapEnabled, title = 'Choisir un lieu', r
           <Text style={[styles.notice, { flex: 1 }]} accessibilityLiveRegion="polite">
             {props.routeStatus === 'loading' ? 'Chargement de l’itinéraire routier…' : 'Tracé indisponible. Rechargez-le pour choisir votre point.'}
           </Text>
-          {props.routeStatus === 'unavailable' && props.onRetryRoute && <TouchableOpacity
+          {routeUnavailable && props.onRetryRoute && <TouchableOpacity
             accessibilityRole="button" accessibilityLabel="Réessayer le chargement de l’itinéraire" onPress={props.onRetryRoute}
             style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 }}>
             <Text style={styles.locateText}>Réessayer</Text>
@@ -167,10 +169,11 @@ export function LocationPickerContent({ mapEnabled, title = 'Choisir un lieu', r
         </View>}
         {notice && <Text style={styles.notice} accessibilityLiveRegion="polite">{notice}</Text>}
         <LocationRecoveryAction recovery={picker.recovery} />
-        {!picker.searchOpen && !picker.needsMapPoint && <View style={[styles.selection, props.compact && styles.compactSelection]}>
+        {!picker.searchOpen && !picker.needsMapPoint && !(pickup && routeBlocked) && <View style={[styles.selection, props.compact && styles.compactSelection]}>
           <View style={styles.selectionIcon}><Ionicons name="location" size={23} color={Colors.primary} /></View>
           <View style={styles.selectionCopy}>
-            {!props.compact && <Text style={styles.selectionLabel}>{picker.panning ? 'AJUSTEZ LE POINT' : progress || pointOnly ? 'SUR LA CARTE' : 'LIEU SÉLECTIONNÉ'}</Text>}
+            {!props.compact && <Text style={styles.selectionLabel}>{picker.panning ? 'AJUSTEZ LE POINT'
+              : picker.suggestedPickup ? 'POINT PROPOSÉ SUR LE TRAJET' : progress || pointOnly ? 'SUR LA CARTE' : 'LIEU SÉLECTIONNÉ'}</Text>}
             <Text style={styles.selectionTitle} numberOfLines={1}>{busy ? picker.locating ? 'Ma position' : 'Lieu recherché'
               : picker.addressLoading ? 'Repère placé' : pointOnly ? 'Adresse introuvable' : picker.selection.title}</Text>
             <Text style={styles.selectionAddress} numberOfLines={1}>{progress ? 'Vous pouvez déplacer la carte.'

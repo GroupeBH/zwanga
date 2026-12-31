@@ -50,7 +50,7 @@ export function PassengerTripSummary(props: TripSummaryProps) {
       arrivalConfirmed={hasArrived}
       arrivalTime={hasArrived ? actualArrival : props.tripArrivalClockLabel || rideArrivalTime(trip.departureTime, trip.arrivalTime)}>{hasBooking ? facts : null}</RideRouteTimeline>
     {trip.status === 'ongoing' && !hasArrived && <View style={{ gap: 4 }}><Text style={r.muted}>Progression · {props.progress}%</Text>
-      <Text style={r.muted}>Arrivée estimée : {props.estimatedArrivalTime ? formatDateTime(props.estimatedArrivalTime.toISOString()) : props.tripArrivalTimeLabel}</Text></View>}
+      <Text style={r.muted}>Arrivée estimée : {props.estimatedArrivalTime && Number.isFinite(props.estimatedArrivalTime.getTime()) ? formatDateTime(props.estimatedArrivalTime.toISOString()) : props.tripArrivalTimeLabel}</Text></View>}
     <View style={s.driverCard}>
       <View style={r.row}>
         <TouchableOpacity style={[r.row, r.copy]} accessibilityRole="button" accessibilityLabel={`Voir le profil de ${name}`}

@@ -216,7 +216,8 @@ function ArrivalPaymentSession() {
       statusBarTranslucent
       presentationStyle="overFullScreen"
       onDismiss={navigation.handleModalDismiss}
-      onRequestClose={receipt && !receipt.cashInstructions ? navigation.handleDismissSummary : state.deferPayment}
+      onRequestClose={ratingTripId && !interruptionChoice ? navigation.handleFinishRating
+        : receipt && !receipt.cashInstructions ? navigation.handleDismissSummary : state.deferPayment}
     >
       <View style={styles.overlay}>
         <PaymentModalAnnouncement message={paymentAnnouncement} enabled={isModalVisible && !interruptionChoice && !state.isStorageLoading} />
@@ -267,7 +268,7 @@ function ArrivalPaymentSession() {
                 summary={receipt.amount ? `Payé · ${formatMoney(receipt.amount, receipt.currency)}` : 'Trajet gratuit'}
                 details={<ArrivalPaymentReceipt summary={receipt} />}
                 onInvoice={receipt.invoiceUrl ? navigation.handleOpenInvoice : undefined}
-                onMore={navigation.handleRateDriver} onClose={navigation.handleDismissSummary} />
+                onMore={navigation.handleRateDriver} onClose={navigation.handleFinishRating} />
             ) : state.arrivalBooking || receipt ? (
               <>
                 <ArrivalPaymentFields

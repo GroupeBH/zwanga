@@ -13,12 +13,12 @@ export function DriverTripEndRating({ workspace, insets }: {
   const { trip, userId, bookings, isScreenActive, isOwner, router } = workspace.state;
   const active = Boolean(isScreenActive && isOwner && userId && trip?.driverId === userId);
   const observed = useRef(false);
-  const openDetails = useRef(false);
+  const nextScreen = useRef<'home' | 'rating' | null>(null);
   const [participants, setParticipants] = useState<Booking[] | null>(null);
   useEffect(() => {
     if (!active || !trip) {
       observed.current = false;
-      openDetails.current = false;
+      nextScreen.current = null;
       setParticipants(null);
       return;
     }
@@ -41,12 +41,13 @@ export function DriverTripEndRating({ workspace, insets }: {
     trip={trip} bookings={participants ?? undefined} driverId={userId} insets={insets}
     tripEndNotice={participants ? { tripId: trip.id, revenueSummaryUnavailable: true } : null}
     backgroundDisclosureVisible={false} securityModalVisible={false}
-    dismissTripEndNotice={() => setParticipants(null)}
-    handleRatePassengersFromTripEnd={() => { openDetails.current = true; setParticipants(null); }}
+    dismissTripEndNotice={() => { nextScreen.current = 'home'; setParticipants(null); }}
+    handleRatePassengersFromTripEnd={() => { nextScreen.current = 'rating'; setParticipants(null); }}
     onDismiss={() => {
-      if (!openDetails.current) return;
-      openDetails.current = false;
-      router.push(`/rate/${trip.id}`);
+      const target = nextScreen.current;
+      nextScreen.current = null;
+      if (target === 'rating') router.push(`/rate/${trip.id}`);
+      if (target === 'home') router.replace('/(tabs)');
     }}
   />;
 }

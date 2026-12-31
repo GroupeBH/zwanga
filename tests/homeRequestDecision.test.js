@@ -11,7 +11,7 @@ function fixture(t) {
     departureDateMin: later(-30000), departureDateMax: later(600000), numberOfSeats: 1 };
   const car = { id: 'car', ownerId: 'driver', type: 'car', isActive: true };
   const state = { userId: 'driver', version: 1, verified: true, online: true,
-    app: { currentState: 'active' }, queries: [], accepts: [], acknowledgements: [], dismissals: [], routes: [], retries: 0 };
+    app: { currentState: 'active' }, queries: [], accepts: [], offers: [], acknowledgements: [], dismissals: [], routes: [], retries: 0 };
   state.detail = { currentData: order, isFetching: false, refetch: async () => state.retries++ };
   state.vehicles = { currentData: [car], isFetching: false, refetch: async () => state.retries++ };
   state.result = async () => ({ trip: { id: 'trip' }, tripRequest: { ...order, selectedDriverId: 'driver' } });
@@ -21,6 +21,9 @@ function fixture(t) {
     '@/hooks/useIdentityCheck': { useIdentityCheck: () => ({ isIdentityVerified: state.verified }) },
     '@/hooks/useDisplayReads': { useDisplayReadsEnabled: active => active && state.online,
       displayReadOptions: (active, interval = 0) => ({ skip: !active, pollingInterval: active ? interval : 0 }) },
+    '@/store/api/counterOfferApi': {
+      useProposeCounterOfferMutation: () => [arg => { state.offers.push(arg); return { unwrap: () => state.result() }; }],
+    },
     '@/store/api/tripRequestApi': {
       useGetTripRequestByIdQuery: (id, options) => { state.queries.push({ id, ...options }); return state.detail; },
       useAcceptTripRequestMutation: () => [arg => { state.accepts.push(arg); return { unwrap: () => state.result() }; }],
@@ -37,6 +40,35 @@ function fixture(t) {
   t.after(() => hooks.unmount());
   return { state, props, hidden, hooks, car, render: () => hooks.render(() => useHomeRequestDecision(props)) };
 }
+
+test('home sends one total-price proposal for the chosen car and cannot accept in parallel', async t => {
+  const f = fixture(t);
+  Object.assign(f.props.request, { numberOfSeats: 2, maxPricePerSeat: 2000 });
+  const decision = f.render();
+  for (const value of ['', '0', '4000', '4501', '2000002']) await decision.propose(value);
+  assert.deepEqual(f.state.offers, []);
+  await Promise.all([decision.propose('5000'), decision.propose('5000'), decision.accept()]);
+  assert.deepEqual(f.state.offers, [{ requestId: 'request', vehicleId: 'car', pricePerSeat: 2500 }]);
+  assert.deepEqual(f.state.accepts, []);
+  assert.equal(f.state.acknowledgements.length, 1);
+  assert.equal(f.state.acknowledgements[0]({ recipientId: 'driver', kind: 'nearby', id: 'request' }), true);
+  assert.equal(f.state.acknowledgements[0]({ recipientId: 'driver', kind: 'nearby', id: 'another' }), false);
+  assert.equal(f.hidden.length, 1);
+  decision.onDismiss(); decision.onDismiss();
+  assert.equal(f.state.routes.length, 1);
+});
+
+test('stale, offline and failed home price proposals do not close or acknowledge the order', async t => {
+  const f = fixture(t), stale = f.render();
+  f.state.online = false; f.render();
+  await stale.propose('4500');
+  assert.equal(f.state.offers.length, 0);
+  f.state.online = true;
+  f.state.result = async () => { throw Error('offline'); };
+  await f.render().propose('4500');
+  assert.match(f.render().error, /Envoi non confirmé/);
+  assert.equal(f.hidden.length + f.state.acknowledgements.length + f.state.accepts.length, 0);
+});
 
 test('the only compatible active owned vehicle is selected; no mutation before an explicit tap', t => {
   const f = fixture(t);

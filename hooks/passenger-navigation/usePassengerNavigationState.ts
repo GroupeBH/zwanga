@@ -6,6 +6,7 @@ import {
 } from '../../features/passenger-navigation/navigationModel';
 import { type RecoveryFix } from '@/features/ride-recovery/RideRecoveryControl';
 import { useNavigationMapLifecycle } from '@/hooks/navigation/useNavigationMapLifecycle';
+import { registerPassengerRideExit } from '@/features/arrival-payment/passengerRideExit';
 import { useNavigationRequestGuard } from '@/hooks/navigation/useNavigationRequestGuard';
 import { useNavigationMarkerRefresh } from '@/hooks/navigation/useNavigationMarkerRefresh';
 import { useGetDirectionsMutation } from '@/store/api/googleMapsApi';
@@ -125,6 +126,9 @@ export function usePassengerNavigationState({
     router.replace({ pathname: '/request/[id]', params: { id: requestId } });
   }), [navigateSafely, router]);
   const navigateHomeSafely = useCallback(() => navigateSafely(() => router.replace('/(tabs)')), [navigateSafely, router]);
+  useEffect(() => {
+    if (isScreenActive && bookingId) return registerPassengerRideExit(bookingId, navigateHomeSafely);
+  }, [bookingId, isScreenActive, navigateHomeSafely]);
   const navigateBookingsSafely = useCallback(() => navigateSafely(() => router.replace('/bookings')), [navigateSafely, router]);
 
   useEffect(() => {

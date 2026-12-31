@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard } from 'react-native';
 import { useGeocodeMutation, useReverseGeocodeMutation, type LandmarkPlace } from '@/store/api/googleMapsApi';
 import { getGoogleMapsPlaceDetails, searchGoogleMapsPlaces, type GoogleMapsSearchSuggestion } from '@/utils/googleMapsPlaces';
-import { findClosestPointOnRoute } from '@/utils/routeHelpers';
+import { findClosestPointOnRoute } from '@/utils/routes/routeGeometry';
 import { BoundedCache } from '@/utils/boundedCache';
 import { useNavigationRequestGuard } from '@/hooks/navigation/useNavigationRequestGuard';
-import { DEFAULT_PICKER_LOCATION, getPickerCoordinate, pointSelection, readableSelection, samePickerPoint, type MapLocationSelection, type PickerCoordinate } from '@/features/location-picker/locationPickerModel';
+import { getPickerCoordinate, initialPickerSelection, pickerRoute, pointSelection, readableSelection, sameMapCenter, samePickerPoint, suggestPickup, type MapLocationSelection, type PickerCoordinate } from '@/features/location-picker/locationPickerModel';
 import { readableLocation, UNKNOWN_LOCATION_ADDRESS, type ReadableLocation } from '@/utils/readableLocation';
 import { requestCurrentLocation } from '@/services/currentLocationRequest';
 import { checkForegroundLocationAccess } from '@/services/foregroundLocationAccess';
@@ -15,7 +15,6 @@ import { useLocationRecovery } from './useLocationRecovery';
 type AddressLabel = ReadableLocation & Pick<MapLocationSelection, 'addressComponents'>;
 const addresses = new BoundedCache<AddressLabel>(40);
 const ADDRESS_WAIT_MS = 8000;
-const EMPTY_ROUTE: PickerCoordinate[] = [];
 const ignoreMutationState = () => ({});
 
 /** Mounted for one modal session. Only validated selections escape to the parent form. */
@@ -25,23 +24,20 @@ export function useLocationPicker({ initialLocation, initialSearchQuery = '', ro
   routeStatus?: 'loading' | 'ready' | 'unavailable'; autoLocateOnOpen?: boolean; active?: boolean;
   onSelect: (selection: MapLocationSelection) => void | boolean; onClose: () => void;
 }) {
-  const route = useMemo(() => (routeCoordinates ?? EMPTY_ROUTE)
-    .map(point => getPickerCoordinate(point.latitude, point.longitude))
-    .filter((point): point is PickerCoordinate => point !== null), [routeCoordinates]);
+  const pickup = pickupLimitMeters !== undefined;
+  const route = useMemo(() => pickerRoute(routeCoordinates, pickup), [routeCoordinates, pickup]);
+  const suggestion = useMemo(() => pickup && routeStatus === 'ready' ? suggestPickup(initialLocation, route) : null,
+    [initialLocation, pickup, route, routeStatus]);
   const normalize = useCallback((point: PickerCoordinate) => {
     const valid = getPickerCoordinate(point.latitude, point.longitude);
     if (!valid) return null;
     return pickupLimitMeters === undefined && route.length > 1 ? findClosestPointOnRoute(valid, route)?.closestPoint ?? valid : valid;
   }, [route, pickupLimitMeters]);
-  const [selection, setSelection] = useState<MapLocationSelection>(() => {
-    const source = initialLocation ?? DEFAULT_PICKER_LOCATION;
-    const point = normalize(source) ?? normalize(DEFAULT_PICKER_LOCATION)!;
-    const sourcePoint = getPickerCoordinate(source.latitude, source.longitude);
-    return sourcePoint && samePickerPoint(point, sourcePoint) ? readableSelection({ ...source, ...point }) : pointSelection(point);
-  });
+  const [selection, setSelection] = useState(() => suggestion ?? initialPickerSelection(initialLocation, normalize));
+  const [suggestedPickup, setSuggestedPickup] = useState(!!suggestion);
   const selectionRef = useRef(selection);
   selectionRef.current = selection;
-  const [cameraTarget, setCameraTarget] = useState<PickerCoordinate>(selection);
+  const [target, setCameraTarget] = useState<PickerCoordinate>(selection);
   const [query, setQuery] = useState(initialSearchQuery);
   const [searchOpen, setSearchOpen] = useState(Boolean(initialSearchQuery));
   const [suggestions, setSuggestions] = useState<GoogleMapsSearchSuggestion[]>([]);
@@ -49,8 +45,8 @@ export function useLocationPicker({ initialLocation, initialSearchQuery = '', ro
   const [resolving, setResolving] = useState(false);
   const [locating, setLocating] = useState(false);
   const [panning, setPanning] = useState(false);
-  const [pendingAddress, setPendingAddress] = useState<MapLocationSelection | null>(null);
-  const pendingAddressRef = useRef<MapLocationSelection | null>(null);
+  const [pendingAddress, setPendingAddress] = useState<MapLocationSelection | null>(suggestion);
+  const pendingAddressRef = useRef(pendingAddress);
   const [addressUnavailable, setAddressUnavailable] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [searchNotice, setSearchNotice] = useState<string | null>(null);
@@ -59,7 +55,9 @@ export function useLocationPicker({ initialLocation, initialSearchQuery = '', ro
   const activeRef = useRef(true);
   const committedRef = useRef(false);
   const panningRef = useRef(false);
-  const touchedRef = useRef(false);
+  const touchedRef = useRef(!!suggestion || (pickup && !!initialSearchQuery));
+  // MapView captures initialRegion before the layout effect applies a late suggestion.
+  const cameraTarget = suggestion && !touchedRef.current ? suggestion : target;
   const searchAbortRef = useRef<AbortController | null>(null);
   const locateAgain = useRef<() => void>(() => {});
   const recovery = useLocationRecovery(() => locateAgain.current(), active);
@@ -73,8 +71,7 @@ export function useLocationPicker({ initialLocation, initialSearchQuery = '', ro
     return () => { activeRef.current = false; };
   }, []);
 
-  // Keep the draft while the native map is suspended. Reopening must center on
-  // the user's last pan/tap, not the camera target from before that gesture.
+  // Reopen on the last choice after suspension.
   useEffect(() => {
     if (active) return;
     setCameraTarget({ ...selectionRef.current });
@@ -104,6 +101,7 @@ export function useLocationPicker({ initialLocation, initialSearchQuery = '', ro
     touchedRef.current = true;
     const changedBySnap = !samePickerPoint(point, getPickerCoordinate(value.latitude, value.longitude)!);
     const next = changedBySnap ? pointSelection(point) : readableSelection({ ...value, ...point });
+    setSuggestedPickup(false);
     // Lock synchronously, even if a press arrives before the next render or debounce.
     pendingAddressRef.current = lookupAddress || changedBySnap ? next : null;
     setPendingAddress(pendingAddressRef.current);
@@ -117,10 +115,15 @@ export function useLocationPicker({ initialLocation, initialSearchQuery = '', ro
     setResolving(false);
     setPanning(false);
     panningRef.current = false;
-    if (moveCamera || changedBySnap) setCameraTarget(point);
+    if (moveCamera || changedBySnap || pickup) setCameraTarget(point);
     closeSearch();
     return next;
-  }, [cancel, clearRecovery, closeSearch, normalize]);
+  }, [cancel, clearRecovery, closeSearch, normalize, pickup]);
+
+  // A delayed road response or a retry may only seed an untouched picker.
+  useLayoutEffect(() => {
+    if (suggestion && !touchedRef.current && choose(suggestion, true)) setSuggestedPickup(true);
+  }, [choose, suggestion]);
 
   // Search depends on what was typed, never on map movement or a returned address.
   useEffect(() => {
@@ -309,6 +312,7 @@ export function useLocationPicker({ initialLocation, initialSearchQuery = '', ro
 
   const locate = useCallback(async () => {
     if (!activeRef.current || !active) return;
+    touchedRef.current = true;
     const token = begin('gps');
     if (!token) return;
     setLocating(true);
@@ -377,9 +381,8 @@ export function useLocationPicker({ initialLocation, initialSearchQuery = '', ro
     setPanning(false);
     const valid = normalize(point);
     if (!valid) { setCameraTarget({ ...selectionRef.current }); return; }
-    if (!samePickerPoint(valid, selectionRef.current)) choose(pointSelection(valid), true, !samePickerPoint(valid, point));
+    if (!sameMapCenter(valid, selectionRef.current)) choose(pointSelection(valid), true, !sameMapCenter(valid, point));
   }, [choose, normalize]);
-
   const confirm = useCallback(() => {
     if (resolving || locating || searchOpen || needsMapPoint) return;
     const point = normalize(selectionRef.current);
@@ -387,7 +390,7 @@ export function useLocationPicker({ initialLocation, initialSearchQuery = '', ro
   }, [commit, locating, needsMapPoint, normalize, resolving, searchOpen]);
 
   return {
-    selection, cameraTarget, route, query, searchOpen, suggestions, searching, searchNotice, needsMapPoint, chooseOnMap,
+    selection, suggestedPickup, cameraTarget, route, query, searchOpen, suggestions, searching, searchNotice, needsMapPoint, chooseOnMap,
     resolving, locating, panning, addressLoading: Boolean(pendingAddress) && !panning, addressUnavailable, notice, recovery,
     setQuery: (text: string) => { setNotice(null); setSearchNotice(null); clearRecovery(); touchedRef.current = true; cancel(); setLocating(false); setResolving(false); setQuery(text); setSearchOpen(true); },
     openSearch: () => { clearRecovery(); touchedRef.current = true; cancel(); setLocating(false); setResolving(false); setSearchOpen(true); }, closeSearch, choose, locate, resolvePlace,

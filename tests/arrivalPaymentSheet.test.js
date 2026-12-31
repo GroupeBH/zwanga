@@ -31,6 +31,7 @@ test('one payment modal goes from selection to rating, retaining receipt, recove
   let continuation = null, continuationRead, navigationParams;
   const continueJourney = () => {};
   const done = () => {};
+  const finishRating = () => {};
   const { PassengerArrivalPaymentCoordinator } = loader({ ...mocks, react: { ...React, ...hooks.react },
     '@/hooks/destination-change/useDestinationContinuation': { useDestinationContinuation: (id, enabled) => {
       continuationRead = { id, enabled }; return enabled ? continuation : null;
@@ -52,7 +53,7 @@ test('one payment modal goes from selection to rating, retaining receipt, recove
     '../features/arrival-payment/ArrivalPaymentRecovery': { ArrivalPaymentRecovery: 'Recovery' },
     '../hooks/arrival-payment/useArrivalPaymentSubmission': { useArrivalPaymentSubmission: () => ({ handlePayment: noop, isSubmitting: submitting }) },
     '../hooks/arrival-payment/useArrivalPaymentNavigation': { useArrivalPaymentNavigation: params => {
-      navigationParams = params; return { handleDismissSummary: done, handleContinueJourney: continueJourney };
+      navigationParams = params; return { handleDismissSummary: done, handleFinishRating: finishRating, handleContinueJourney: continueJourney };
     } },
     '../features/arrival-payment/ArrivalPaymentFields': { ArrivalPaymentFields: 'Fields' },
     '../features/arrival-payment/ArrivalPaymentActions': { ArrivalPaymentActions: 'Actions' },
@@ -103,7 +104,8 @@ test('one payment modal goes from selection to rating, retaining receipt, recove
   assert.equal(find(tree, 'Rating').props.tripId, 'trip');
   assert.equal(find(tree, 'Rating').props.details.props.summary.paymentReference, 'REF-TEST');
   assert.match(announcement.message.text, /Paiement de 3\s000 francs congolais confirmé/);
-  assert.equal(find(tree, 'Rating').props.onClose, done); assert.equal(find(tree, 'Modal').props.onRequestClose, done);
+  assert.equal(find(tree, 'Rating').props.onClose, finishRating);
+  assert.equal(find(tree, 'Modal').props.onRequestClose, finishRating);
   state.paymentError = '';
   const arrived = state.arrivalBooking;
   state.arrivalBooking = { ...arrived, status: 'accepted', droppedOff: false };

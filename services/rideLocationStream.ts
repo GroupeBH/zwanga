@@ -13,6 +13,7 @@ type Channel = {
   lastNativeAt: number;
   lastSignalAt: number;
   silentRetries: number;
+  streamFailures: number;
   generation: number;
   starting: boolean;
   retryAt: number;
@@ -63,8 +64,9 @@ function deliver(channel: Channel, location: Location.LocationObject) {
 function stopFallback(channel: Channel) {
   channel.generation += 1;
   channel.starting = false;
-  channel.fallback?.remove();
+  const previous = channel.fallback;
   channel.fallback = null;
+  previous?.remove();
 }
 
 function reconcile(key: string, channel: Channel) {
@@ -93,6 +95,7 @@ function reconcile(key: string, channel: Channel) {
   const generation = ++channel.generation;
   let lateSubscription: Location.LocationSubscription | undefined;
   void mutateLocationNative(`watch:${key}`, async () => {
+    if (generation !== channel.generation || !isAppActive()) return;
     if (channel.checkAccess) {
       // No dialog on automatic recovery. Returning from Settings triggers a fresh check.
       const permission = await readLocationNative(Location.getForegroundPermissionsAsync());
@@ -108,7 +111,19 @@ function reconcile(key: string, channel: Channel) {
           !isAppActive() || !isUsableRideFix(location, channel.nativeSilenceMs)) return;
       channel.lastSignalAt = Date.now();
       channel.silentRetries = 0;
+      channel.streamFailures = 0;
       deliver(channel, location);
+    }, () => {
+      // CoreLocation can terminate the stream AFTER watch registration. A silent
+      // but live watch is different: only a terminal event gets this retry path.
+      if (channels.get(key) !== channel || channel.generation !== generation) return;
+      channel.checkAccess = true;
+      channel.silentRetries = 0;
+      channel.retryAt = Date.now() + Math.min(30_000, 2000 * 2 ** channel.streamFailures);
+      channel.streamFailures = Math.min(4, channel.streamFailures + 1);
+      // Also invalidates an unfinished registration. Its late handle is removed below.
+      stopFallback(channel);
+      setSignalLost(channel, true);
     });
     lateSubscription = subscription;
     return subscription;
@@ -143,6 +158,7 @@ export function publishNativeRideLocation(key: string, location: Location.Locati
   if (key.startsWith('nearby:')) nearbySample = { key, location };
   if (!channel) return;
   channel.silentRetries = 0;
+  channel.streamFailures = 0;
   channel.checkAccess = false;
   channel.retryAt = 0;
   channel.lastNativeAt = channel.lastNativeAt > now ? location.timestamp : Math.max(channel.lastNativeAt, location.timestamp);
@@ -160,7 +176,7 @@ export function subscribeRideLocation(
   let channel = channels.get(key);
   if (!channel) {
     channel = { listeners: new Map(), signalLost: false, options, nativeSilenceMs, lastNativeAt: -Infinity,
-      lastSignalAt: Date.now(), silentRetries: 0, generation: 0, starting: false, retryAt: 0, fallback: null };
+      lastSignalAt: Date.now(), silentRetries: 0, streamFailures: 0, generation: 0, starting: false, retryAt: 0, fallback: null };
     if (nearbySample?.key === key && isUsableRideFix(nearbySample.location, nativeSilenceMs)) {
       channel.lastNativeAt = Math.min(Date.now(), nearbySample.location.timestamp);
     }

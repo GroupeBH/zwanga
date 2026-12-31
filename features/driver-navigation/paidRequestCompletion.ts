@@ -15,10 +15,16 @@ export function pendingCashReceipt(tripId: string, bookings?: Booking[]) {
 }
 
 export function paidParticipants(tripId: string, bookings: Booking[]) {
+  return settledTripBookings(tripId, bookings) ?? [];
+}
+
+/** An empty ride can close. Unknown bookings or an outstanding balance still need the trip screen. */
+export function settledTripBookings(tripId: string, bookings?: Booking[]) {
+  if (!bookings) return null;
   const participants = bookings.filter(booking => booking.tripId === tripId &&
     ['pending', 'accepted', 'boarding_uncertain', 'completed'].includes(booking.status));
-  if (!participants.length || participants.some(booking => booking.status !== 'completed' || !booking.droppedOff ||
+  if (participants.some(booking => booking.status !== 'completed' || !booking.droppedOff ||
     !((booking.paymentMode !== 'cash' && booking.paymentStatus === 'succeeded') || (booking.paymentMode === 'cash' && booking.cashReceivedAt) ||
-      booking.paymentAmount === 0))) return [];
+      booking.paymentAmount === 0))) return null;
   return participants;
 }

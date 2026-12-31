@@ -9,6 +9,7 @@ dist/
 web-build/
 
 # Native
+ios/Podfile.lock.zwanga-backup
 android/.kotlin/
 *.orig.*
 *.jks

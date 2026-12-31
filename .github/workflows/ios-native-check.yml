@@ -42,10 +42,12 @@ jobs:
           echo "::error::Xcode 26 et son SDK iOS sont requis."
           exit 1
       - run: npm ci --strict-peer-deps --no-audit --no-fund
-      - name: Mettre de côté le verrou sur ce Mac temporaire
+      - name: Régénérer et vérifier le verrou sur ce Mac temporaire
         if: inputs.refresh_pods
-        run: mv ios/Podfile.lock "$RUNNER_TEMP/Podfile.lock.original"
-      - run: npm run prepare:ios-native
+        run: npm run repair:ios-native
+      - name: Installer avec le verrou du dépôt
+        if: inputs.refresh_pods == false
+        run: npm run prepare:ios-native
       - name: Contrôler le résultat de la seconde installation
         run: npm run check:ios-crashlytics
       - name: Conserver uniquement le verrou vérifié
